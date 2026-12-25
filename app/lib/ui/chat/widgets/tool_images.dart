@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:dsh_client/dsh_client.dart';
@@ -55,6 +56,12 @@ List<ToolImageRef> collectToolImageRefs(Iterable<ToolChatItem> tools) {
       hadAttachment = true;
       final ref = ToolImageRef.attachment(attachment);
       if (seen.add(ref.dedupeKey)) refs.add(ref);
+    }
+    if (!hadAttachment && tool.name == 'image_generate') {
+      for (final path in imageGeneratePaths(tool.resultText)) {
+        final ref = ToolImageRef.workspacePath(path);
+        if (seen.add(ref.dedupeKey)) refs.add(ref);
+      }
     }
     if (!hadAttachment && tool.name == 'read_image') {
       final path = ToolView.of(tool).imagePath;
@@ -182,8 +189,7 @@ class ToolImages extends ConsumerWidget {
                 onTap: () => open(index),
                 child: LongImagePlane(
                   picture: Image(image: provider, fit: BoxFit.cover, alignment: Alignment.topCenter),
-                  pixelWidth: w,
-                  pixelHeight: h,
+                  size: size,
                 ),
               );
             }
@@ -552,5 +558,21 @@ class _Thumbnail extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// image_generate 结果(JSON)里的落盘路径;读不懂返回空,不编造。
+List<String> imageGeneratePaths(String resultText) {
+  try {
+    final json = jsonDecode(resultText);
+    if (json is! Map) return const [];
+    final paths = json['paths'];
+    if (paths is! List) return const [];
+    return [
+      for (final p in paths)
+        if (p is String && p.isNotEmpty) p,
+    ];
+  } on FormatException {
+    return const [];
   }
 }

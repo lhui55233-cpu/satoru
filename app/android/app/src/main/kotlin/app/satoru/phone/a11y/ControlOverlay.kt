@@ -142,6 +142,9 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
     /** The background screen, shown in the capsule's place (§13); null when not showing. */
     private var screen: OverlayScreen? = null
 
+    /** When adding that window last failed (uptime ms); retries are throttled, see [OverlayWindowRetry]. */
+    private var screenFailedAt: Long? = null
+
     /** The task the time on the island counts from, and when it started (uptime ms). */
     private var timedTask: Long? = null
     private var taskStartedAt: Long? = null
@@ -646,16 +649,28 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
         val want = screenMode()
         val w = screen
         if (want && w == null) {
+            // A refused window is reported, not swallowed: the status carries it to the app page,
+            // which names the likely permission and offers the in-page preview instead. Retries
+            // are throttled so a vendor switch cannot turn every render into an addView attempt.
+            if (!OverlayWindowRetry.mayRetry(screenFailedAt, SystemClock.uptimeMillis())) return false
             val made = buildScreen()
             if (made.show(s(R.string.overlay_window_title), captureHidden)) {
                 screen = made
+                screenFailedAt = null
+                PhoneControl.peek()?.preview?.noteOverlayWindow(false)
                 if (passThrough) applyTouchable(made.root, made.params, false)
                 return true
             }
-        } else if (!want && w != null) {
-            screen = null
-            w.remove(animated = animationsOn())
-            return true
+            screenFailedAt = SystemClock.uptimeMillis()
+            PhoneControl.peek()?.preview?.noteOverlayWindow(true)
+        } else if (!want) {
+            screenFailedAt = null
+            PhoneControl.peek()?.preview?.noteOverlayWindow(false)
+            if (w != null) {
+                screen = null
+                w.remove(animated = animationsOn())
+                return true
+            }
         }
         return false
     }

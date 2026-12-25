@@ -147,6 +147,80 @@ class _ClosingTrayChildState extends State<ClosingTrayChild> {
   Widget build(BuildContext context) => _last = widget.child ?? _last;
 }
 
+/// 引用回复预览(未接消息流):上方小字「你回复了阿悟」加回复箭头,
+/// 被引用的原消息是灰底小气泡,回复的蓝气泡叠在它下面、压住下沿。
+class QuotedReplyPreview extends StatelessWidget {
+  const QuotedReplyPreview({super.key, required this.quote, required this.reply, this.quotedName = '阿悟'});
+
+  final String quote;
+  final String reply;
+  final String quotedName;
+
+  /// 蓝气泡上叠压住灰气泡下沿的高度。
+  static const overlap = 12.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final surfaces = DshSurfaces.of(context);
+    final muted = DshColors.of(context).textTertiary;
+    final quoteStyle = AppType.chatBody(context, scale: 14 / 16, color: colors.onSurfaceVariant);
+    final replyStyle = AppType.chatBody(context, color: surfaces.onUserBubble);
+    return Semantics(
+      container: true,
+      label: '你回复了$quotedName:${quoteLine(quote)}。$reply',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(AppIcons.reply, size: 12, color: muted),
+              const SizedBox(width: 4),
+              Text(
+                '你回复了$quotedName',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: muted, fontSize: 12),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          const SizedBox(height: 6),
+          // 灰底小气泡:原消息,最多两行;底部多留一截给蓝气泡叠。
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              color: colors.onSurface.withValues(alpha: 0.06),
+              shape: AppShape.bubble,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 9, 14, 9 + overlap),
+              child: Text(quoteLine(quote), maxLines: 2, overflow: TextOverflow.ellipsis, style: quoteStyle),
+            ),
+          ),
+          // 蓝气泡叠下面:上移压住灰气泡下沿,白描边分开两层。
+          Transform.translate(
+            offset: const Offset(0, -overlap),
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: surfaces.userBubble,
+                shape: SquircleBorder(
+                  borderRadius: AppShape.radiusLg,
+                  side: BorderSide(color: colors.surface, width: 2),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Text(reply, style: replyStyle),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The quote a sent message opens with, Muse style: embedded at the top
 /// of the reply bubble — small muted text behind a left rule, no label,
 /// no bubble of its own. [color] is the bubble's text color; the passage

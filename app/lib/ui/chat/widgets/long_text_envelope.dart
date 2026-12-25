@@ -1,6 +1,6 @@
 // 长文折成一封信:跟长图纸飞机一套——折面蓝灰、透明底、字数胶囊。
 // 信封面露标题与前两行,点开像拆信:封口翻起、信纸展开全文,收起折回。
-// 只给 AI 长回复与工具输出用;用户自己写的长文不折,由调用方决定。
+// AI 长回复、工具输出、用户自己发的超长全文都折同一封,由调用方决定折不折。
 import 'package:flutter/material.dart';
 
 import '../../common/pressable.dart';
@@ -56,9 +56,17 @@ class LongTextEnvelope extends StatefulWidget {
     this.child,
     this.initiallyExpanded = false,
     this.style = LongTextEnvelopeStyle.quiet,
+    this.label = '长文',
+    this.onLongPress,
   });
 
   final LongTextEnvelopeStyle style;
+
+  /// 信封页脚与读屏里的称呼,分清谁发的(如用户长文「我发的长文」)。
+  final String label;
+
+  /// 长按信封(用户消息的复制/编辑/转发菜单);null = 不接长按。
+  final VoidCallback? onLongPress;
 
   /// 全文原文:算标题、预览与字数。
   final String text;
@@ -106,7 +114,8 @@ class _LongTextEnvelopeState extends State<LongTextEnvelope> {
     return Pressable(
       key: const ValueKey('long-text-envelope'),
       onTap: () => setState(() => _open = true),
-      semanticLabel: '长文一封，${face.title}，共 ${_count(face.chars)} 字，点开拆信',
+      onLongPress: widget.onLongPress,
+      semanticLabel: '${widget.label}一封，${face.title}，共 ${_count(face.chars)} 字，点开拆信',
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 340),
         child: Container(
@@ -121,7 +130,9 @@ class _LongTextEnvelopeState extends State<LongTextEnvelope> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CustomPaint(painter: _EnvelopeFolds(scheme.primary, dark: dark, style: widget.style)),
+                CustomPaint(
+                  painter: _EnvelopeFolds(scheme.primary, dark: dark, style: widget.style),
+                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 56, 24, 18),
                   child: Column(
@@ -159,7 +170,7 @@ class _LongTextEnvelopeState extends State<LongTextEnvelope> {
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           Text(
-                            '长文 · ${_count(face.chars)} 字',
+                            '${widget.label} · ${_count(face.chars)} 字',
                             style: AppType.tabular(
                               TextStyle(
                                 color: scheme.onSurfaceVariant.withValues(alpha: 0.6),

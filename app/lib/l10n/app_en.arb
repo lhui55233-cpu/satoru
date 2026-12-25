@@ -1219,7 +1219,7 @@
   "androidShellPaired": "ADB paired",
   "androidShellConnected": "ADB connected",
   "androidShellAuthorize": "Request Shizuku authorization",
-  "androidShellAuthorizeHint": "Install and start Shizuku first, then tap here to authorize dsh-Go. Opening or refreshing this page won't prompt.",
+  "androidShellAuthorizeHint": "Install and start Shizuku first, then tap here to authorize Satoru. Opening or refreshing this page won't prompt.",
   "androidShellStatus": "Execution status",
   "androidShellUid": "Actual UID",
   "androidShellUidUnknown": "Not reported yet",
@@ -2012,7 +2012,7 @@
   "chatSaveToDownloads": "Save to Downloads",
   "chatCopyPath": "Copy path",
   "chatOpenInDefaultApp": "Open in default app",
-  "chatDownloadsFolderHint": "Downloads/DSH-Go folder",
+  "chatDownloadsFolderHint": "Downloads/Satoru folder",
   "chatSavedToDownloadsPath": "Saved to Downloads/{path}",
   "chatSavedToPath": "Saved to {path}",
   "chatDeliveredFiles": "{count, plural, =1{Delivered 1 file} other{Delivered {count} files}}",
@@ -2157,6 +2157,9 @@
   "chatOutputToStart": "Back to top",
   "chatErrApiKey": "API key is invalid or expired",
   "chatErrForbidden": "Credentials unavailable or permission denied",
+  "chatErrForbiddenRegion": "This provider isn't available in the current region; try another network or provider",
+  "chatErrForbiddenModelAccess": "This key doesn't have access to that model; switch models or check the account's permissions",
+  "chatErrForbiddenKeyPermission": "This key lacks permission for this; check the key's permission scope",
   "chatErrBalance": "Insufficient balance",
   "chatErrAccountQuota": "Account quota used up",
   "chatErrRateLimit": "Too many requests. Try again later.",
@@ -2170,6 +2173,8 @@
   "chatSwitchModel": "Switch model",
   "chatErrTurn": "Something went wrong this turn",
   "chatTurnSteps": "{count, plural, =1{1 step} other{{count} steps}}",
+  "chatTurnProcessLive": "Thought and worked {count, plural, =1{1 step} other{{count} steps}}",
+  "chatTurnRetries": "Retried {count, plural, =1{1 time} other{{count} times}}",
   "chatTurnFootnoteSemantics": "This turn: {summary}, view turn trajectory",
   "chatTurnToolCalls": "{count, plural, =1{1 tool call} other{{count} tool calls}}",
   "chatTurnMessages": "{count, plural, =1{1 message} other{{count} messages}}",
@@ -2595,7 +2600,7 @@
   "companionMemoryEmpty": "Nothing saved yet",
   "companionMemoryEmptyHint": "She picks things up as you chat—or jot down anything you want her to remember.",
   "companionMemoryUnsupported": "This host can't keep her memories yet",
-  "companionMemoryUnsupportedHint": "Unavailable over DSH Remote relay, or this host’s dsh-go bridge needs an update.",
+  "companionMemoryUnsupportedHint": "Unavailable over DSH Remote relay, or this host’s Satoru bridge needs an update.",
   "companionMemoryLoadFailed": "Couldn't load",
   "companionMemoryRetry": "Retry",
   "companionMemoryConflict": "It was just changed elsewhere, so it's been refreshed",
@@ -4254,7 +4259,7 @@
   "featuresExportRemoteHint": "Logs aren’t available over DSH Remote. Export them from DSH Web on your computer.",
   "featuresExportShareHint": "Attach to feedback or send to yourself",
   "featuresExportSaveDownloads": "Save to Downloads",
-  "featuresExportDownloadsHint": "Save in Downloads/DSH-Go",
+  "featuresExportDownloadsHint": "Save in Downloads/Satoru",
   "featuresExportContents": "All records and attachments from this chat and its subagents",
   "featuresSkillUseHere": "Use in chat",
   "featuresSkillUseNew": "New chat",
@@ -5715,7 +5720,7 @@
   "phoneDiagnosticsShare": "Share diagnostics bundle",
   "phoneDiagnosticsShareHint": "Attach to a bug report",
   "phoneDiagnosticsSave": "Save to Downloads",
-  "phoneDiagnosticsSaveHint": "Save in Downloads/DSH-Go",
+  "phoneDiagnosticsSaveHint": "Save in Downloads/Satoru",
   "phoneDiagnosticsNote": "Includes versions, device info, logs and the latest crash. No API keys or tokens.",
   "phoneDiagnosticsExport": "Export diagnostics bundle",
   "phoneSafeMode": "Safe mode",
@@ -5828,6 +5833,15 @@
   "phoneAlwaysAllowEmpty": "No apps allowed yet",
   "phoneAlwaysAllowRemove": "Remove",
   "phoneAlwaysAllowSaveFailed": "Couldn’t save",
+  "controlPermTitle": "Control permissions",
+  "controlPermSubtitle": "Phone control, confirmations and the floating window, in one place",
+  "controlPermConfirmEach": "Confirm sensitive steps one by one",
+  "controlPermConfirmEachHint": "Off means no confirmation within a task; passwords and payments stay yours",
+  "controlPermBrowser": "Background browser control",
+  "controlPermBrowserHint": "The AI drives the built-in browser in the background; sensitive steps still ask",
+  "controlPermOverlayHint": "The pet floating window over other apps",
+  "controlPermFootnote": "This page only gathers the switches: approval cards, lifting limits and banking steps still ask you one by one, whatever is set here.",
+  "controlPermSaveFailed": "Could not save, try again later",
   "phoneDndRequiresAndroid": "Requires Android 14 or later",
   "phoneDndHiddenScreen": "Works on a hidden screen",
   "phoneNotReadyYet": "Not ready yet",
@@ -6202,6 +6216,7 @@
   "phonePreviewOff": "The task ended or preview is off",
   "phonePreviewUnavailable": "Preview is unavailable or the screen is protected",
   "phonePreviewWaiting": "Waiting for a new background frame",
+  "phonePreviewOverlayFailed": "The floating preview could not be shown: the system refused the overlay window (accessibility restricted, or a vendor floating-window / background pop-up switch is off, common on Meizu Flyme). Use the in-page preview below for now; to get the floating preview back, make sure accessibility is on and allow Satoru to display over other apps in system settings.",
   "phoneViewportTitle": "Background viewport",
   "phoneViewportDescription": "Applies to the next new background screen (including after handoff); the current one stays unchanged. Does not force apps to rotate.",
   "phoneViewportPortrait": "Portrait",
@@ -6232,7 +6247,7 @@
   "phoneSelfCheckRefresh": "Refresh status",
   "phoneSelfCheckSave": "Save sanitized report",
   "phoneSelfCheckSaving": "Saving…",
-  "phoneSelfCheckSaved": "Report saved to Downloads/DSH-Go",
+  "phoneSelfCheckSaved": "Report saved to Downloads/Satoru",
   "phoneSelfCheckSaveFailed": "Could not save the report.",
   "phoneSelfCheckReportHint": "Exported only when you save. Contains fixed results only—no screenshots, recognized text, logs, account data, or run IDs.",
   "phoneSelfCheckRunState": "{state, select, idle{Not started} running{Running partial check} cleaning{Cleaning up (cancel won’t undo sent input)} done{Check ended; see Technical details} cancelled{Cancelled; observed actions stay recorded} other{Status unavailable}}",
@@ -8001,6 +8016,7 @@
   "shellDeleteProtocolError": "Deletion unconfirmed. Refresh the chat list to check.",
   "shellDeleteNotAttempted": "Not deleted yet. Check the chat list and retry.",
   "shellDeleteFailed": "Host couldn’t confirm deletion. Refresh before retrying.",
+  "shellChatDeleted": "This chat has been deleted",
   "setupAppearanceTitle": "Choose a look",
   "setupAppearanceMessage": "You can change this anytime in Settings",
   "setupLightMode": "Lightweight mode",
@@ -16102,5 +16118,97 @@
       }
     }
   },
-  "chatBranchOriginUntitled": "Branched from the original chat · earlier context carried over"
+  "chatBranchOriginUntitled": "Branched from the original chat · earlier context carried over",
+  "stickyTodoTitle": "Sticky To-dos",
+  "stickyTodoEntrySubtitle": "Stick today's things here",
+  "stickyTodoEntryRemaining": "{count} left today",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "Today's plan",
+  "stickyTodoTotalItems": "{count} items",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "Today",
+  "stickyTodoCompletedWithCount": "Done {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "Organize",
+  "stickyTodoComplete": "Complete",
+  "stickyTodoUndo": "Undo",
+  "stickyTodoStamp": "DONE",
+  "stickyTodoEmptyToday": "Nothing for today yet",
+  "stickyTodoEmptyCompleted": "Nothing completed yet",
+  "stickyTodoEmptyAll": "No to-dos yet",
+  "stickyTodoTitleLabel": "Title",
+  "stickyTodoTitleRequired": "Title is required",
+  "stickyTodoDescriptionLabel": "Notes",
+  "stickyTodoCategoryLabel": "Category",
+  "stickyTodoDateLabel": "Date",
+  "stickyTodoTimeLabel": "Time",
+  "stickyTodoNoTime": "No time",
+  "stickyTodoReservedLabel": "Reserved time",
+  "stickyTodoNoReserved": "None",
+  "stickyTodoMinutes": "{count} min",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "Reserve {count} min",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "Move to today",
+  "stickyTodoDeleteTitle": "Delete this to-do?",
+  "stickyTodoDeleteMessage": "This cannot be undone: {title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "{done} of {total} done",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "Could not load your to-dos",
+  "stickyTodoCategoryPersonal": "Personal",
+  "stickyTodoCategoryLife": "Life",
+  "stickyTodoCategoryStudy": "Study",
+  "stickyTodoCategoryWork": "Work",
+  "stickyTodoCategoryReading": "Reading",
+  "petHomeAdopt": "Adopt",
+  "petHomeEntrySubtitle": "Your pet waits in the pet machine",
+  "petHomeFeed": "Feed",
+  "petHomePet": "Pet",
+  "petHomePlay": "Play"
 }

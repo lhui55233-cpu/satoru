@@ -7260,7 +7260,7 @@ class L10nRu extends L10n {
   String get chatOpenInDefaultApp => 'Открыть в приложении по умолчанию';
 
   @override
-  String get chatDownloadsFolderHint => 'Папка Загрузки/DSH-Go';
+  String get chatDownloadsFolderHint => 'Папка Загрузки/Satoru';
 
   @override
   String chatSavedToDownloadsPath(String path) {
@@ -7870,6 +7870,17 @@ class L10nRu extends L10n {
   String get chatErrForbidden => 'Нет доступа или учётные данные недействительны';
 
   @override
+  String get chatErrForbiddenRegion =>
+      'Этот провайдер недоступен в текущем регионе; попробуйте другую сеть или провайдера';
+
+  @override
+  String get chatErrForbiddenModelAccess =>
+      'У этого ключа нет доступа к этой модели; смените модель или проверьте права аккаунта';
+
+  @override
+  String get chatErrForbiddenKeyPermission => 'Этому ключу не хватает прав; проверьте область разрешений ключа';
+
+  @override
   String get chatErrBalance => 'Недостаточно средств';
 
   @override
@@ -7917,6 +7928,16 @@ class L10nRu extends L10n {
       one: '$count шаг',
     );
     return '$_temp0';
+  }
+
+  @override
+  String chatTurnProcessLive(int count) {
+    return 'Шагов выполнено: $count';
+  }
+
+  @override
+  String chatTurnRetries(int count) {
+    return 'Повторов: $count';
   }
 
   @override
@@ -9453,7 +9474,7 @@ class L10nRu extends L10n {
   String get companionMemoryUnsupported => 'Этот хост пока не умеет хранить её память';
 
   @override
-  String get companionMemoryUnsupportedHint => 'Недоступно через реле DSH Remote или мост dsh-go на хосте устарел.';
+  String get companionMemoryUnsupportedHint => 'Недоступно через реле DSH Remote или мост Satoru на хосте устарел.';
 
   @override
   String get companionMemoryLoadFailed => 'Не удалось загрузить';
@@ -15174,7 +15195,7 @@ class L10nRu extends L10n {
   String get featuresExportSaveDownloads => 'Сохранить в «Загрузки»';
 
   @override
-  String get featuresExportDownloadsHint => 'Сохранить в Downloads/DSH-Go';
+  String get featuresExportDownloadsHint => 'Сохранить в Downloads/Satoru';
 
   @override
   String get featuresExportContents => 'Все записи и вложения из этого чата и его субагентов';
@@ -20346,7 +20367,7 @@ class L10nRu extends L10n {
   String get phoneDiagnosticsSave => 'Сохранить в «Загрузки»';
 
   @override
-  String get phoneDiagnosticsSaveHint => 'Сохранить в Загрузки/DSH-Go';
+  String get phoneDiagnosticsSaveHint => 'Сохранить в Загрузки/Satoru';
 
   @override
   String get phoneDiagnosticsNote =>
@@ -20690,6 +20711,35 @@ class L10nRu extends L10n {
 
   @override
   String get phoneAlwaysAllowSaveFailed => 'Не удалось сохранить';
+
+  @override
+  String get controlPermTitle => 'Разрешения на управление';
+
+  @override
+  String get controlPermSubtitle => 'Управление телефоном, подтверждения и плавающее окно — в одном месте';
+
+  @override
+  String get controlPermConfirmEach => 'Подтверждать чувствительные шаги по одному';
+
+  @override
+  String get controlPermConfirmEachHint => 'Выкл.: без подтверждений внутри задачи; пароли и платежи остаются за вами';
+
+  @override
+  String get controlPermBrowser => 'Управление браузером в фоне';
+
+  @override
+  String get controlPermBrowserHint =>
+      'ИИ управляет встроенным браузером в фоне; чувствительные шаги всё равно спрашивают';
+
+  @override
+  String get controlPermOverlayHint => 'Плавающее окно питомца поверх других приложений';
+
+  @override
+  String get controlPermFootnote =>
+      'Эта страница только собирает переключатели: карточки одобрения, снятие ограничений и банковские шаги по-прежнему спрашивают вас по одному.';
+
+  @override
+  String get controlPermSaveFailed => 'Не удалось сохранить, попробуйте позже';
 
   @override
   String get phoneDndRequiresAndroid => 'Требуется Android 14 или выше';
@@ -22003,6 +22053,10 @@ class L10nRu extends L10n {
   String get phonePreviewWaiting => 'Ожидание нового кадра с фонового экрана';
 
   @override
+  String get phonePreviewOverlayFailed =>
+      'Плавающий просмотр не удалось показать: система отклонила оверлейное окно (доступность ограничена или фирменный переключатель плавающих окон / фоновых всплывающих окон выключен, часто на Meizu Flyme). Пока используйте просмотр на этой странице ниже; чтобы вернуть плавающий, убедитесь, что доступность включена, и разрешите Satoru отображаться поверх других приложений в системных настройках.';
+
+  @override
   String get phoneViewportTitle => 'Ориентация фонового экрана';
 
   @override
@@ -22105,7 +22159,7 @@ class L10nRu extends L10n {
   String get phoneSelfCheckSaving => 'Сохранение…';
 
   @override
-  String get phoneSelfCheckSaved => 'Отчёт сохранён в Загрузки/DSH-Go';
+  String get phoneSelfCheckSaved => 'Отчёт сохранён в Загрузки/Satoru';
 
   @override
   String get phoneSelfCheckSaveFailed => 'Не удалось сохранить отчёт.';
@@ -28630,6 +28684,9 @@ class L10nRu extends L10n {
 
   @override
   String get shellDeleteFailed => 'Хост не подтвердил удаление. Обновите список перед повторной попыткой.';
+
+  @override
+  String get shellChatDeleted => 'Этот чат удалён';
 
   @override
   String get setupAppearanceTitle => 'Выберите оформление';
@@ -41190,4 +41247,138 @@ class L10nRu extends L10n {
 
   @override
   String get chatBranchOriginUntitled => 'Ветка из исходного чата · прежний контекст сохранён';
+
+  @override
+  String get stickyTodoTitle => 'Стикеры-задачи';
+
+  @override
+  String get stickyTodoEntrySubtitle => 'Приклейте дела на сегодня';
+
+  @override
+  String stickyTodoEntryRemaining(int count) {
+    return 'Сегодня осталось: $count';
+  }
+
+  @override
+  String get stickyTodoTodayPlan => 'План на сегодня';
+
+  @override
+  String stickyTodoTotalItems(int count) {
+    return 'Всего: $count';
+  }
+
+  @override
+  String get stickyTodoToday => 'Сегодня';
+
+  @override
+  String stickyTodoCompletedWithCount(int count) {
+    return 'Готово: $count';
+  }
+
+  @override
+  String get stickyTodoOrganize => 'Все задачи';
+
+  @override
+  String get stickyTodoComplete => 'Выполнить';
+
+  @override
+  String get stickyTodoUndo => 'Отменить';
+
+  @override
+  String get stickyTodoStamp => 'ГОТОВО';
+
+  @override
+  String get stickyTodoEmptyToday => 'На сегодня пока пусто';
+
+  @override
+  String get stickyTodoEmptyCompleted => 'Пока ничего не выполнено';
+
+  @override
+  String get stickyTodoEmptyAll => 'Задач пока нет';
+
+  @override
+  String get stickyTodoTitleLabel => 'Название';
+
+  @override
+  String get stickyTodoTitleRequired => 'Введите название';
+
+  @override
+  String get stickyTodoDescriptionLabel => 'Заметки';
+
+  @override
+  String get stickyTodoCategoryLabel => 'Категория';
+
+  @override
+  String get stickyTodoDateLabel => 'Дата';
+
+  @override
+  String get stickyTodoTimeLabel => 'Время';
+
+  @override
+  String get stickyTodoNoTime => 'Без времени';
+
+  @override
+  String get stickyTodoReservedLabel => 'Зарезервировать время';
+
+  @override
+  String get stickyTodoNoReserved => 'Не резервировать';
+
+  @override
+  String stickyTodoMinutes(int count) {
+    return '$count мин';
+  }
+
+  @override
+  String stickyTodoReservedText(int count) {
+    return 'Резерв: $count мин';
+  }
+
+  @override
+  String get stickyTodoMoveToToday => 'Перенести на сегодня';
+
+  @override
+  String get stickyTodoDeleteTitle => 'Удалить эту задачу?';
+
+  @override
+  String stickyTodoDeleteMessage(String title) {
+    return 'Нельзя отменить: $title';
+  }
+
+  @override
+  String stickyTodoProgress(int done, int total) {
+    return 'Выполнено $done из $total';
+  }
+
+  @override
+  String get stickyTodoLoadFailed => 'Не удалось загрузить задачи';
+
+  @override
+  String get stickyTodoCategoryPersonal => 'Личное';
+
+  @override
+  String get stickyTodoCategoryLife => 'Жизнь';
+
+  @override
+  String get stickyTodoCategoryStudy => 'Учёба';
+
+  @override
+  String get stickyTodoCategoryWork => 'Работа';
+
+  @override
+  String get stickyTodoCategoryReading => 'Чтение';
+
+  @override
+  String get petHomeAdopt => 'Приютить';
+
+  @override
+  String get petHomeEntrySubtitle => 'Питомец ждёт в машинке';
+
+  @override
+  String get petHomeFeed => 'Корм';
+
+  @override
+  String get petHomePet => 'Гладить';
+
+  @override
+  String get petHomePlay => 'Играть';
 }

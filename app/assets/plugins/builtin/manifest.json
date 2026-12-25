@@ -2,7 +2,7 @@
   "plugins": [
     {
       "name": "satoru-megaseek-pool",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "title": {
         "zh": "MegaSeek 池子",
         "en": "MegaSeek Pool"
@@ -13,12 +13,12 @@
       },
       "permissions": "本机监听 127.0.0.1:18787 代理转发, 联网调用 api.megaseek.dev, 本地保存密钥",
       "icon": "coin",
-      "archive": "satoru-megaseek-pool-0.1.2.tgz",
-      "sha256": "b7ab2219ff4ca2f46ffa2bdb57ab6d4a0663f3601a4629cbdf85cb37c827a3f1"
+      "archive": "satoru-megaseek-pool-0.1.3.tgz",
+      "sha256": "47676d56affe30fbd59f9cb0abd77d46dc9f29e5cb243f9ce5d279e13cc5c92c"
     },
     {
       "name": "satoru-memory",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "title": {
         "zh": "跨窗口记忆",
         "en": "Memory"
@@ -29,12 +29,12 @@
       },
       "permissions": "系统提示词段注入, 回合后模型抽取, 本地记忆文件读写",
       "icon": "note",
-      "archive": "satoru-memory-0.1.1.tgz",
-      "sha256": "c60aa671901ea68687ea23ed2891a080b30a5a7ab417d044eaf2862572e74dd2"
+      "archive": "satoru-memory-0.1.2.tgz",
+      "sha256": "442743c92f433503853067659d2819e967aa69d59ffb2a0b6a5c897c8c4f1301"
     },
     {
       "name": "satoru-x-reader",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "title": {
         "zh": "X 读帖",
         "en": "X Reader"
@@ -45,12 +45,28 @@
       },
       "permissions": "联网读取 X 公开帖子（非官方 syndication 与 FxTwitter 接口）, 可选下载帖子图片到本机",
       "icon": "link",
-      "archive": "satoru-x-reader-0.1.1.tgz",
-      "sha256": "f39538ce80009b85f320df142a15dcbcddb39c5c7ef671fa67da14c3a28b6c7d"
+      "archive": "satoru-x-reader-0.1.2.tgz",
+      "sha256": "0f011ee6b4cb6b169253461a3d6edcfebdb454c3bec1ac38e7df5f68ff1c6a64"
+    },
+    {
+      "name": "satoru-xhs-reader",
+      "version": "0.1.0",
+      "title": {
+        "zh": "小红书读帖",
+        "en": "Xiaohongshu Reader"
+      },
+      "description": {
+        "zh": "贴小红书链接读笔记、输关键词搜帖子，纯只读不登录；被小红书拦下时提示走壳内已登录浏览器。",
+        "en": "Read Xiaohongshu notes by link and search by keyword, read-only, no login; falls back to the signed-in built-in browser when blocked."
+      },
+      "permissions": "联网读取小红书公开笔记与搜索页（不登录、不带 cookie）",
+      "icon": "link",
+      "archive": "satoru-xhs-reader-0.1.0.tgz",
+      "sha256": "c820f965c3b0e5728a5a5ad27310eca3f7f3b1d65bc4dec840433765b2c42ca7"
     },
     {
       "name": "satoru-context",
-      "version": "0.1.0",
+      "version": "0.1.3",
       "title": {
         "zh": "上下文压缩",
         "en": "Context Compression"
@@ -61,12 +77,12 @@
       },
       "permissions": "系统提示词段注入, 请求内旧工具输出回收改写, 回合后模型摘要, 本地摘要与原文存档读写",
       "icon": "collapse",
-      "archive": "satoru-context-0.1.0.tgz",
-      "sha256": "65a6a4b6468db1b5e1a9378db571f98bb941a10b1ac55519f4123edd85abaf34"
+      "archive": "satoru-context-0.1.3.tgz",
+      "sha256": "da0d946a554a4f0b07d0cea31c24f0957170c4367ffecc2365048fedcdeae47a"
     },
     {
       "name": "satoru-nutrient",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "title": {
         "zh": "文档提取",
         "en": "Document Extraction"
@@ -77,8 +93,8 @@
       },
       "permissions": "联网调用 api.nutrient.io 提取文档（文件上传云端处理）, 本地保存密钥",
       "icon": "pdf",
-      "archive": "satoru-nutrient-0.1.0.tgz",
-      "sha256": "2231188d67e5f214e19788695146ce50e79264b96f49b8751ee7c6789a7e5bdf"
+      "archive": "satoru-nutrient-0.1.1.tgz",
+      "sha256": "0b8ac44d8418571c959e50031779493fe47ac992220e56e536dda1c46f3b35ff"
     }
   ]
 }

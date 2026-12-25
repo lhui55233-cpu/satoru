@@ -9,12 +9,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feel/feel.dart';
+import '../../l10n/l10n.dart';
 import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/notify_state.dart';
 import '../common/discard_guard.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
+
+/// The tapped notification's conversation was deleted: say so instead of
+/// opening its ghost (the stale notification is already cleared).
+void _showChatDeleted(BuildContext context) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(context.l10n.shellChatDeleted)));
+}
 
 /// Put it once inside the home route (the home shell does). It keeps the
 /// alert controller alive, feeds it the app lifecycle and whether the chat is
@@ -93,7 +102,8 @@ class _ChatAlertHostState extends ConsumerState<ChatAlertHost> {
     if (!mounted || !await DiscardGuard.confirmLeave(context) || !mounted) return;
     widget.onReveal?.call(false);
     Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
-    ref.read(chatAlertsProvider.notifier).open(tap.host, tap.sessionId);
+    final opened = await ref.read(chatAlertsProvider.notifier).open(tap.host, tap.sessionId);
+    if (!opened && mounted) _showChatDeleted(context);
   }
 
   @override
@@ -159,7 +169,8 @@ class _AlertBannerLayerState extends ConsumerState<AlertBannerLayer> {
     alerts.dismissBanner(alert);
     Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
     widget.onOpened?.call();
-    alerts.open(alert.host, alert.sessionId);
+    final opened = await alerts.open(alert.host, alert.sessionId);
+    if (!opened && mounted) _showChatDeleted(context);
   }
 
   @override

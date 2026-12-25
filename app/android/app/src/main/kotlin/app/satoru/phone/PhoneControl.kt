@@ -1267,14 +1267,18 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         return result
     }
 
+    /** Preview switch plus whether the floating window was refused (the page then offers in-page preview). */
+    private fun previewStatus(): Map<String, Any?> =
+        mapOf("v" to 1, "enabled" to preview.enabled, "overlayFailed" to preview.overlayWindowFailed)
+
     private fun backgroundStatus(snapshot: BackgroundControl.StatusSnapshot? = null): Map<String, Any?> = try {
         val map = snapshot?.map ?: background.status()
         map + mapOf(
-            "preview" to mapOf("v" to 1, "enabled" to preview.enabled),
+            "preview" to previewStatus(),
             "parallelism" to background.parallelism().map(sessions.backgroundHeldSlots()),
         )
     } catch (e: Exception) {
-        linkedMapOf("mode" to "off", "ready" to false, "reason" to (e.message ?: AppStrings.get(app, R.string.phone_background_error)), "androidOk" to (Build.VERSION.SDK_INT >= 34), "preview" to mapOf("v" to 1, "enabled" to preview.enabled))
+        linkedMapOf("mode" to "off", "ready" to false, "reason" to (e.message ?: AppStrings.get(app, R.string.phone_background_error)), "androidOk" to (Build.VERSION.SDK_INT >= 34), "preview" to previewStatus())
     }
 
     /** 自动恢复无障碍: whether it may work (the permission), the one-tap way to it, the command for the other. */

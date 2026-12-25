@@ -12,6 +12,7 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
 
 import '../diagnostics/secret_mask.dart' show findSecrets;
+import 'control_permissions_state.dart' show browserAgentEnabledInPrefs;
 
 const browserActions = {
   'browser_open',
@@ -109,7 +110,12 @@ BrowserAgentExecutor? _executor;
 /// ui 层(ui/web/browser_agent.dart)启动时登记执行器;state 不反向 import ui。
 void registerBrowserAgentExecutor(BrowserAgentExecutor executor) => _executor = executor;
 
-Future<String> executeBrowserAction(String action, Map<String, Object?> args) {
+Future<String> executeBrowserAction(String action, Map<String, Object?> args) async {
+  // 操控权限 › 后台浏览器操作 off: nothing runs, except closing the page
+  // that is already open. The approval grading above is untouched.
+  if (action != 'browser_close' && !await browserAgentEnabledInPrefs()) {
+    throw StateError('后台浏览器操作已在「设置 › 权限 › 操控权限」里关闭');
+  }
   final executor = _executor;
   if (executor == null) throw StateError('内置浏览器还没准备好,没法后台操作');
   return executor(action, args);
@@ -121,20 +127,15 @@ VoidCallback? browserAgentToggleExpanded;
 
 /// 把 browser_* 结果交回桥(成功 text / 失败 error),再答审批。
 /// 交不成交都不抛:审批答复照常走,桥那边等不到结果会明说没拿到。
-Future<void> deliverBrowserResult(
-  DshClient client,
-  ApprovalRequest request, {
-  String? text,
-  String? error,
-}) async {
+Future<void> deliverBrowserResult(DshClient client, ApprovalRequest request, {String? text, String? error}) async {
   final callId = request.callId;
   if (callId == null || callId.isEmpty || !client.canReachDshGo) return;
   try {
-    await client.connection.postJson(
-      '/dsh-go/v1/browser-result',
-      {'callId': callId, if (text != null) 'text': text, if (error != null) 'error': error},
-      timeout: const Duration(seconds: 30),
-    );
+    await client.connection.postJson('/dsh-go/v1/browser-result', {
+      'callId': callId,
+      if (text != null) 'text': text,
+      if (error != null) 'error': error,
+    }, timeout: const Duration(seconds: 30));
   } catch (_) {
     // 桥等不到结果会明说失败,不在这里吞掉审批答复。
   }

@@ -19,6 +19,7 @@ import '../../speech/speech_ui.dart';
 import '../../theme/theme.dart';
 import '../secret_mask.dart';
 import 'message_menu.dart';
+import 'message_translate.dart' show showTranslateSheet;
 
 /// A message's text, selectable where it is: a long-press selects the word
 /// under the finger, the handles drag the range. The toolbar over the
@@ -169,6 +170,14 @@ class _MessageSelectionState extends State<MessageSelection> with AutomaticKeepA
       // Keep the full menu visible when edit takes a slot on a narrow screen.
       if (onEdit != null) ?more,
       ?item(ContextMenuButtonType.share),
+      if (some)
+        ContextMenuButtonItem(
+          label: MessageAction.translate.label,
+          onPressed: () {
+            region.hideToolbar();
+            showTranslateSheet(context, selected);
+          },
+        ),
       if (some && !isDesktop)
         ContextMenuButtonItem(
           label: MessageAction.readAloud.label,

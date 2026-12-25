@@ -68,6 +68,7 @@ import 'adaptive/adaptive_layout.dart' show WindowClass;
 import 'account_notice_card.dart';
 import 'auto_resume_banner.dart';
 import 'drawer/agent_session_list.dart';
+import 'drawer/space_shelf.dart';
 import 'drawer/drawer_actions.dart';
 import 'drawer/drawer_destination.dart';
 import 'drawer/archive_notice.dart';
@@ -183,12 +184,10 @@ class SessionsDrawer extends ConsumerWidget {
     // The drawer stays mounted with the shell: it keeps the unread record
     // following what the person opens and leaves.
     ref.listen(drawerSeenProvider, (_, _) {});
-    // Folders forget conversations the host no longer has.
-    ref.listen(sessionsProvider, (_, next) {
-      if (!next.hasValue || next.isLoading) return;
-      final known = {for (final s in ref.read(sessionsProvider.notifier).allSessions) s.sessionId};
-      if (known.isNotEmpty) unawaited(ref.read(drawerViewProvider.notifier).forgetMissing(known));
-    });
+    // Folder membership is never pruned from a session list: a list can be
+    // a partial read (archive still landing, reconnect snapshot), and
+    // pruning on absence unfiled conversations for good. Confirmed
+    // deletions drop their membership in session_deletion_state.dart.
     // Hidden (closed by a tap, a swipe or back): multi-select ends with it.
     if (selecting && !TickerMode.valuesOf(context).enabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1171,7 +1170,7 @@ class _DrawerTopState extends ConsumerState<_DrawerTop> {
             const SizedBox(height: 12),
           ] else
             const SizedBox(height: 14),
-          DrawerSpacesCard(
+          DrawerSpacesSection(
             spaces: _spaces,
             selectedId: _selected,
             onOpen: (space) => unawaited(_open(space)),
@@ -1185,7 +1184,7 @@ class _DrawerTopState extends ConsumerState<_DrawerTop> {
 }
 
 /// 主对话顶部独立一行,照 Muse 主聊天:图标 +「主对话」大字,
-/// 会话名退到副行;空间卡在它下面,不打架。
+/// 会话名退到副行;空间列表在它下面,不打架。
 class DrawerMainChatRow extends StatelessWidget {
   const DrawerMainChatRow({
     super.key,
@@ -1295,10 +1294,10 @@ class DrawerMainChatRow extends StatelessWidget {
   }
 }
 
-/// 抽屉空间区:一张干净的白卡(纯白主题下就是白,暖色主题随 surface),
-/// 空间行与对话列表同语言,创建是明确的按钮行,不再一行干字。
-class DrawerSpacesCard extends StatelessWidget {
-  const DrawerSpacesCard({
+/// 抽屉空间区:空间书架(每空间一本书,点抽出露封面、再点进空间),
+/// 标题行右侧 + 与排尾虚线新书都是创建入口,原打开/创建逻辑不变。
+class DrawerSpacesSection extends StatelessWidget {
+  const DrawerSpacesSection({
     super.key,
     required this.spaces,
     required this.selectedId,
@@ -1316,114 +1315,47 @@ class DrawerSpacesCard extends StatelessWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: scheme.outlineVariant, width: 0.5),
-        boxShadow: [
-          BoxShadow(color: scheme.shadow.withValues(alpha: 0.06), blurRadius: 12, offset: const Offset(0, 4)),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-              child: Row(
-                children: [
-                  Text(
-                    l10n.spacesTitle,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const Spacer(),
-                  if (spaces.isNotEmpty)
-                    Text(
-                      '${spaces.length}',
-                      style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                ],
-              ),
-            ),
-            for (final space in spaces)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Material(
-                  color: space.id == selectedId ? scheme.primaryContainer.withValues(alpha: 0.55) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    key: ValueKey('drawer-space-${space.id}'),
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => onOpen(space),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                      child: Row(
-                        children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: scheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(9),
-                            ),
-                            child: SizedBox.square(
-                              dimension: 32,
-                              child: Icon(AppIcons.space, size: 17, color: scheme.onSurfaceVariant),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              space.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
-                            ),
-                          ),
-                          Icon(AppIcons.disclosure, size: 16, color: scheme.onSurfaceVariant),
-                        ],
-                      ),
-                    ),
-                  ),
+    final colors = DshColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 2, 0, 2),
+          child: Row(
+            children: [
+              Text(
+                l10n.spacesTitle,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontSize: 12,
+                  height: 1.25,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textTertiary,
                 ),
               ),
-            Material(
-              color: scheme.primaryContainer.withValues(alpha: 0.55),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
+              const Spacer(),
+              IconButton(
                 key: const ValueKey('drawer-space-create'),
-                borderRadius: BorderRadius.circular(12),
-                onTap: onCreate,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                  child: Row(
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
-                        child: SizedBox.square(
-                          dimension: 32,
-                          child: Icon(AppIcons.add, size: 17, color: scheme.onPrimary),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        l10n.spaceCreate,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onPrimaryContainer,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                tooltip: l10n.spaceCreate,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 28),
+                icon: Icon(AppIcons.add, size: 18, color: scheme.onSurfaceVariant),
+                onPressed: onCreate,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        SpaceShelf(
+          books: [
+            for (final space in spaces)
+              SpaceBook(id: space.id, name: space.name, subtitle: space.description, colorSeed: space.id.hashCode),
+          ],
+          selectedId: selectedId,
+          createLabel: l10n.spaceCreate,
+          onOpenSpace: (id) => onOpen(spaces.firstWhere((s) => s.id == id)),
+          onCreateSpace: onCreate,
+        ),
+      ],
     );
   }
 }

@@ -157,6 +157,13 @@ class DrawerView {
 class DrawerViewController extends Notifier<DrawerView> {
   String _key = '';
   Future<void> _loading = Future.value();
+
+  /// Updates run one at a time, in call order: each change reads the state
+  /// the previous one left, and the prefs writes land in the same order.
+  /// Unserialised, a slow write could land after a newer one and resurrect
+  /// the older view on the next launch — sessions filed in a folder came
+  /// back outside it.
+  Future<void> _queue = Future.value();
   int _seq = 0;
 
   /// Preferences key of [host]'s view.
@@ -189,18 +196,36 @@ class DrawerViewController extends Notifier<DrawerView> {
   }
 
   /// Applies [change] once the stored view is in, so an early tap can't be
-  /// undone by a late load.
-  Future<void> _update(DrawerView Function(DrawerView view) change, {bool Function()? isCurrent}) async {
+  /// undone by a late load. Queued behind earlier updates (see [_queue]);
+  /// a rebuild for the same host (state reset while the stored view
+  /// re-loads) is waited out instead of changing the empty view and
+  /// persisting it over the folders.
+  Future<void> _update(DrawerView Function(DrawerView view) change, {bool Function()? isCurrent}) {
     final key = _key;
-    await _loading;
-    if (key != _key || (isCurrent != null && !isCurrent())) return;
-    final next = change(state);
-    state = next;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(key, jsonEncode(next.toJson()));
-    } catch (_) {
-      // Kept in memory for this run.
+    final run = _queue.then((_) async {
+      while (key == _key && !state.loaded) {
+        await _loading;
+      }
+      if (key != _key || (isCurrent != null && !isCurrent())) return;
+      final next = change(state);
+      state = next;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(key, jsonEncode(next.toJson()));
+      } catch (_) {
+        // Kept in memory for this run.
+      }
+    });
+    _queue = run.catchError((_) {});
+    return run;
+  }
+
+  /// The stored view is in and every queued update has landed, so reading
+  /// [state] (a folder to delete, where sessions were filed) is current.
+  Future<void> _settled() async {
+    await _queue;
+    while (!state.loaded) {
+      await _loading;
     }
   }
 
@@ -251,7 +276,7 @@ class DrawerViewController extends Notifier<DrawerView> {
   /// for [restoreFolder].
   Future<(DrawerFolder, int)?> deleteFolder(String id, {bool Function()? isCurrent}) async {
     final key = _key;
-    await _loading;
+    await _settled();
     if (key != _key || (isCurrent != null && !isCurrent())) return null;
     final index = state.folders.indexWhere((f) => f.id == id);
     if (index < 0) return null;
@@ -288,7 +313,7 @@ class DrawerViewController extends Notifier<DrawerView> {
   );
 
   Future<void> toggleCollapsed(String id) async {
-    await _loading;
+    await _settled();
     final folder = state.byId(id);
     if (folder != null) await setCollapsed(id, !folder.collapsed);
   }
@@ -301,7 +326,7 @@ class DrawerViewController extends Notifier<DrawerView> {
     bool Function()? isCurrent,
   }) async {
     final key = _key;
-    await _loading;
+    await _settled();
     if (key != _key || (isCurrent != null && !isCurrent())) return const {};
     final moving = ids.toList();
     final before = state.folderOf;
@@ -359,32 +384,17 @@ class DrawerViewController extends Notifier<DrawerView> {
   Future<void> setSort(DrawerSort sort) => _update((view) => view.copyWith(sort: sort));
 
   /// Drops only confirmed deleted members, including the last session in a
-  /// folder; unlike a guessed empty inventory this is authoritative.
+  /// folder. Absence from a session list is never treated as deletion: a
+  /// list can be a partition (active-only while an archive is still
+  /// landing), a capped archived read, or a reconnect snapshot, and
+  /// pruning on it permanently unfiled conversations that were merely
+  /// missing from that read. A stale id is harmless — blocks ignore ids
+  /// with no row, and the conversation finds its folder again when a
+  /// later list carries it.
   Future<void> forgetSessions(Set<String> ids, {required bool Function() isCurrent}) => _update(
     (view) => view.copyWith(folders: [for (final folder in view.folders) _without(folder, ids)]),
     isCurrent: isCurrent,
   );
-
-  /// Drops members the host no longer has ([known]: every stored
-  /// conversation, archived ones included, so an unarchive finds its folder).
-  Future<void> forgetMissing(Set<String> known) async {
-    await _loading;
-    final stale = state.folders.any((f) => f.sessionIds.any((id) => !known.contains(id)));
-    if (!stale) return;
-    await _update(
-      (view) => view.copyWith(
-        folders: [
-          for (final f in view.folders)
-            f.copyWith(
-              sessionIds: [
-                for (final id in f.sessionIds)
-                  if (known.contains(id)) id,
-              ],
-            ),
-        ],
-      ),
-    );
-  }
 
   static String _clean(String name) {
     final trimmed = name.trim();

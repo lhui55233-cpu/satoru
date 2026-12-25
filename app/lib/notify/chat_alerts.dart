@@ -661,6 +661,31 @@ class HostAlertTracker {
   /// Explicitly reconciles session list state with the host.
   Future<void> resync() => _resync();
 
+  /// A session list has landed at least once: absence from [_sessions] then
+  /// means the conversation is gone, not merely unknown yet.
+  bool get seeded => _seeded;
+
+  bool knowsSession(String sessionId) => _sessions.containsKey(sessionId);
+
+  /// Drops every trace of [sessionId] (deleted on the Host, however learned).
+  void _forgetSession(String sessionId) {
+    _sessions.remove(sessionId);
+    _running.remove(sessionId);
+    _lastUpdatedAt.remove(sessionId);
+    _unseededHistoricalExternal.remove(sessionId);
+    _awaitingTurn.remove(sessionId);
+    _petSignalRunning.remove(sessionId);
+    _statusRevision[sessionId] = ++_revision;
+    _pendingIdle.remove(sessionId);
+    _requests.removeWhere((_, s) => s == sessionId);
+    _approvals.removeWhere((id, _) => !_requests.containsKey(id));
+    _requestScopes.removeWhere((id, _) => !_requests.containsKey(id));
+    _phoneApprovals.removeWhere((id, _) => !_requests.containsKey(id));
+    _petApprovals.removeWhere((id) => !_requests.containsKey(id));
+    _questions.removeWhere((id, _) => !_requests.containsKey(id));
+    _requestAlerts.removeWhere((id, _) => !_requests.containsKey(id));
+  }
+
   /// Notes that a prompt was just submitted on [sessionId], so even a fast-fail
   /// turn whose `running=true` edge was missed still probes `lastTurn` on idle.
   void markPromptActivity(String sessionId) {
@@ -774,21 +799,7 @@ class HostAlertTracker {
         _sessions[summary.sessionId] = _alertSession(summary);
         _lastUpdatedAt[summary.sessionId] = summary.updatedAt;
       case SessionRemovedEvent(:final sessionId):
-        _sessions.remove(sessionId);
-        _running.remove(sessionId);
-        _lastUpdatedAt.remove(sessionId);
-        _unseededHistoricalExternal.remove(sessionId);
-        _awaitingTurn.remove(sessionId);
-        _petSignalRunning.remove(sessionId);
-        _statusRevision[sessionId] = ++_revision;
-        _pendingIdle.remove(sessionId);
-        _requests.removeWhere((_, s) => s == sessionId);
-        _approvals.removeWhere((id, _) => !_requests.containsKey(id));
-        _requestScopes.removeWhere((id, _) => !_requests.containsKey(id));
-        _phoneApprovals.removeWhere((id, _) => !_requests.containsKey(id));
-        _petApprovals.removeWhere((id) => !_requests.containsKey(id));
-        _questions.removeWhere((id, _) => !_requests.containsKey(id));
-        _requestAlerts.removeWhere((id, _) => !_requests.containsKey(id));
+        _forgetSession(sessionId);
         onSessionGone(host, sessionId);
       default:
         break;
@@ -1029,6 +1040,17 @@ class HostAlertTracker {
           _pendingIdle.remove(s.sessionId);
           _awaitingTurn.remove(s.sessionId);
         }
+      }
+      // A known conversation missing from a landed list is gone — deleted
+      // while disconnected, by another client, or without a removal edge.
+      // Without this its shade notification outlives it and a tap reopens a
+      // ghost. Rows touched by a live event during the listing are newer
+      // than this snapshot and stay.
+      final present = {for (final s in list) s.sessionId};
+      for (final id in _sessions.keys.where((id) => !present.contains(id)).toList()) {
+        if ((_statusRevision[id] ?? 0) > revision) continue;
+        _forgetSession(id);
+        onSessionGone(host, id);
       }
       if (externalCold.length > 1) {
         externalCold.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));

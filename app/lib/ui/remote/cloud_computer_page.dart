@@ -12,6 +12,7 @@ import '../../state/config_backup_state.dart' show snapshotGoodConfigBackup;
 import '../../state/engine_control.dart';
 import '../../state/hosts_state.dart';
 import '../common/app_dialog.dart';
+import '../engine/engine_screen.dart';
 import '../common/status_dot.dart';
 import '../settings/settings_widgets.dart';
 import '../shell/page_frame.dart';
@@ -289,6 +290,10 @@ class _CloudRow extends ConsumerWidget {
 
 /// 本机引擎, together with the cloud computers in the profile computer
 /// tab: live status plus one-tap restart (the drawer footer row is gone).
+/// The row itself opens the engine page (status, logs, safe mode,
+/// workspace index recovery — the same page 设置 › 本机引擎 opens);
+/// without it the recovery switch the guide points at is unreachable
+/// from here.
 class _LocalEngineSection extends ConsumerStatefulWidget {
   const _LocalEngineSection();
 
@@ -331,6 +336,9 @@ class _LocalEngineSectionState extends ConsumerState<_LocalEngineSection> {
           tinted: false,
           title: l10n.localEngineTitle,
           subtitle: status,
+          onTap: () => Navigator.of(
+            context,
+          ).push(MaterialPageRoute<void>(builder: (_) => const EngineScreen())),
           value: _restarting
               ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
               : TextButton(

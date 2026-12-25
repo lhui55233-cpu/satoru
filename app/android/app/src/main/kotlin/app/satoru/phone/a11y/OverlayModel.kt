@@ -586,3 +586,15 @@ internal object ScreenWindow {
 
     private const val FLING = 1200f
 }
+
+/**
+ * A refused overlay window (addView threw: accessibility restricted, a vendor floating-window
+ * switch, Flyme) is not retried on every render. One attempt per [RETRY_MS] while the window is
+ * still wanted; the in-page preview is the fallback meanwhile, and the status says so.
+ */
+internal object OverlayWindowRetry {
+    const val RETRY_MS = 30_000L
+
+    fun mayRetry(lastFailedAtMs: Long?, nowMs: Long): Boolean =
+        lastFailedAtMs == null || nowMs - lastFailedAtMs >= RETRY_MS
+}

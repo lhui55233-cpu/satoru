@@ -12,6 +12,7 @@ import '../../theme/theme.dart';
 import '../chat_rows.dart';
 import '../turn_summary.dart';
 import 'stream_row.dart';
+import 'thinking_pill.dart' show thinkingPreview;
 import 'tool_images.dart';
 
 /// 一轮结束后收起的过程:一行安静的摘要,点开在下面按原样列出思考、
@@ -53,18 +54,66 @@ class TurnProcess extends StatefulWidget {
   State<TurnProcess> createState() => _TurnProcessState();
 }
 
-/// 摘要:`已完成 · 12 次工具调用 · 2 条消息`;只有几段思考时 `已完成 · 3 段思考`。
+/// 摘要:`已完成 · 执行 3 条命令 · 2 条消息`;只有几段思考时 `已完成 · 3 段思考`。
+/// 还在生成:`思考并执行了 12 步 · 执行 2 条命令`(步数 + 最新一步)。
+/// 出错/重试不被折没:摘要带计数,行上另有红点(见 [turnProcessFailures])。
 String turnProcessLabel(TurnProcessRow row) {
-  late final thoughts = row.rows.whereType<AssistantRow>().where((r) => r.item.reasoning.trim().isNotEmpty).length;
+  final thoughts = row.rows.whereType<AssistantRow>().where((r) => r.item.reasoning.trim().isNotEmpty).length;
   // 只说做了什么(执行 1 条命令 · 读了 8 个文件),不说调用了工具。
   final summary = summarizeTools(_toolsInRows(row.rows));
+  final notices = row.rows.whereType<NoticeRowData>();
+  final errors = notices.where((r) => r.item.kind == 'error').length;
+  final retries = notices.where((r) => r.item.kind == 'retry').fold(0, (sum, r) => sum + r.count);
+  final tail = [
+    if (summary.failed > 0) '${summary.failed} 处没成',
+    if (errors > 0) appL10n.chatErrTurn,
+    if (retries > 0) appL10n.chatTurnRetries(retries),
+  ];
+  if (row.live) {
+    final steps = thoughts + row.toolCalls + row.messages;
+    return [
+      appL10n.chatTurnProcessLive(steps > 0 ? steps : row.rows.length),
+      ?_latestStep(row.rows),
+      ...tail,
+    ].join(' · ');
+  }
   return [
     appL10n.commonCompleted,
     if (row.toolCalls > 0) summary.label,
-    if (summary.failed > 0) '${summary.failed} 处没成',
+    ...tail,
     if (row.messages > 0) appL10n.chatTurnMessages(row.messages),
     if (row.toolCalls == 0 && row.messages == 0 && thoughts > 0) appL10n.chatTurnThoughts(thoughts),
   ].join(' · ');
+}
+
+/// 折起来的过程里有几处失败(工具真失败 + 出错提示):大于 0 时摘要行
+/// 标红点,不点开也知道这一轮出过事。
+int turnProcessFailures(TurnProcessRow row) =>
+    summarizeTools(_toolsInRows(row.rows)).failed +
+    row.rows.whereType<NoticeRowData>().where((r) => r.item.kind == 'error').length;
+
+/// 生成中摘要露的最新一步:当前思考首行 / 正在执行的命令组 / 最新提示。
+/// 思考与正文首行走 [thinkingPreview] 打码,和思考行同一规则。
+String? _latestStep(List<ChatRow> rows) {
+  for (final row in rows.reversed) {
+    switch (row) {
+      case AssistantRow(:final item) when item.reasoning.trim().isNotEmpty:
+        return '${appL10n.chatThinking} · ${thinkingPreview(item.reasoning)}';
+      case AssistantRow(:final item) when item.text.trim().isNotEmpty:
+        return thinkingPreview(item.text);
+      case ToolCallRow(:final item):
+        return summarizeTools([item]).label;
+      case ToolGroupRow(:final tools):
+        return summarizeTools(tools).label;
+      case NoticeRowData(:final item) when item.kind == 'error':
+        return appL10n.chatErrTurn;
+      case NoticeRowData(:final item):
+        return thinkingPreview(item.text);
+      default:
+        continue;
+    }
+  }
+  return null;
 }
 
 Iterable<ToolChatItem> _toolsInRows(List<ChatRow> rows) sync* {
@@ -189,7 +238,13 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
               onTap: _toggle,
               child: Row(
                 children: [
-                  StreamLead(child: Icon(AppIcons.completed, size: 18, color: DshColors.of(context).textTertiary)),
+                  StreamLead(
+                    child: Icon(
+                      widget.row.live ? AppIcons.running : AppIcons.completed,
+                      size: 18,
+                      color: DshColors.of(context).textTertiary,
+                    ),
+                  ),
                   const SizedBox(width: StreamRow.gap),
                   Expanded(
                     child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: StreamRow.label(context)),
@@ -198,10 +253,16 @@ class _TurnProcessState extends State<TurnProcess> with SingleTickerProviderStat
               ),
             ),
           ),
-          if (stripImages.isNotEmpty) ...[
+          if (turnProcessFailures(widget.row) > 0) ...[
             const SizedBox(width: 8),
-            ToolImageStrip(images: stripImages),
+            // 失败收在里面:红点露在摘要行上,点开定位。
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.error, shape: BoxShape.circle),
+            ),
           ],
+          if (stripImages.isNotEmpty) ...[const SizedBox(width: 8), ToolImageStrip(images: stripImages)],
           const SizedBox(width: 4),
           ExcludeSemantics(child: StreamChevron(open: open)),
         ],

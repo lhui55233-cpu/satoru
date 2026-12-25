@@ -15,7 +15,9 @@ import '../media/generate_header.dart';
 import '../media/media_format.dart' show mediaParamsLine;
 import '../mention/mention_chip.dart';
 import '../secret_mask.dart';
+import 'long_text_envelope.dart';
 import 'message_actions.dart';
+import 'message_translate.dart' show showTranslateSheet;
 import 'message_selection.dart';
 import 'quote_chip.dart';
 import 'theme_role_tag.dart';
@@ -35,6 +37,10 @@ import 'theme_role_tag.dart';
 /// 可识别的凭据(API Key、令牌、私钥、地址里的密码)只在屏幕上遮挡
 /// ([SecretText]);复制、选择文字、编辑拿到的都是原文。已发送的消息每段
 /// 带眼睛可以显示,乐观气泡只遮挡。
+///
+/// 超过一屏的全文折成一封信([LongTextEnvelope],与 AI 长回复同一套),
+/// 信封面标「我发的长文」;点开信纸里仍是原文渲染,长按信封或信纸
+/// 照常出复制/编辑/转发菜单。信封面标题预览同样遮挡凭据。
 class UserBubble extends StatelessWidget {
   const UserBubble({
     super.key,
@@ -48,6 +54,7 @@ class UserBubble extends StatelessWidget {
     this.statusIcon = AppIcons.steer,
     this.onEdit,
     this.onQuote,
+    this.onForward,
     this.onTap,
     this.stamp,
     this.onDelete,
@@ -81,6 +88,9 @@ class UserBubble extends StatelessWidget {
   /// "引用" in the long-press menu (and in 选择文字); null leaves it out.
   final ValueChanged<String>? onQuote;
 
+  /// 「转发」:发到其他对话;null = 只读场合,不给转。
+  final VoidCallback? onForward;
+
   /// A tap on the bubble (its text or its padding); the list opens [stamp].
   final VoidCallback? onTap;
 
@@ -105,7 +115,9 @@ class UserBubble extends StatelessWidget {
       actions: [
         MessageAction.copy,
         MessageAction.selectText,
+        MessageAction.translate,
         if (onQuote != null) MessageAction.quote,
+        if (onForward != null) MessageAction.forward,
         if (onEdit != null) MessageAction.edit,
         if (onDelete != null) MessageAction.delete,
       ],
@@ -116,11 +128,15 @@ class UserBubble extends StatelessWidget {
         await copyMessage(context, _shown);
       case MessageAction.selectText:
         await showSelectTextSheet(context, _shown, onQuote: onQuote);
+      case MessageAction.translate:
+        await showTranslateSheet(context, _shown);
       case MessageAction.edit:
         onEdit?.call();
       case MessageAction.quote:
         // The message's own words: an earlier quote it opened with stays out.
         onQuote?.call(splitQuote(_shown).body);
+      case MessageAction.forward:
+        onForward?.call();
       case MessageAction.delete:
         if (await confirmDeleteMessage(context)) onDelete?.call();
       case MessageAction.share ||
@@ -192,52 +208,75 @@ class UserBubble extends StatelessWidget {
               shape: themeStyle.bubbleShape(),
             ),
           };
-    final bubble = Semantics(
-      container: true,
-      header: true,
-      onLongPress: () => _menu(context),
-      // The padding's taps; the text's come through MessageSelection.
-      child: GestureDetector(
-        onTap: onTap,
-        child: DecoratedBox(
-          decoration: bubbleDecoration,
-          child: Padding(
-            padding: themeStyle.pack == null
-                ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
-                : EdgeInsets.symmetric(
-                    horizontal: themeStyle.shapes.bubblePadH,
-                    vertical: themeStyle.shapes.bubblePadV,
-                  ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ?quoteBlock,
-                if (quoteBlock != null && body.trim().isNotEmpty) const SizedBox(height: 6),
-                if (body.trim().isNotEmpty || quote == null)
-                  MessageSelection(
-                    text: _shown,
-                    onQuote: onQuote,
-                    onEdit: onEdit,
-                    onMore: () => _menu(context),
-                    onTap: onTap,
-                    extraActions: item == null
-                        ? null
-                        : (selected, clearSelection) => nativeSelectionToolbarItems(
-                            context,
-                            resolveMessageId: (ref, sessionId) =>
-                                ref.read(chatProvider(sessionId).notifier).userMessageId(item!),
-                            selected: selected,
-                            clearSelection: clearSelection,
-                          ),
-                    child: content,
-                  ),
-              ],
+    // 选字层:气泡与拆开的信纸共用,菜单/编辑/引用拿到的都是原文。
+    Widget selection(Widget child) => MessageSelection(
+      text: _shown,
+      onQuote: onQuote,
+      onEdit: onEdit,
+      onMore: () => _menu(context),
+      onTap: onTap,
+      extraActions: item == null
+          ? null
+          : (selected, clearSelection) => nativeSelectionToolbarItems(
+              context,
+              resolveMessageId: (ref, sessionId) => ref.read(chatProvider(sessionId).notifier).userMessageId(item!),
+              selected: selected,
+              clearSelection: clearSelection,
             ),
-          ),
-        ),
-      ),
+      child: child,
     );
+    // 超一屏折信:信纸是浅色纸面,字色换回主文字,不用气泡底上的配色。
+    final fold = body.trim().isNotEmpty && shouldFoldLongText(body);
+    final letterStyle = AppType.chatBody(context, color: scheme.onSurface);
+    final Widget bubble = fold
+        ? Semantics(
+            container: true,
+            header: true,
+            onLongPress: () => _menu(context),
+            child: LongTextEnvelope(
+              text: maskSecrets(body, mark: '•'),
+              label: '我发的长文',
+              onLongPress: () => _menu(context),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (quote != null) BubbleQuote(maskSecrets(quote, mark: '•'), color: scheme.onSurface),
+                  if (quote != null) const SizedBox(height: 6),
+                  selection(ReferenceText(body, style: letterStyle, interactive: interactive)),
+                ],
+              ),
+            ),
+          )
+        : Semantics(
+            container: true,
+            header: true,
+            onLongPress: () => _menu(context),
+            // The padding's taps; the text's come through MessageSelection.
+            child: GestureDetector(
+              onTap: onTap,
+              child: DecoratedBox(
+                decoration: bubbleDecoration,
+                child: Padding(
+                  padding: themeStyle.pack == null
+                      ? const EdgeInsets.symmetric(horizontal: 16, vertical: 8)
+                      : EdgeInsets.symmetric(
+                          horizontal: themeStyle.shapes.bubblePadH,
+                          vertical: themeStyle.shapes.bubblePadV,
+                        ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ?quoteBlock,
+                      if (quoteBlock != null && body.trim().isNotEmpty) const SizedBox(height: 6),
+                      if (body.trim().isNotEmpty || quote == null) selection(content),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
 
     final roleTag = themeStyle.pack == null ? null : themeRoleTag(context, themeStyle, user: true);
 

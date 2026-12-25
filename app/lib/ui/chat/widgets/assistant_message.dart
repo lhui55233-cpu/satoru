@@ -24,6 +24,7 @@ import '../../plugins/native/message_plugin_menu.dart';
 import '../../share/share_entry.dart' show shareReply;
 import '../render/markdown_body.dart';
 import 'message_actions.dart';
+import 'message_translate.dart' show showTranslateSheet;
 import 'message_selection.dart';
 import 'stream_row.dart';
 import 'theme_role_tag.dart';
@@ -61,6 +62,7 @@ class AssistantMessage extends StatefulWidget {
     this.onRegenerate,
     this.regenerating = false,
     this.onQuote,
+    this.onForward,
     this.onSecondLook,
     this.onTurnDetail,
     this.footnote,
@@ -89,6 +91,9 @@ class AssistantMessage extends StatefulWidget {
 
   /// 「引用」:整条回复,或「选择文字」里选中的一段,放到输入框上方。
   final ValueChanged<String>? onQuote;
+
+  /// 「转发」:把这条回复(Markdown 原文)发到其他对话;null 不给转。
+  final ValueChanged<String>? onForward;
 
   /// 「叫别的 Agent 看看」;null = 没有别的 Agent,或这不是对话的最后一条回复。
   final VoidCallback? onSecondLook;
@@ -467,7 +472,9 @@ class _AssistantMessageState extends State<AssistantMessage> {
       actions: [
         MessageAction.copy,
         MessageAction.selectText,
+        MessageAction.translate,
         if (onQuote != null) MessageAction.quote,
+        if (widget.onForward != null && !widget.item.streaming) MessageAction.forward,
         MessageAction.share,
         if (!isDesktop) MessageAction.readAloud,
         if (widget.onSecondLook != null) MessageAction.secondLook,
@@ -483,8 +490,12 @@ class _AssistantMessageState extends State<AssistantMessage> {
         await copyMessage(context, text);
       case MessageAction.selectText:
         await showSelectTextSheet(context, text, markdown: true, onQuote: onQuote);
+      case MessageAction.translate:
+        await showTranslateSheet(context, text);
       case MessageAction.quote:
         onQuote?.call(text);
+      case MessageAction.forward:
+        widget.onForward?.call(markdown);
       case MessageAction.share:
         await shareReply(context, widget.item);
       case MessageAction.readAloud:

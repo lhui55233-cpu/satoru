@@ -6,6 +6,11 @@
 // (SharedPreferences,存法照 side_chat_state.dart 的旁聊关系),
 // 打开分支时引擎 parentSession 优先,没有再查这份本地记录。
 // 关系只存本机,换主机不跟过去;原对话被删后提示行降级无名版不可点。
+//
+// isSeeded 只证明会话带种子历史(fork/旁聊/子代理/恢复等都可能),
+// 不证明用户开过分支:拿它单独判分支会把普通会话整段历史藏掉。
+// 藏上文只认有父对话证据的真分支(见 isConfirmedBranch);无证据时
+// 历史全露,宁可旧分支多露上文,不藏普通会话。
 
 import 'dart:async';
 import 'dart:convert';
@@ -19,11 +24,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// 加载出来)。原对话不在全集里(已被删/查不到)时返回 null,提示行
 /// 降级无名版不可点,不假跳;列表未加载时先按记录走,标题等列表到了
 /// 再补上(与旁聊此前行为一致)。
-String? resolveBranchParentId({
-  String? engineParentId,
-  String? localParentId,
-  required Set<String>? knownSessionIds,
-}) {
+/// 真分支判据:带种子历史,且有父对话证据——引擎记的 parentSession
+/// (旁聊)或壳 fork 时本地记的 child→parent(普通分支/编辑重发/
+/// 重新回答)。只有 isSeeded、没有父证据的会话按普通会话全露历史;
+/// 子代理有自己的父界面,永不算分支。
+bool isConfirmedBranch({required bool isSeeded, String? origin, String? engineParentId, String? localParentId}) {
+  if (!isSeeded || origin == 'subagent') return false;
+  bool named(String? id) => id != null && id.isNotEmpty;
+  return named(engineParentId) || named(localParentId);
+}
+
+String? resolveBranchParentId({String? engineParentId, String? localParentId, required Set<String>? knownSessionIds}) {
   final candidate = (engineParentId != null && engineParentId.isNotEmpty) ? engineParentId : localParentId;
   if (candidate == null || candidate.isEmpty) return null;
   if (knownSessionIds != null && !knownSessionIds.contains(candidate)) return null;

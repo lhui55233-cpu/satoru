@@ -174,6 +174,7 @@ class DrawerConversationList extends ConsumerWidget {
               folder: folder,
               count: items.length,
               selected: pendingFolder == folder.id,
+              previewTitle: items.isEmpty ? null : sessionTitle(items.first),
               onTap: () {
                 Feel.tick();
                 // Selecting a folder files a new chat started from the
@@ -205,6 +206,7 @@ class DrawerConversationList extends ConsumerWidget {
             (_) => DrawerFolderBody(
               key: bodyKey,
               open: !folder.collapsed,
+              previewTitles: [for (final s in items) sessionTitle(s)],
               childrenBuilder: () => [
                 for (final s in items) tile(s, inFolder: true, pinned: pinnedIds.contains(s.sessionId)),
               ],

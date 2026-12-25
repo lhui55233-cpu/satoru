@@ -4145,7 +4145,7 @@ class L10nEn extends L10n {
 
   @override
   String get androidShellAuthorizeHint =>
-      'Install and start Shizuku first, then tap here to authorize dsh-Go. Opening or refreshing this page won\'t prompt.';
+      'Install and start Shizuku first, then tap here to authorize Satoru. Opening or refreshing this page won\'t prompt.';
 
   @override
   String get androidShellStatus => 'Execution status';
@@ -6915,7 +6915,7 @@ class L10nEn extends L10n {
   String get chatOpenInDefaultApp => 'Open in default app';
 
   @override
-  String get chatDownloadsFolderHint => 'Downloads/DSH-Go folder';
+  String get chatDownloadsFolderHint => 'Downloads/Satoru folder';
 
   @override
   String chatSavedToDownloadsPath(String path) {
@@ -7474,6 +7474,17 @@ class L10nEn extends L10n {
   String get chatErrForbidden => 'Credentials unavailable or permission denied';
 
   @override
+  String get chatErrForbiddenRegion =>
+      'This provider isn\'t available in the current region; try another network or provider';
+
+  @override
+  String get chatErrForbiddenModelAccess =>
+      'This key doesn\'t have access to that model; switch models or check the account\'s permissions';
+
+  @override
+  String get chatErrForbiddenKeyPermission => 'This key lacks permission for this; check the key\'s permission scope';
+
+  @override
   String get chatErrBalance => 'Insufficient balance';
 
   @override
@@ -7513,6 +7524,18 @@ class L10nEn extends L10n {
   String chatTurnSteps(int count) {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count steps', one: '1 step');
     return '$_temp0';
+  }
+
+  @override
+  String chatTurnProcessLive(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count steps', one: '1 step');
+    return 'Thought and worked $_temp0';
+  }
+
+  @override
+  String chatTurnRetries(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count times', one: '1 time');
+    return 'Retried $_temp0';
   }
 
   @override
@@ -8955,7 +8978,7 @@ class L10nEn extends L10n {
 
   @override
   String get companionMemoryUnsupportedHint =>
-      'Unavailable over DSH Remote relay, or this host’s dsh-go bridge needs an update.';
+      'Unavailable over DSH Remote relay, or this host’s Satoru bridge needs an update.';
 
   @override
   String get companionMemoryLoadFailed => 'Couldn\'t load';
@@ -14536,7 +14559,7 @@ class L10nEn extends L10n {
   String get featuresExportSaveDownloads => 'Save to Downloads';
 
   @override
-  String get featuresExportDownloadsHint => 'Save in Downloads/DSH-Go';
+  String get featuresExportDownloadsHint => 'Save in Downloads/Satoru';
 
   @override
   String get featuresExportContents => 'All records and attachments from this chat and its subagents';
@@ -19537,7 +19560,7 @@ class L10nEn extends L10n {
   String get phoneDiagnosticsSave => 'Save to Downloads';
 
   @override
-  String get phoneDiagnosticsSaveHint => 'Save in Downloads/DSH-Go';
+  String get phoneDiagnosticsSaveHint => 'Save in Downloads/Satoru';
 
   @override
   String get phoneDiagnosticsNote =>
@@ -19880,6 +19903,35 @@ class L10nEn extends L10n {
 
   @override
   String get phoneAlwaysAllowSaveFailed => 'Couldn’t save';
+
+  @override
+  String get controlPermTitle => 'Control permissions';
+
+  @override
+  String get controlPermSubtitle => 'Phone control, confirmations and the floating window, in one place';
+
+  @override
+  String get controlPermConfirmEach => 'Confirm sensitive steps one by one';
+
+  @override
+  String get controlPermConfirmEachHint => 'Off means no confirmation within a task; passwords and payments stay yours';
+
+  @override
+  String get controlPermBrowser => 'Background browser control';
+
+  @override
+  String get controlPermBrowserHint =>
+      'The AI drives the built-in browser in the background; sensitive steps still ask';
+
+  @override
+  String get controlPermOverlayHint => 'The pet floating window over other apps';
+
+  @override
+  String get controlPermFootnote =>
+      'This page only gathers the switches: approval cards, lifting limits and banking steps still ask you one by one, whatever is set here.';
+
+  @override
+  String get controlPermSaveFailed => 'Could not save, try again later';
 
   @override
   String get phoneDndRequiresAndroid => 'Requires Android 14 or later';
@@ -21164,6 +21216,10 @@ class L10nEn extends L10n {
   String get phonePreviewWaiting => 'Waiting for a new background frame';
 
   @override
+  String get phonePreviewOverlayFailed =>
+      'The floating preview could not be shown: the system refused the overlay window (accessibility restricted, or a vendor floating-window / background pop-up switch is off, common on Meizu Flyme). Use the in-page preview below for now; to get the floating preview back, make sure accessibility is on and allow Satoru to display over other apps in system settings.';
+
+  @override
   String get phoneViewportTitle => 'Background viewport';
 
   @override
@@ -21264,7 +21320,7 @@ class L10nEn extends L10n {
   String get phoneSelfCheckSaving => 'Saving…';
 
   @override
-  String get phoneSelfCheckSaved => 'Report saved to Downloads/DSH-Go';
+  String get phoneSelfCheckSaved => 'Report saved to Downloads/Satoru';
 
   @override
   String get phoneSelfCheckSaveFailed => 'Could not save the report.';
@@ -27508,6 +27564,9 @@ class L10nEn extends L10n {
 
   @override
   String get shellDeleteFailed => 'Host couldn’t confirm deletion. Refresh before retrying.';
+
+  @override
+  String get shellChatDeleted => 'This chat has been deleted';
 
   @override
   String get setupAppearanceTitle => 'Choose a look';
@@ -39274,4 +39333,138 @@ class L10nEn extends L10n {
 
   @override
   String get chatBranchOriginUntitled => 'Branched from the original chat · earlier context carried over';
+
+  @override
+  String get stickyTodoTitle => 'Sticky To-dos';
+
+  @override
+  String get stickyTodoEntrySubtitle => 'Stick today\'s things here';
+
+  @override
+  String stickyTodoEntryRemaining(int count) {
+    return '$count left today';
+  }
+
+  @override
+  String get stickyTodoTodayPlan => 'Today\'s plan';
+
+  @override
+  String stickyTodoTotalItems(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get stickyTodoToday => 'Today';
+
+  @override
+  String stickyTodoCompletedWithCount(int count) {
+    return 'Done $count';
+  }
+
+  @override
+  String get stickyTodoOrganize => 'Organize';
+
+  @override
+  String get stickyTodoComplete => 'Complete';
+
+  @override
+  String get stickyTodoUndo => 'Undo';
+
+  @override
+  String get stickyTodoStamp => 'DONE';
+
+  @override
+  String get stickyTodoEmptyToday => 'Nothing for today yet';
+
+  @override
+  String get stickyTodoEmptyCompleted => 'Nothing completed yet';
+
+  @override
+  String get stickyTodoEmptyAll => 'No to-dos yet';
+
+  @override
+  String get stickyTodoTitleLabel => 'Title';
+
+  @override
+  String get stickyTodoTitleRequired => 'Title is required';
+
+  @override
+  String get stickyTodoDescriptionLabel => 'Notes';
+
+  @override
+  String get stickyTodoCategoryLabel => 'Category';
+
+  @override
+  String get stickyTodoDateLabel => 'Date';
+
+  @override
+  String get stickyTodoTimeLabel => 'Time';
+
+  @override
+  String get stickyTodoNoTime => 'No time';
+
+  @override
+  String get stickyTodoReservedLabel => 'Reserved time';
+
+  @override
+  String get stickyTodoNoReserved => 'None';
+
+  @override
+  String stickyTodoMinutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String stickyTodoReservedText(int count) {
+    return 'Reserve $count min';
+  }
+
+  @override
+  String get stickyTodoMoveToToday => 'Move to today';
+
+  @override
+  String get stickyTodoDeleteTitle => 'Delete this to-do?';
+
+  @override
+  String stickyTodoDeleteMessage(String title) {
+    return 'This cannot be undone: $title';
+  }
+
+  @override
+  String stickyTodoProgress(int done, int total) {
+    return '$done of $total done';
+  }
+
+  @override
+  String get stickyTodoLoadFailed => 'Could not load your to-dos';
+
+  @override
+  String get stickyTodoCategoryPersonal => 'Personal';
+
+  @override
+  String get stickyTodoCategoryLife => 'Life';
+
+  @override
+  String get stickyTodoCategoryStudy => 'Study';
+
+  @override
+  String get stickyTodoCategoryWork => 'Work';
+
+  @override
+  String get stickyTodoCategoryReading => 'Reading';
+
+  @override
+  String get petHomeAdopt => 'Adopt';
+
+  @override
+  String get petHomeEntrySubtitle => 'Your pet waits in the pet machine';
+
+  @override
+  String get petHomeFeed => 'Feed';
+
+  @override
+  String get petHomePet => 'Pet';
+
+  @override
+  String get petHomePlay => 'Play';
 }

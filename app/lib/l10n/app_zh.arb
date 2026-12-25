@@ -2470,7 +2470,7 @@
   "androidShellPaired": "ADB 已配对",
   "androidShellConnected": "ADB 已连接",
   "androidShellAuthorize": "申请 Shizuku 授权",
-  "androidShellAuthorizeHint": "先安装并启动 Shizuku，再点此授权 dsh-Go；打开或刷新本页不会自动弹窗。",
+  "androidShellAuthorizeHint": "先安装并启动 Shizuku，再点此授权 Satoru；打开或刷新本页不会自动弹窗。",
   "androidShellStatus": "执行状态",
   "androidShellUid": "实际 UID",
   "androidShellUidUnknown": "尚未报告",
@@ -4130,7 +4130,7 @@
   "chatSaveToDownloads": "存到「下载」",
   "chatCopyPath": "复制路径",
   "chatOpenInDefaultApp": "用默认应用打开",
-  "chatDownloadsFolderHint": "下载/DSH-Go 文件夹",
+  "chatDownloadsFolderHint": "下载/Satoru 文件夹",
   "chatSavedToDownloadsPath": "已存到 下载/{path}",
   "@chatSavedToDownloadsPath": {
     "placeholders": {
@@ -4506,6 +4506,9 @@
   "chatOutputToStart": "回到开头",
   "chatErrApiKey": "API Key 无效或已过期",
   "chatErrForbidden": "凭据不可用或权限不足",
+  "chatErrForbiddenRegion": "服务商不支持当前地区，换个网络或服务商试试",
+  "chatErrForbiddenModelAccess": "这个 Key 没有该模型的权限，换个模型或检查账号权限",
+  "chatErrForbiddenKeyPermission": "这个 Key 权限不足，检查 Key 的权限范围",
   "chatErrBalance": "余额不足",
   "chatErrAccountQuota": "账号额度已用完",
   "chatErrRateLimit": "请求太频繁，稍后再试",
@@ -4520,6 +4523,22 @@
   "chatErrTurn": "本轮出错了",
   "chatTurnSteps": "{count} 步",
   "@chatTurnSteps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTurnProcessLive": "思考并执行了 {count} 步",
+  "@chatTurnProcessLive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTurnRetries": "重试 {count} 次",
+  "@chatTurnRetries": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -5317,7 +5336,7 @@
   "companionMemoryEmpty": "还没有记下什么",
   "companionMemoryEmptyHint": "聊过的事她会慢慢记住；想让她特别记牢的，直接写在这里就行。",
   "companionMemoryUnsupported": "这台主机还不能保存她的记忆",
-  "companionMemoryUnsupportedHint": "DSH Remote 中继暂不支持，或这台主机的 dsh-go 桥接太旧。",
+  "companionMemoryUnsupportedHint": "DSH Remote 中继暂不支持，或这台主机的 Satoru 桥接太旧。",
   "companionMemoryLoadFailed": "没读到",
   "companionMemoryRetry": "重试",
   "companionMemoryConflict": "刚才另一处改过了，已经刷新",
@@ -8408,7 +8427,7 @@
   "featuresExportRemoteHint": "经 DSH Remote 中转时拿不到日志，可以在电脑上的网页版导出",
   "featuresExportShareHint": "附在问题反馈里，或发给自己",
   "featuresExportSaveDownloads": "存到「下载」",
-  "featuresExportDownloadsHint": "存进 下载/DSH-Go",
+  "featuresExportDownloadsHint": "存进 下载/Satoru",
   "featuresExportContents": "含这个对话和子代理的全部记录与附件",
   "featuresSkillUseHere": "在对话里用",
   "featuresSkillUseNew": "新对话里用",
@@ -11379,7 +11398,7 @@
   "phoneDiagnosticsShare": "分享诊断包",
   "phoneDiagnosticsShareHint": "附在问题反馈里",
   "phoneDiagnosticsSave": "存到「下载」",
-  "phoneDiagnosticsSaveHint": "存进 下载/DSH-Go",
+  "phoneDiagnosticsSaveHint": "存进 下载/Satoru",
   "phoneDiagnosticsNote": "含版本、设备、日志和最近一次崩溃，不含 Key 和令牌",
   "phoneDiagnosticsExport": "导出诊断包",
   "phoneSafeMode": "安全模式",
@@ -11499,6 +11518,15 @@
   "phoneAlwaysAllowEmpty": "还没有允许的应用",
   "phoneAlwaysAllowRemove": "移除",
   "phoneAlwaysAllowSaveFailed": "保存失败",
+  "controlPermTitle": "操控权限",
+  "controlPermSubtitle": "手机操控、确认方式和悬浮窗的开关都在这里",
+  "controlPermConfirmEach": "敏感操作逐次确认",
+  "controlPermConfirmEachHint": "关掉后改为本任务免确认；密码、付款仍由你来",
+  "controlPermBrowser": "后台浏览器操作",
+  "controlPermBrowserHint": "AI 在后台操作内置浏览器；敏感步骤仍逐次问你",
+  "controlPermOverlayHint": "桌宠悬浮窗显示在其他应用上层",
+  "controlPermFootnote": "这里只是把开关放在一处：授权卡、解除限制和银行类操作仍逐次由你确认，不会因为这里的开关放宽。",
+  "controlPermSaveFailed": "没保存成功，稍后再试",
   "phoneDndRequiresAndroid": "需要 Android 14 及以上",
   "phoneDndHiddenScreen": "在看不见的屏幕上操作",
   "phoneNotReadyYet": "还没准备好",
@@ -12109,6 +12137,7 @@
   "phonePreviewOff": "任务已结束或预览已关闭",
   "phonePreviewUnavailable": "画面暂不可预览，或受到保护",
   "phonePreviewWaiting": "等待后台屏的新画面",
+  "phonePreviewOverlayFailed": "悬浮预览没能显示：系统拒绝了悬浮窗（无障碍被限制，或厂商的悬浮窗/后台弹出开关没开，魅族 Flyme 常见）。可以先用下面这一页里的预览；想恢复悬浮预览，请确认无障碍开着，并在系统设置里允许 Satoru 显示悬浮窗。",
   "phoneViewportTitle": "后台视口",
   "phoneViewportDescription": "下次新建后台屏时生效（当前不变，交还后重建即生效）。不会强制应用旋转。",
   "phoneViewportPortrait": "竖屏",
@@ -12153,7 +12182,7 @@
   "phoneSelfCheckRefresh": "刷新状态",
   "phoneSelfCheckSave": "保存脱敏报告",
   "phoneSelfCheckSaving": "保存中…",
-  "phoneSelfCheckSaved": "报告已存入 下载/DSH-Go",
+  "phoneSelfCheckSaved": "报告已存入 下载/Satoru",
   "phoneSelfCheckSaveFailed": "报告保存失败。",
   "phoneSelfCheckReportHint": "仅在点击保存时导出。报告只含固定结果，不含截图、识别文字、日志、账号数据或运行标识。",
   "phoneSelfCheckRunState": "{state, select, idle{尚未开始} running{部分自检进行中} cleaning{正在清理（取消不撤销已派发输入）} done{检查结束，结果见「技术详情」} cancelled{已取消，已观察到的操作记录保留} other{状态不可用}}",
@@ -15949,6 +15978,7 @@
   "shellDeleteProtocolError": "不确定有没有删掉，刷新列表确认一下吧。",
   "shellDeleteNotAttempted": "还没执行删除，核对列表后再试。",
   "shellDeleteFailed": "主机没确认删没删成，先刷新看看再决定。",
+  "shellChatDeleted": "这个对话已删除",
   "setupAppearanceTitle": "选择外观",
   "setupAppearanceMessage": "随时可以在设置里更改",
   "setupLightMode": "轻量模式",
@@ -23628,5 +23658,97 @@
       }
     }
   },
-  "chatBranchOriginUntitled": "分支自原对话 · 上文已带入上下文"
+  "chatBranchOriginUntitled": "分支自原对话 · 上文已带入上下文",
+  "stickyTodoTitle": "便利贴待办",
+  "stickyTodoEntrySubtitle": "把今天的事贴上来",
+  "stickyTodoEntryRemaining": "今日还剩 {count} 项",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "今日安排",
+  "stickyTodoTotalItems": "共 {count} 项",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "今日",
+  "stickyTodoCompletedWithCount": "已完成 {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "整理",
+  "stickyTodoComplete": "完成",
+  "stickyTodoUndo": "撤销",
+  "stickyTodoStamp": "已\n完\n成",
+  "stickyTodoEmptyToday": "今天还没有待办",
+  "stickyTodoEmptyCompleted": "还没有已完成",
+  "stickyTodoEmptyAll": "还没有待办",
+  "stickyTodoTitleLabel": "标题",
+  "stickyTodoTitleRequired": "请输入标题",
+  "stickyTodoDescriptionLabel": "说明",
+  "stickyTodoCategoryLabel": "分类",
+  "stickyTodoDateLabel": "日期",
+  "stickyTodoTimeLabel": "时间",
+  "stickyTodoNoTime": "不设时间",
+  "stickyTodoReservedLabel": "预留时长",
+  "stickyTodoNoReserved": "不预留",
+  "stickyTodoMinutes": "{count} 分钟",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "预留 {count} 分钟",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "挪到今天",
+  "stickyTodoDeleteTitle": "删除这项待办？",
+  "stickyTodoDeleteMessage": "删除后无法恢复：{title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "已完成 {done} / {total}",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "待办没能读出来",
+  "stickyTodoCategoryPersonal": "个人",
+  "stickyTodoCategoryLife": "生活",
+  "stickyTodoCategoryStudy": "学习",
+  "stickyTodoCategoryWork": "工作",
+  "stickyTodoCategoryReading": "阅读",
+  "petHomeAdopt": "领养",
+  "petHomeEntrySubtitle": "悟咪在宠物机里等你",
+  "petHomeFeed": "喂食",
+  "petHomePet": "摸摸",
+  "petHomePlay": "玩耍"
 }

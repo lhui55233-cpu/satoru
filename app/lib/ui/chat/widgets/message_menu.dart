@@ -18,13 +18,16 @@ import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../render/markdown_body.dart';
 import 'message_actions.dart' show copyMessage;
+import 'message_translate.dart' show showTranslateSheet;
 
 /// What the message menu offers, in its order. The ones that open a new conversation
 /// ([forks]) sit in the second group.
 enum MessageAction {
   copy(AppIcons.copy),
   selectText(AppIcons.selectText),
+  translate(AppIcons.translate),
   quote(AppIcons.quote),
+  forward(AppIcons.forward),
   share(AppIcons.share),
   readAloud(AppIcons.readAloud),
   secondLook(AppIcons.hive),
@@ -40,7 +43,11 @@ enum MessageAction {
   String get label => switch (this) {
     MessageAction.copy => appL10n.commonCopy,
     MessageAction.selectText => appL10n.chatSelectText,
+    // 中文硬编码(l10n 生成器不在快照里,同转发先例)。
+    MessageAction.translate => '翻译',
     MessageAction.quote => appL10n.chatQuote,
+    // 中文硬编码(l10n 生成器不在快照里,同删除提示先例)。
+    MessageAction.forward => '转发',
     MessageAction.share => appL10n.commonShare,
     MessageAction.readAloud => appL10n.speechReadAloud,
     MessageAction.secondLook => appL10n.hiveLook,
@@ -52,6 +59,8 @@ enum MessageAction {
   };
 
   String? get hint => switch (this) {
+    MessageAction.translate => '中英互译',
+    MessageAction.forward => '发到其他对话',
     MessageAction.secondLook => appL10n.hiveLookHint,
     MessageAction.regenerate => appL10n.chatRegenerateHint,
     MessageAction.branch => appL10n.chatBranchHint,
@@ -473,6 +482,17 @@ class _SelectTextSheetState extends State<_SelectTextSheet> {
           onPressed: () {
             region.hideToolbar();
             onQuote(selected);
+          },
+        ),
+      );
+    }
+    if (selected.trim().isNotEmpty) {
+      items.add(
+        ContextMenuButtonItem(
+          label: MessageAction.translate.label,
+          onPressed: () {
+            region.hideToolbar();
+            showTranslateSheet(context, selected);
           },
         ),
       );

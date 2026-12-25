@@ -32,6 +32,20 @@ class BackgroundPreview(
     private val prefs = context.getSharedPreferences("phone-background-preview", Context.MODE_PRIVATE)
     @Volatile var enabled = prefs.getBoolean("enabled", false)
         private set
+
+    /**
+     * The floating preview window could not be added (the system refused the overlay window:
+     * accessibility restricted or killed, a vendor floating-window switch, Flyme included).
+     * Read by the status channel so the app page can say so and offer the in-page preview
+     * instead of pretending the floating window is up. Cleared when it shows, when no window
+     * is wanted any more, and when preview is switched off.
+     */
+    @Volatile var overlayWindowFailed = false
+        private set
+
+    fun noteOverlayWindow(failed: Boolean) {
+        overlayWindowFailed = failed && enabled
+    }
     private val consumers = LinkedHashMap<Any, Consumer>()
     private var selectedTaskId: Long? = null // Selection survives a not-yet-ready target.
     private var current: BackgroundPreviewTarget? = null
@@ -51,6 +65,7 @@ class BackgroundPreview(
         checkMain()
         if (enabled != value) {
             enabled = value
+            if (!value) overlayWindowFailed = false
             prefs.edit().putBoolean("enabled", value).apply()
             reconcile()
             onSettingChanged()

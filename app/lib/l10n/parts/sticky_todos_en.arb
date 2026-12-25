@@ -1,0 +1,89 @@
+{
+  "stickyTodoTitle": "Sticky To-dos",
+  "stickyTodoEntrySubtitle": "Stick today's things here",
+  "stickyTodoEntryRemaining": "{count} left today",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "Today's plan",
+  "stickyTodoTotalItems": "{count} items",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "Today",
+  "stickyTodoCompletedWithCount": "Done {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "Organize",
+  "stickyTodoComplete": "Complete",
+  "stickyTodoUndo": "Undo",
+  "stickyTodoStamp": "DONE",
+  "stickyTodoEmptyToday": "Nothing for today yet",
+  "stickyTodoEmptyCompleted": "Nothing completed yet",
+  "stickyTodoEmptyAll": "No to-dos yet",
+  "stickyTodoTitleLabel": "Title",
+  "stickyTodoTitleRequired": "Title is required",
+  "stickyTodoDescriptionLabel": "Notes",
+  "stickyTodoCategoryLabel": "Category",
+  "stickyTodoDateLabel": "Date",
+  "stickyTodoTimeLabel": "Time",
+  "stickyTodoNoTime": "No time",
+  "stickyTodoReservedLabel": "Reserved time",
+  "stickyTodoNoReserved": "None",
+  "stickyTodoMinutes": "{count} min",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "Reserve {count} min",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "Move to today",
+  "stickyTodoDeleteTitle": "Delete this to-do?",
+  "stickyTodoDeleteMessage": "This cannot be undone: {title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "{done} of {total} done",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "Could not load your to-dos",
+  "stickyTodoCategoryPersonal": "Personal",
+  "stickyTodoCategoryLife": "Life",
+  "stickyTodoCategoryStudy": "Study",
+  "stickyTodoCategoryWork": "Work",
+  "stickyTodoCategoryReading": "Reading"
+}

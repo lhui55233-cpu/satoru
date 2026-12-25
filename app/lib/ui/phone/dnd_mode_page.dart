@@ -300,6 +300,14 @@ class _PhoneDndPageState extends ConsumerState<PhoneDndPage> {
                   ),
                 ),
               ),
+              // The floating window was refused: say so and point at the in-page preview below
+              // instead of leaving the switch looking like it worked.
+              if (bg.previewEnabled && bg.previewOverlayFailed)
+                PhoneNote(
+                  key: const ValueKey('phone-preview-overlay-failed'),
+                  tone: NoteTone.warn,
+                  text: l10n.phonePreviewOverlayFailed,
+                ),
               if (bg.previewEnabled)
                 for (final candidate in previewTasks)
                   ListPageRow(

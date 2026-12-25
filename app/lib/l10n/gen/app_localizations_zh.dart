@@ -4018,7 +4018,7 @@ class L10nZh extends L10n {
   String get androidShellAuthorize => '申请 Shizuku 授权';
 
   @override
-  String get androidShellAuthorizeHint => '先安装并启动 Shizuku，再点此授权 dsh-Go；打开或刷新本页不会自动弹窗。';
+  String get androidShellAuthorizeHint => '先安装并启动 Shizuku，再点此授权 Satoru；打开或刷新本页不会自动弹窗。';
 
   @override
   String get androidShellStatus => '执行状态';
@@ -6631,7 +6631,7 @@ class L10nZh extends L10n {
   String get chatOpenInDefaultApp => '用默认应用打开';
 
   @override
-  String get chatDownloadsFolderHint => '下载/DSH-Go 文件夹';
+  String get chatDownloadsFolderHint => '下载/Satoru 文件夹';
 
   @override
   String chatSavedToDownloadsPath(String path) {
@@ -7122,6 +7122,15 @@ class L10nZh extends L10n {
   String get chatErrForbidden => '凭据不可用或权限不足';
 
   @override
+  String get chatErrForbiddenRegion => '服务商不支持当前地区，换个网络或服务商试试';
+
+  @override
+  String get chatErrForbiddenModelAccess => '这个 Key 没有该模型的权限，换个模型或检查账号权限';
+
+  @override
+  String get chatErrForbiddenKeyPermission => '这个 Key 权限不足，检查 Key 的权限范围';
+
+  @override
   String get chatErrBalance => '余额不足';
 
   @override
@@ -7160,6 +7169,16 @@ class L10nZh extends L10n {
   @override
   String chatTurnSteps(int count) {
     return '$count 步';
+  }
+
+  @override
+  String chatTurnProcessLive(int count) {
+    return '思考并执行了 $count 步';
+  }
+
+  @override
+  String chatTurnRetries(int count) {
+    return '重试 $count 次';
   }
 
   @override
@@ -8532,7 +8551,7 @@ class L10nZh extends L10n {
   String get companionMemoryUnsupported => '这台主机还不能保存她的记忆';
 
   @override
-  String get companionMemoryUnsupportedHint => 'DSH Remote 中继暂不支持，或这台主机的 dsh-go 桥接太旧。';
+  String get companionMemoryUnsupportedHint => 'DSH Remote 中继暂不支持，或这台主机的 Satoru 桥接太旧。';
 
   @override
   String get companionMemoryLoadFailed => '没读到';
@@ -13896,7 +13915,7 @@ class L10nZh extends L10n {
   String get featuresExportSaveDownloads => '存到「下载」';
 
   @override
-  String get featuresExportDownloadsHint => '存进 下载/DSH-Go';
+  String get featuresExportDownloadsHint => '存进 下载/Satoru';
 
   @override
   String get featuresExportContents => '含这个对话和子代理的全部记录与附件';
@@ -18681,7 +18700,7 @@ class L10nZh extends L10n {
   String get phoneDiagnosticsSave => '存到「下载」';
 
   @override
-  String get phoneDiagnosticsSaveHint => '存进 下载/DSH-Go';
+  String get phoneDiagnosticsSaveHint => '存进 下载/Satoru';
 
   @override
   String get phoneDiagnosticsNote => '含版本、设备、日志和最近一次崩溃，不含 Key 和令牌';
@@ -19020,6 +19039,33 @@ class L10nZh extends L10n {
 
   @override
   String get phoneAlwaysAllowSaveFailed => '保存失败';
+
+  @override
+  String get controlPermTitle => '操控权限';
+
+  @override
+  String get controlPermSubtitle => '手机操控、确认方式和悬浮窗的开关都在这里';
+
+  @override
+  String get controlPermConfirmEach => '敏感操作逐次确认';
+
+  @override
+  String get controlPermConfirmEachHint => '关掉后改为本任务免确认；密码、付款仍由你来';
+
+  @override
+  String get controlPermBrowser => '后台浏览器操作';
+
+  @override
+  String get controlPermBrowserHint => 'AI 在后台操作内置浏览器；敏感步骤仍逐次问你';
+
+  @override
+  String get controlPermOverlayHint => '桌宠悬浮窗显示在其他应用上层';
+
+  @override
+  String get controlPermFootnote => '这里只是把开关放在一处：授权卡、解除限制和银行类操作仍逐次由你确认，不会因为这里的开关放宽。';
+
+  @override
+  String get controlPermSaveFailed => '没保存成功，稍后再试';
 
   @override
   String get phoneDndRequiresAndroid => '需要 Android 14 及以上';
@@ -20223,6 +20269,10 @@ class L10nZh extends L10n {
   String get phonePreviewWaiting => '等待后台屏的新画面';
 
   @override
+  String get phonePreviewOverlayFailed =>
+      '悬浮预览没能显示：系统拒绝了悬浮窗（无障碍被限制，或厂商的悬浮窗/后台弹出开关没开，魅族 Flyme 常见）。可以先用下面这一页里的预览；想恢复悬浮预览，请确认无障碍开着，并在系统设置里允许 Satoru 显示悬浮窗。';
+
+  @override
   String get phoneViewportTitle => '后台视口';
 
   @override
@@ -20318,7 +20368,7 @@ class L10nZh extends L10n {
   String get phoneSelfCheckSaving => '保存中…';
 
   @override
-  String get phoneSelfCheckSaved => '报告已存入 下载/DSH-Go';
+  String get phoneSelfCheckSaved => '报告已存入 下载/Satoru';
 
   @override
   String get phoneSelfCheckSaveFailed => '报告保存失败。';
@@ -26259,6 +26309,9 @@ class L10nZh extends L10n {
 
   @override
   String get shellDeleteFailed => '主机没确认删没删成，先刷新看看再决定。';
+
+  @override
+  String get shellChatDeleted => '这个对话已删除';
 
   @override
   String get setupAppearanceTitle => '选择外观';
@@ -37458,4 +37511,138 @@ class L10nZh extends L10n {
 
   @override
   String get chatBranchOriginUntitled => '分支自原对话 · 上文已带入上下文';
+
+  @override
+  String get stickyTodoTitle => '便利贴待办';
+
+  @override
+  String get stickyTodoEntrySubtitle => '把今天的事贴上来';
+
+  @override
+  String stickyTodoEntryRemaining(int count) {
+    return '今日还剩 $count 项';
+  }
+
+  @override
+  String get stickyTodoTodayPlan => '今日安排';
+
+  @override
+  String stickyTodoTotalItems(int count) {
+    return '共 $count 项';
+  }
+
+  @override
+  String get stickyTodoToday => '今日';
+
+  @override
+  String stickyTodoCompletedWithCount(int count) {
+    return '已完成 $count';
+  }
+
+  @override
+  String get stickyTodoOrganize => '整理';
+
+  @override
+  String get stickyTodoComplete => '完成';
+
+  @override
+  String get stickyTodoUndo => '撤销';
+
+  @override
+  String get stickyTodoStamp => '已\n完\n成';
+
+  @override
+  String get stickyTodoEmptyToday => '今天还没有待办';
+
+  @override
+  String get stickyTodoEmptyCompleted => '还没有已完成';
+
+  @override
+  String get stickyTodoEmptyAll => '还没有待办';
+
+  @override
+  String get stickyTodoTitleLabel => '标题';
+
+  @override
+  String get stickyTodoTitleRequired => '请输入标题';
+
+  @override
+  String get stickyTodoDescriptionLabel => '说明';
+
+  @override
+  String get stickyTodoCategoryLabel => '分类';
+
+  @override
+  String get stickyTodoDateLabel => '日期';
+
+  @override
+  String get stickyTodoTimeLabel => '时间';
+
+  @override
+  String get stickyTodoNoTime => '不设时间';
+
+  @override
+  String get stickyTodoReservedLabel => '预留时长';
+
+  @override
+  String get stickyTodoNoReserved => '不预留';
+
+  @override
+  String stickyTodoMinutes(int count) {
+    return '$count 分钟';
+  }
+
+  @override
+  String stickyTodoReservedText(int count) {
+    return '预留 $count 分钟';
+  }
+
+  @override
+  String get stickyTodoMoveToToday => '挪到今天';
+
+  @override
+  String get stickyTodoDeleteTitle => '删除这项待办？';
+
+  @override
+  String stickyTodoDeleteMessage(String title) {
+    return '删除后无法恢复：$title';
+  }
+
+  @override
+  String stickyTodoProgress(int done, int total) {
+    return '已完成 $done / $total';
+  }
+
+  @override
+  String get stickyTodoLoadFailed => '待办没能读出来';
+
+  @override
+  String get stickyTodoCategoryPersonal => '个人';
+
+  @override
+  String get stickyTodoCategoryLife => '生活';
+
+  @override
+  String get stickyTodoCategoryStudy => '学习';
+
+  @override
+  String get stickyTodoCategoryWork => '工作';
+
+  @override
+  String get stickyTodoCategoryReading => '阅读';
+
+  @override
+  String get petHomeAdopt => '领养';
+
+  @override
+  String get petHomeEntrySubtitle => '悟咪在宠物机里等你';
+
+  @override
+  String get petHomeFeed => '喂食';
+
+  @override
+  String get petHomePet => '摸摸';
+
+  @override
+  String get petHomePlay => '玩耍';
 }

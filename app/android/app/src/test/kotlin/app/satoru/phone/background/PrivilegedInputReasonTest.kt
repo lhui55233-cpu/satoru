@@ -121,6 +121,22 @@ class PrivilegedInputReasonTest {
         assertFalse(reason, reason.contains("未执行"))
     }
 
+    // An app that cannot open says which of the three it is, not one generic sentence.
+    @Test fun anAppThatCannotOpenNamesWhy() {
+        assertTrue(Reasons.of("appNotInstalled").contains("没有安装"))
+        assertTrue(Reasons.of("appDisabled").contains("已被停用"))
+        assertTrue(Reasons.of("notLaunchable").contains("没有可启动的界面"))
+        assertTrue(Reasons.of("launchDenied").contains("系统拒绝"))
+        for (code in listOf("appNotInstalled", "appDisabled", "notLaunchable", "launchDenied"))
+            assertFalse(code, Reasons.of(code).contains("不打扰模式暂不可用"))
+    }
+
+    @Test fun anUnknownCodeNamesItselfButFreeFormTextIsNotEchoed() {
+        assertTrue(Reasons.of("someNewFailure").contains("错误码：someNewFailure"))
+        assertFalse(Reasons.of("bad code with spaces").contains("bad code"))
+        assertFalse(Reasons.of("deviceUnavailable").contains("错误码"))
+    }
+
     // The generic message hides which step failed; a report can only name it through the detail (#342).
     @Test fun aGenericFailureNamesTheStepWhenItIsKnown() {
         assertTrue(Reasons.of("deviceUnavailable", "adb closed").endsWith("（adb closed）"))

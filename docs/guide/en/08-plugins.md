@@ -84,14 +84,14 @@ Turn off any of these places in the plugin's details. To turn off the whole plug
 
 The first time a plugin reads your draft, clipboard or a reply, it asks first. It reads only after you tap **Allow**, and only when you tap it. Once allowed, it can't be revoked separately; turn off that place or the plugin instead.
 
-The native UI needs the dsh-go bridge on the host: this phone's engine has it built in, remote hosts usually don't, and it never shows over DSH Remote.
+The native UI needs the Satoru bridge on the host: this phone's engine has it built in, remote hosts usually don't, and it never shows over DSH Remote.
 
-## DSH Go market
+## Satoru market
 
 The plugin market has two independent views that load without blocking each other: **Satoru Market** and **Community**. Both support search, **Sort** (**Default**, **Trending**, **Most installed**, **Most liked**, **Newest**), category filtering, and multi-select **Tags**:
 
 - **Satoru Market** (default): lists every plugin in the official index, with **All**, **Official**, and **Made for Satoru** scope filters and **Submit a plugin** at the bottom. The official index is cached locally for 6 hours; pull down to revalidate immediately.
-- **Community**: uses **DSH Market Pro** by default (an open-source MIT third-party catalog maintained by Bruce Van — not affiliated with DeepSeek or DSH Go, and listing does not imply a security review). It offers clear categories, CDN mirror fallbacks, local caching, and both npm and Git sources (Git-sourced installs require GitHub access). You can switch to **dshfind** with one tap (broader npm coverage, though direct access from mainland China may be blocked); if a community source fails to load, **Satoru Market** stays usable and you can tap **Switch source**.
+- **Community**: uses **DSH Market Pro** by default (an open-source MIT third-party catalog maintained by Bruce Van — not affiliated with DeepSeek or Satoru, and listing does not imply a security review). It offers clear categories, CDN mirror fallbacks, local caching, and both npm and Git sources (Git-sourced installs require GitHub access). You can switch to **dshfind** with one tap (broader npm coverage, though direct access from mainland China may be blocked); if a community source fails to load, **Satoru Market** stays usable and you can tap **Switch source**.
 
 When a package appears in both views, the official index's checked, pinned version takes precedence. Cards show install and like counts once available. Details let you tap **Like** at the top, and display installs, **Tags**, **Satoru features** (such as **Native slots**, **Native cards**, **Media generation**, and **Native settings**), risk flags, **Community impressions**, minimum app version, screenshots, and localized descriptions. Liking and picking up to 2 tags under **Community impressions** (**Reliable**, **Well adapted**, **Useful**, **Polished**, **Fun**, **Great look**) need no sign-in—they are signed with an anonymous key generated on this device. Risk flags describe capabilities rather than a guarantee of safety; medium- and high-risk installations ask for confirmation.
 

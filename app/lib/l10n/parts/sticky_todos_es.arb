@@ -1,0 +1,89 @@
+{
+  "stickyTodoTitle": "Notas adhesivas",
+  "stickyTodoEntrySubtitle": "Pega aquí lo de hoy",
+  "stickyTodoEntryRemaining": "Quedan {count} hoy",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "Plan de hoy",
+  "stickyTodoTotalItems": "{count} en total",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "Hoy",
+  "stickyTodoCompletedWithCount": "Hechas {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "Organizar",
+  "stickyTodoComplete": "Completar",
+  "stickyTodoUndo": "Deshacer",
+  "stickyTodoStamp": "HECHO",
+  "stickyTodoEmptyToday": "Nada para hoy todavía",
+  "stickyTodoEmptyCompleted": "Nada completado todavía",
+  "stickyTodoEmptyAll": "Aún no hay tareas",
+  "stickyTodoTitleLabel": "Título",
+  "stickyTodoTitleRequired": "El título es obligatorio",
+  "stickyTodoDescriptionLabel": "Notas",
+  "stickyTodoCategoryLabel": "Categoría",
+  "stickyTodoDateLabel": "Fecha",
+  "stickyTodoTimeLabel": "Hora",
+  "stickyTodoNoTime": "Sin hora",
+  "stickyTodoReservedLabel": "Tiempo reservado",
+  "stickyTodoNoReserved": "Ninguno",
+  "stickyTodoMinutes": "{count} min",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "Reservar {count} min",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "Mover a hoy",
+  "stickyTodoDeleteTitle": "¿Eliminar esta tarea?",
+  "stickyTodoDeleteMessage": "No se puede deshacer: {title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "{done} de {total} hechas",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "No se pudieron cargar las tareas",
+  "stickyTodoCategoryPersonal": "Personal",
+  "stickyTodoCategoryLife": "Vida",
+  "stickyTodoCategoryStudy": "Estudio",
+  "stickyTodoCategoryWork": "Trabajo",
+  "stickyTodoCategoryReading": "Lectura"
+}

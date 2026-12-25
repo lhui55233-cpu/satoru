@@ -51,5 +51,6 @@
   "shellDeleteInventoryChanged": "对话列表刚变过，刷新一下重选吧。",
   "shellDeleteProtocolError": "不确定有没有删掉，刷新列表确认一下吧。",
   "shellDeleteNotAttempted": "还没执行删除，核对列表后再试。",
-  "shellDeleteFailed": "主机没确认删没删成，先刷新看看再决定。"
+  "shellDeleteFailed": "主机没确认删没删成，先刷新看看再决定。",
+  "shellChatDeleted": "这个对话已删除"
 }

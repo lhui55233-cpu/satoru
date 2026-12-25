@@ -59,11 +59,21 @@ void main() {
     expect(links.parentOf('b3'), 'other');
   });
 
+  test('真分支判据:isSeeded 单独不算,必须有父对话证据', () {
+    // 普通 seeded 会话(无父证据):不藏历史、不出提示行。
+    expect(isConfirmedBranch(isSeeded: true), isFalse);
+    expect(isConfirmedBranch(isSeeded: true, engineParentId: ''), isFalse);
+    expect(isConfirmedBranch(isSeeded: true, localParentId: ''), isFalse);
+    // 旁聊引擎 parentSession / 普通分支本地记录:真分支。
+    expect(isConfirmedBranch(isSeeded: true, origin: 'side', engineParentId: 'main'), isTrue);
+    expect(isConfirmedBranch(isSeeded: true, localParentId: 'origin'), isTrue);
+    // 未 seeded 或子代理:永不算分支。
+    expect(isConfirmedBranch(isSeeded: false, localParentId: 'origin'), isFalse);
+    expect(isConfirmedBranch(isSeeded: true, origin: 'subagent', engineParentId: 'main'), isFalse);
+  });
+
   test('提示行解析:普通分支靠本地记录有名可点', () {
-    expect(
-      resolveBranchParentId(localParentId: 'origin', knownSessionIds: {'origin', 'branch1'}),
-      'origin',
-    );
+    expect(resolveBranchParentId(localParentId: 'origin', knownSessionIds: {'origin', 'branch1'}), 'origin');
   });
 
   test('提示行解析:旁聊引擎 parentSession 优先,不被本地记录盖', () {

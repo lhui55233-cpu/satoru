@@ -290,6 +290,7 @@ class PhoneBackgroundStatus {
     this.viewport,
     this.previewVersion,
     this.previewEnabled = false,
+    this.previewOverlayFailed = false,
     this.parallelism,
   });
 
@@ -305,6 +306,7 @@ class PhoneBackgroundStatus {
     viewport: PhoneBackgroundViewport.fromMap(_map(m['viewport'])),
     previewVersion: _int(_map(m['preview'])['v']),
     previewEnabled: _flag(_map(m['preview'])['enabled']),
+    previewOverlayFailed: _flag(_map(m['preview'])['overlayFailed']),
     parallelism: BackgroundParallelism.parse(m['parallelism']),
   );
 
@@ -325,6 +327,9 @@ class PhoneBackgroundStatus {
   final PhoneBackgroundViewport? viewport;
   final int? previewVersion;
   final bool previewEnabled;
+
+  /// The floating preview window was refused by the system; the page offers in-page preview.
+  final bool previewOverlayFailed;
   final BackgroundParallelism? parallelism;
 
   PhonePrivilegedMode get effectiveMode =>
@@ -1229,7 +1234,7 @@ class PhonePolicies {
       labels: labels,
       defaultDeny: defaultDeny,
       defaultConfirm: defaultConfirm,
-    sensitivePackages: sensitivePackages,
+      sensitivePackages: sensitivePackages,
       confirmMode: confirmMode,
       unlocks: unlocks,
       localOcrEnabled: localOcrEnabled,

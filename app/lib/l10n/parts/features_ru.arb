@@ -343,7 +343,7 @@
   "featuresExportRemoteHint": "Через DSH Remote журналы недоступны. Экспортируйте их через DSH Web на компьютере.",
   "featuresExportShareHint": "Прикрепите к отзыву или отправьте себе",
   "featuresExportSaveDownloads": "Сохранить в «Загрузки»",
-  "featuresExportDownloadsHint": "Сохранить в Downloads/DSH-Go",
+  "featuresExportDownloadsHint": "Сохранить в Downloads/Satoru",
   "featuresExportContents": "Все записи и вложения из этого чата и его субагентов",
   "featuresSkillUseHere": "Использовать в чате",
   "featuresSkillUseNew": "Новый чат",

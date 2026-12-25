@@ -56,14 +56,20 @@ enum InboxSlot {
   nextTurn,
 }
 
-/// `source.kind`s DSH (0.2.1-rc.4) puts in an agent inbox on its own, through
+/// `source.kind`s DSH puts in an agent inbox on its own, through
 /// `agent.inject` / `steer` / `followup`: context for the model that the
 /// next turn takes along. DSH Web leaves them out of the chat (it shows only
 /// `user` interjections), and the transcript hides them once they land, so
 /// they are not drawn while they wait either. `tool-jobs` is not one of them:
 /// it has its own quiet row ([PendingPrompt.isBackgroundTask]). A source the
-/// app does not know keeps the ordinary waiting bubble.
+/// app does not know keeps the ordinary waiting bubble, and so does a human
+/// source (`user`, `sdk-user`): only the known synthetic kinds below hide.
 const engineNoteSources = {
+  // dsh-session-auto-resume: the English continuation request after a Host
+  // restart ("The Harness was restarted..."), sent by followup to resume
+  // interrupted work. It stays in the model context and the session log;
+  // only the chat rendering hides it.
+  'session-auto-resume',
   // dsh-user-approval: 「权限」 switched (ApprovalService.setPolicy).
   'user-approval',
   // dsh-plan-mode: plan mode switched on or off (form `notice`).
@@ -88,6 +94,29 @@ const engineNoteSources = {
   // for the next step.
   'tool-goal',
   'ptc-mode',
+  // Context assembly and reminders the engine injects on its own: agent
+  // instructions, runtime/time context, skill and tool catalogs, model
+  // selection, compaction checkpoints, referenced sessions/plugins/skills,
+  // action-card status, computer-use activity, and the reminder family.
+  // Most never sit in the inbox, but if one does it is still nobody's
+  // message; the landed copy is already hidden by the transcript.
+  'agent-instructions',
+  'runtime-context',
+  'time-context',
+  'skill-catalog',
+  'skill-invocation',
+  'tool-registry',
+  'model-selection',
+  'compact-checkpoint',
+  'session-reference',
+  'plugin-reference',
+  'action-cards',
+  'cua-activity',
+  'cua-held-inputs',
+  'cua-inputs-released',
+  'repeat-tool-reminder',
+  'todo-reminder',
+  'timeline-priority',
 };
 
 /// A prompt the transcript has not echoed yet: sent from this device, or seen
@@ -406,10 +435,11 @@ class ChatState {
   /// on-device engine). Live timers subtract it from `DateTime.now()`.
   final Duration clockSkew;
 
-  /// This conversation is a fork (`session/fork`): the header's `isSeeded`
-  /// is the mark. A plain branch header names no parent — the engine only
-  /// writes `parentSession` for side conversations — so branch detection
-  /// must not key off [branchParentId]. Subagent children are not branches.
+  /// This conversation is a confirmed fork: seeded history plus parent
+  /// evidence (the engine's `parentSession`, or the shell's local
+  /// child→parent record from its own fork). `isSeeded` alone is not
+  /// proof — seeded ordinary sessions exist, and keying off it hid their
+  /// whole history behind the branch hint. No evidence, no hiding.
   final bool isBranch;
 
   /// The conversation this one branched from, when the header names one
@@ -655,11 +685,23 @@ class ChatController extends Notifier<ChatState> {
   Iterable<SessionLogEvent> get events => _transcript.events;
   SessionHeader? get header => _transcript.header;
 
+  /// Parent recorded locally when this shell forked the conversation
+  /// (plain branches name no parent in the header). Loaded async; the
+  /// branch verdict republishes when it arrives.
+  String? _localBranchParentId;
+
   /// The conversation this one branched from; subagent children keep their
-  /// own parent UI and are not branches here.
+  /// own parent UI and are not branches here. Seeded history without
+  /// parent evidence is an ordinary conversation: show it all.
   bool get _isBranch {
     final header = _transcript.header;
-    return header != null && header.isSeeded && header.origin != 'subagent';
+    if (header == null) return false;
+    return isConfirmedBranch(
+      isSeeded: header.isSeeded,
+      origin: header.origin,
+      engineParentId: header.parentSession,
+      localParentId: _localBranchParentId,
+    );
   }
 
   String? get _branchParentId {
@@ -763,6 +805,12 @@ class ChatController extends Notifier<ChatState> {
         state = state.copyWith(commands: _commandList());
       });
     }
+    _localBranchParentId = ref.read(branchOriginLinksProvider)[sessionId];
+    ref.listen(branchOriginLinksProvider.select((links) => links[sessionId]), (_, parentId) {
+      if (_localBranchParentId == parentId) return;
+      _localBranchParentId = parentId;
+      _schedule();
+    });
     final continuation = sessionPanelsProvider(sessionId).select((panels) => panels.conversationContinuation);
     final continuationOwner = ref;
     ref.listen(continuation, (_, ending) {

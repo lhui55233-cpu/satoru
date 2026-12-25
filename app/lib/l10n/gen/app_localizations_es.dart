@@ -4205,7 +4205,7 @@ class L10nEs extends L10n {
 
   @override
   String get androidShellAuthorizeHint =>
-      'Instala e inicia Shizuku primero y luego toca aquí para autorizar dsh-Go. Abrir o actualizar esta página no mostrará avisos automáticos.';
+      'Instala e inicia Shizuku primero y luego toca aquí para autorizar Satoru. Abrir o actualizar esta página no mostrará avisos automáticos.';
 
   @override
   String get androidShellStatus => 'Estado de ejecución';
@@ -6993,7 +6993,7 @@ class L10nEs extends L10n {
   String get chatOpenInDefaultApp => 'Abrir con la app predeterminada';
 
   @override
-  String get chatDownloadsFolderHint => 'Carpeta Descargas/DSH-Go';
+  String get chatDownloadsFolderHint => 'Carpeta Descargas/Satoru';
 
   @override
   String chatSavedToDownloadsPath(String path) {
@@ -7568,6 +7568,18 @@ class L10nEs extends L10n {
   String get chatErrForbidden => 'Credenciales no disponibles o permiso denegado';
 
   @override
+  String get chatErrForbiddenRegion =>
+      'Este proveedor no está disponible en la región actual; prueba con otra red u otro proveedor';
+
+  @override
+  String get chatErrForbiddenModelAccess =>
+      'Esta clave no tiene acceso a ese modelo; cambia de modelo o revisa los permisos de la cuenta';
+
+  @override
+  String get chatErrForbiddenKeyPermission =>
+      'A esta clave le faltan permisos; revisa el alcance de permisos de la clave';
+
+  @override
   String get chatErrBalance => 'Saldo insuficiente';
 
   @override
@@ -7607,6 +7619,18 @@ class L10nEs extends L10n {
   String chatTurnSteps(int count) {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count pasos', one: '1 paso');
     return '$_temp0';
+  }
+
+  @override
+  String chatTurnProcessLive(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count pasos', one: '1 paso');
+    return 'Pensó y ejecutó $_temp0';
+  }
+
+  @override
+  String chatTurnRetries(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count veces', one: '1 vez');
+    return 'Reintentó $_temp0';
   }
 
   @override
@@ -9069,7 +9093,7 @@ class L10nEs extends L10n {
 
   @override
   String get companionMemoryUnsupportedHint =>
-      'No está disponible con el relé de DSH Remote, o el puente dsh-go de este host necesita actualizarse.';
+      'No está disponible con el relé de DSH Remote, o el puente de Satoru de este host necesita actualizarse.';
 
   @override
   String get companionMemoryLoadFailed => 'No se pudo cargar';
@@ -14704,7 +14728,7 @@ class L10nEs extends L10n {
   String get featuresExportSaveDownloads => 'Guardar en Descargas';
 
   @override
-  String get featuresExportDownloadsHint => 'Guardar en Descargas/DSH-Go';
+  String get featuresExportDownloadsHint => 'Guardar en Descargas/Satoru';
 
   @override
   String get featuresExportContents => 'Todos los registros y adjuntos de este chat y sus subagentes';
@@ -19770,7 +19794,7 @@ class L10nEs extends L10n {
   String get phoneDiagnosticsSave => 'Guardar en Descargas';
 
   @override
-  String get phoneDiagnosticsSaveHint => 'Guardar en Descargas/DSH-Go';
+  String get phoneDiagnosticsSaveHint => 'Guardar en Descargas/Satoru';
 
   @override
   String get phoneDiagnosticsNote =>
@@ -20116,6 +20140,36 @@ class L10nEs extends L10n {
 
   @override
   String get phoneAlwaysAllowSaveFailed => 'Error al guardar';
+
+  @override
+  String get controlPermTitle => 'Permisos de control';
+
+  @override
+  String get controlPermSubtitle => 'Control del teléfono, confirmaciones y ventana flotante en un solo lugar';
+
+  @override
+  String get controlPermConfirmEach => 'Confirmar pasos sensibles uno a uno';
+
+  @override
+  String get controlPermConfirmEachHint =>
+      'Desactivado: sin confirmación dentro de una tarea; contraseñas y pagos siguen siendo tuyos';
+
+  @override
+  String get controlPermBrowser => 'Control del navegador en segundo plano';
+
+  @override
+  String get controlPermBrowserHint =>
+      'La IA usa el navegador integrado en segundo plano; los pasos sensibles siguen preguntando';
+
+  @override
+  String get controlPermOverlayHint => 'La ventana flotante de la mascota sobre otras apps';
+
+  @override
+  String get controlPermFootnote =>
+      'Esta página solo reúne los interruptores: las tarjetas de aprobación, quitar límites y los pasos bancarios siguen preguntándote uno a uno.';
+
+  @override
+  String get controlPermSaveFailed => 'No se pudo guardar, inténtalo más tarde';
 
   @override
   String get phoneDndRequiresAndroid => 'Requiere Android 14 o posterior';
@@ -21430,6 +21484,10 @@ class L10nEs extends L10n {
   String get phonePreviewWaiting => 'Esperando un nuevo fotograma de la pantalla en segundo plano';
 
   @override
+  String get phonePreviewOverlayFailed =>
+      'La vista previa flotante no se pudo mostrar: el sistema rechazó la ventana superpuesta (accesibilidad restringida o un interruptor del fabricante para ventanas flotantes / ventanas emergentes en segundo plano está desactivado, frecuente en Meizu Flyme). Usa por ahora la vista previa dentro de la página, abajo; para recuperarla, asegúrate de que la accesibilidad esté activada y permite que Satoru se muestre sobre otras apps en los ajustes del sistema.';
+
+  @override
   String get phoneViewportTitle => 'Orientación de pantalla en segundo plano';
 
   @override
@@ -21534,7 +21592,7 @@ class L10nEs extends L10n {
   String get phoneSelfCheckSaving => 'Guardando…';
 
   @override
-  String get phoneSelfCheckSaved => 'Informe guardado en Descargas/DSH-Go';
+  String get phoneSelfCheckSaved => 'Informe guardado en Descargas/Satoru';
 
   @override
   String get phoneSelfCheckSaveFailed => 'No se pudo guardar el informe.';
@@ -27858,6 +27916,9 @@ class L10nEs extends L10n {
 
   @override
   String get shellDeleteFailed => 'El host no confirmó la eliminación. Actualiza antes de reintentar.';
+
+  @override
+  String get shellChatDeleted => 'Este chat se ha eliminado';
 
   @override
   String get setupAppearanceTitle => 'Elige la apariencia';
@@ -39929,4 +39990,138 @@ class L10nEs extends L10n {
 
   @override
   String get chatBranchOriginUntitled => 'Ramificado del chat original · contexto anterior incluido';
+
+  @override
+  String get stickyTodoTitle => 'Notas adhesivas';
+
+  @override
+  String get stickyTodoEntrySubtitle => 'Pega aquí lo de hoy';
+
+  @override
+  String stickyTodoEntryRemaining(int count) {
+    return 'Quedan $count hoy';
+  }
+
+  @override
+  String get stickyTodoTodayPlan => 'Plan de hoy';
+
+  @override
+  String stickyTodoTotalItems(int count) {
+    return '$count en total';
+  }
+
+  @override
+  String get stickyTodoToday => 'Hoy';
+
+  @override
+  String stickyTodoCompletedWithCount(int count) {
+    return 'Hechas $count';
+  }
+
+  @override
+  String get stickyTodoOrganize => 'Organizar';
+
+  @override
+  String get stickyTodoComplete => 'Completar';
+
+  @override
+  String get stickyTodoUndo => 'Deshacer';
+
+  @override
+  String get stickyTodoStamp => 'HECHO';
+
+  @override
+  String get stickyTodoEmptyToday => 'Nada para hoy todavía';
+
+  @override
+  String get stickyTodoEmptyCompleted => 'Nada completado todavía';
+
+  @override
+  String get stickyTodoEmptyAll => 'Aún no hay tareas';
+
+  @override
+  String get stickyTodoTitleLabel => 'Título';
+
+  @override
+  String get stickyTodoTitleRequired => 'El título es obligatorio';
+
+  @override
+  String get stickyTodoDescriptionLabel => 'Notas';
+
+  @override
+  String get stickyTodoCategoryLabel => 'Categoría';
+
+  @override
+  String get stickyTodoDateLabel => 'Fecha';
+
+  @override
+  String get stickyTodoTimeLabel => 'Hora';
+
+  @override
+  String get stickyTodoNoTime => 'Sin hora';
+
+  @override
+  String get stickyTodoReservedLabel => 'Tiempo reservado';
+
+  @override
+  String get stickyTodoNoReserved => 'Ninguno';
+
+  @override
+  String stickyTodoMinutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String stickyTodoReservedText(int count) {
+    return 'Reservar $count min';
+  }
+
+  @override
+  String get stickyTodoMoveToToday => 'Mover a hoy';
+
+  @override
+  String get stickyTodoDeleteTitle => '¿Eliminar esta tarea?';
+
+  @override
+  String stickyTodoDeleteMessage(String title) {
+    return 'No se puede deshacer: $title';
+  }
+
+  @override
+  String stickyTodoProgress(int done, int total) {
+    return '$done de $total hechas';
+  }
+
+  @override
+  String get stickyTodoLoadFailed => 'No se pudieron cargar las tareas';
+
+  @override
+  String get stickyTodoCategoryPersonal => 'Personal';
+
+  @override
+  String get stickyTodoCategoryLife => 'Vida';
+
+  @override
+  String get stickyTodoCategoryStudy => 'Estudio';
+
+  @override
+  String get stickyTodoCategoryWork => 'Trabajo';
+
+  @override
+  String get stickyTodoCategoryReading => 'Lectura';
+
+  @override
+  String get petHomeAdopt => 'Adoptar';
+
+  @override
+  String get petHomeEntrySubtitle => 'Tu mascota te espera';
+
+  @override
+  String get petHomeFeed => 'Comida';
+
+  @override
+  String get petHomePet => 'Caricia';
+
+  @override
+  String get petHomePlay => 'Jugar';
 }

@@ -371,7 +371,7 @@
   "chatSaveToDownloads": "存到「下载」",
   "chatCopyPath": "复制路径",
   "chatOpenInDefaultApp": "用默认应用打开",
-  "chatDownloadsFolderHint": "下载/DSH-Go 文件夹",
+  "chatDownloadsFolderHint": "下载/Satoru 文件夹",
   "chatSavedToDownloadsPath": "已存到 下载/{path}",
   "@chatSavedToDownloadsPath": {
     "placeholders": {
@@ -756,6 +756,9 @@
   "chatOutputToStart": "回到开头",
   "chatErrApiKey": "API Key 无效或已过期",
   "chatErrForbidden": "凭据不可用或权限不足",
+  "chatErrForbiddenRegion": "服务商不支持当前地区，换个网络或服务商试试",
+  "chatErrForbiddenModelAccess": "这个 Key 没有该模型的权限，换个模型或检查账号权限",
+  "chatErrForbiddenKeyPermission": "这个 Key 权限不足，检查 Key 的权限范围",
   "chatErrBalance": "余额不足",
   "chatErrAccountQuota": "账号额度已用完",
   "chatErrRateLimit": "请求太频繁，稍后再试",
@@ -770,6 +773,22 @@
   "chatErrTurn": "本轮出错了",
   "chatTurnSteps": "{count} 步",
   "@chatTurnSteps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTurnProcessLive": "思考并执行了 {count} 步",
+  "@chatTurnProcessLive": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatTurnRetries": "重试 {count} 次",
+  "@chatTurnRetries": {
     "placeholders": {
       "count": {
         "type": "int"

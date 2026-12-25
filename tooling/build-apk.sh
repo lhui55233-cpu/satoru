@@ -132,9 +132,13 @@ if ((dry)); then
 fi
 
 # Check every selected flavor before starting any build or writing build config.
-# Debug/profile may intentionally exercise UI without a bundled runtime.
+# Debug/profile may intentionally exercise UI without a bundled runtime, and
+# are never handed out, so both gates below are release-only: a debug build
+# with a stale registrant fails visibly on the developer's own device, while
+# a release must never seal one (upstream 2.3.1 crashed on launch that way).
 if [[ $mode == release ]]; then
   python3 -I "$ROOT/tooling/check_runtime_bundle.py" "${flavors[@]}"
+  python3 -I "$ROOT/tooling/check_plugin_registrant.py"
 fi
 
 # Toolchain: use what's on PATH; the gitignored tooling/env.sh is the fallback.

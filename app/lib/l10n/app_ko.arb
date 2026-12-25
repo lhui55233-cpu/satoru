@@ -1218,7 +1218,7 @@
   "androidShellPaired": "ADB 페어링됨",
   "androidShellConnected": "ADB 연결됨",
   "androidShellAuthorize": "Shizuku 권한 요청",
-  "androidShellAuthorizeHint": "먼저 Shizuku를 설치하고 실행한 뒤 여기를 눌러 dsh-Go를 승인하세요. 이 페이지를 열거나 새로고침해도 자동으로 팝업이 뜨지 않아요.",
+  "androidShellAuthorizeHint": "먼저 Shizuku를 설치하고 실행한 뒤 여기를 눌러 Satoru를 승인하세요. 이 페이지를 열거나 새로고침해도 자동으로 팝업이 뜨지 않아요.",
   "androidShellStatus": "실행 상태",
   "androidShellUid": "실제 UID",
   "androidShellUidUnknown": "아직 보고되지 않음",
@@ -2011,7 +2011,7 @@
   "chatSaveToDownloads": "'다운로드'에 저장",
   "chatCopyPath": "경로 복사",
   "chatOpenInDefaultApp": "기본 앱으로 열기",
-  "chatDownloadsFolderHint": "다운로드/DSH-Go 폴더",
+  "chatDownloadsFolderHint": "다운로드/Satoru 폴더",
   "chatSavedToDownloadsPath": "다운로드/{path}에 저장됨",
   "chatSavedToPath": "{path}에 저장됨",
   "chatDeliveredFiles": "파일 {count}개 전달됨",
@@ -2156,6 +2156,9 @@
   "chatOutputToStart": "맨 위로",
   "chatErrApiKey": "API 키가 올바르지 않거나 만료되었어요",
   "chatErrForbidden": "자격 증명을 사용할 수 없거나 권한이 부족해요",
+  "chatErrForbiddenRegion": "이 제공업체는 현재 지역에서 사용할 수 없어요. 네트워크나 제공업체를 바꿔 보세요",
+  "chatErrForbiddenModelAccess": "이 키에는 해당 모델 권한이 없어요. 모델을 바꾸거나 계정 권한을 확인해 주세요",
+  "chatErrForbiddenKeyPermission": "이 키의 권한이 부족해요. 키의 권한 범위를 확인해 주세요",
   "chatErrBalance": "잔액이 부족해요",
   "chatErrAccountQuota": "계정 할당량을 모두 사용했어요",
   "chatErrRateLimit": "요청이 너무 잦아요. 잠시 후 다시 시도해 주세요",
@@ -2169,6 +2172,8 @@
   "chatSwitchModel": "모델 전환",
   "chatErrTurn": "이번 턴에서 오류가 발생했어요",
   "chatTurnSteps": "{count}단계",
+  "chatTurnProcessLive": "사고·실행 {count}단계",
+  "chatTurnRetries": "재시도 {count}회",
   "chatTurnFootnoteSemantics": "이번 턴 {summary}, 턴 기록 보기",
   "chatTurnToolCalls": "도구 호출 {count}회",
   "chatTurnMessages": "메시지 {count}개",
@@ -2594,7 +2599,7 @@
   "companionMemoryEmpty": "아직 기억해 둔 내용이 없어요",
   "companionMemoryEmptyHint": "대화를 나누면서 천천히 기억해 가요. 꼭 기억해 주었으면 하는 내용은 여기에 직접 적어 둘 수 있어요.",
   "companionMemoryUnsupported": "이 호스트는 아직 그녀의 기억을 저장할 수 없어요",
-  "companionMemoryUnsupportedHint": "DSH Remote 중계에서는 지원되지 않거나, 이 호스트의 dsh-go 브리지가 오래되었어요.",
+  "companionMemoryUnsupportedHint": "DSH Remote 중계에서는 지원되지 않거나, 이 호스트의 Satoru 브리지가 오래되었어요.",
   "companionMemoryLoadFailed": "불러오지 못했어요",
   "companionMemoryRetry": "다시 시도",
   "companionMemoryConflict": "방금 다른 곳에서 변경되어 새로고침했어요",
@@ -4253,7 +4258,7 @@
   "featuresExportRemoteHint": "DSH Remote 릴레이 연결에서는 로그를 가져올 수 없어요. 컴퓨터의 DSH Web에서 내보내 주세요.",
   "featuresExportShareHint": "문제 제보에 첨부하거나 나에게 보낼 수 있어요",
   "featuresExportSaveDownloads": "'다운로드'에 저장",
-  "featuresExportDownloadsHint": "다운로드/DSH-Go 폴더에 저장해요",
+  "featuresExportDownloadsHint": "다운로드/Satoru 폴더에 저장해요",
   "featuresExportContents": "이 채팅과 서브 에이전트의 모든 기록과 첨부 파일 포함",
   "featuresSkillUseHere": "이 채팅에서 사용",
   "featuresSkillUseNew": "새 채팅에서 사용",
@@ -5714,7 +5719,7 @@
   "phoneDiagnosticsShare": "진단 패키지 공유",
   "phoneDiagnosticsShareHint": "문제 제보에 첨부",
   "phoneDiagnosticsSave": "'다운로드'에 저장",
-  "phoneDiagnosticsSaveHint": "다운로드/DSH-Go에 저장",
+  "phoneDiagnosticsSaveHint": "다운로드/Satoru에 저장",
   "phoneDiagnosticsNote": "버전, 기기 정보, 로그 및 최근 충돌 기록이 포함되며 API 키와 토큰은 제외돼요",
   "phoneDiagnosticsExport": "진단 패키지 내보내기",
   "phoneSafeMode": "안전 모드",
@@ -5827,6 +5832,15 @@
   "phoneAlwaysAllowEmpty": "허용된 앱이 아직 없어요",
   "phoneAlwaysAllowRemove": "제거",
   "phoneAlwaysAllowSaveFailed": "저장에 실패했어요",
+  "controlPermTitle": "조작 권한",
+  "controlPermSubtitle": "휴대폰 조작, 확인 방식, 플로팅 창의 스위치를 한곳에",
+  "controlPermConfirmEach": "민감한 단계마다 확인",
+  "controlPermConfirmEachHint": "끄면 작업 내에서는 확인하지 않습니다. 비밀번호와 결제는 여전히 직접 하셔야 합니다",
+  "controlPermBrowser": "백그라운드 브라우저 조작",
+  "controlPermBrowserHint": "AI가 내장 브라우저를 백그라운드에서 조작합니다. 민감한 단계는 여전히 묻습니다",
+  "controlPermOverlayHint": "다른 앱 위에 표시되는 펫 플로팅 창",
+  "controlPermFootnote": "이 페이지는 스위치를 모은 것뿐입니다. 승인 카드, 제한 해제, 은행 관련 단계는 여기서의 설정과 관계없이 매번 확인합니다.",
+  "controlPermSaveFailed": "저장하지 못했습니다. 나중에 다시 시도하세요",
   "phoneDndRequiresAndroid": "Android 14 이상이 필요해요",
   "phoneDndHiddenScreen": "보이지 않는 화면에서 작업해요",
   "phoneNotReadyYet": "아직 준비되지 않았어요",
@@ -6201,6 +6215,7 @@
   "phonePreviewOff": "작업이 끝났거나 미리보기가 꺼졌어요",
   "phonePreviewUnavailable": "화면을 미리볼 수 없거나 보호된 화면이에요",
   "phonePreviewWaiting": "백그라운드 화면의 새 프레임을 기다리는 중이에요",
+  "phonePreviewOverlayFailed": "플로팅 미리보기를 표시하지 못했어요: 시스템이 오버레이 창을 거부했어요(접근성 제한, 또는 제조사 플로팅 창/백그라운드 팝업 스위치가 꺼져 있는 경우. Meizu Flyme에서 흔해요). 지금은 아래 페이지 안 미리보기를 사용하세요. 다시 켜려면 접근성이 켜져 있는지 확인하고 시스템 설정에서 Satoru의 다른 앱 위에 표시를 허용하세요.",
   "phoneViewportTitle": "백그라운드 뷰포트",
   "phoneViewportDescription": "다음에 새 백그라운드 화면을 만들 때 적용돼요(현재 화면은 유지되며, 직접 조작 후 재생성 시 적용). 앱 회전을 강제하지는 않아요.",
   "phoneViewportPortrait": "세로",
@@ -6231,7 +6246,7 @@
   "phoneSelfCheckRefresh": "상태 새로고침",
   "phoneSelfCheckSave": "비식별 보고서 저장",
   "phoneSelfCheckSaving": "저장 중…",
-  "phoneSelfCheckSaved": "보고서를 다운로드/DSH-Go에 저장했어요",
+  "phoneSelfCheckSaved": "보고서를 다운로드/Satoru에 저장했어요",
   "phoneSelfCheckSaveFailed": "보고서를 저장하지 못했어요.",
   "phoneSelfCheckReportHint": "저장을 탭할 때만 내보내요. 고정된 결과만 포함되며 스크린샷, 인식된 텍스트, 로그, 계정 데이터, 실행 ID는 포함되지 않아요.",
   "phoneSelfCheckRunState": "{state, select, idle{시작 전} running{부분 점검 진행 중} cleaning{정리 중 (취소해도 이미 전송된 입력은 되돌릴 수 없음)} done{점검 종료 · '기술 상세'에서 결과 확인} cancelled{취소됨 · 관찰된 작업 기록은 유지됨} other{상태 확인 불가}}",
@@ -8000,6 +8015,7 @@
   "shellDeleteProtocolError": "삭제되었는지 확실하지 않아요. 목록을 새로고침해 확인해 주세요.",
   "shellDeleteNotAttempted": "아직 삭제가 실행되지 않았어요. 목록을 확인한 뒤 다시 시도해 주세요.",
   "shellDeleteFailed": "호스트에서 삭제 완료를 확인하지 못했어요. 새로고침한 뒤 다시 결정해 주세요.",
+  "shellChatDeleted": "이 대화는 삭제되었습니다",
   "setupAppearanceTitle": "화면 스타일 선택",
   "setupAppearanceMessage": "설정에서 언제든 바꿀 수 있어요",
   "setupLightMode": "라이트 모드",
@@ -11458,5 +11474,97 @@
       }
     }
   },
-  "chatBranchOriginUntitled": "원래 채팅에서 분기 · 이전 맥락 포함됨"
+  "chatBranchOriginUntitled": "원래 채팅에서 분기 · 이전 맥락 포함됨",
+  "stickyTodoTitle": "스티키 할 일",
+  "stickyTodoEntrySubtitle": "오늘 할 일을 붙여보세요",
+  "stickyTodoEntryRemaining": "오늘 {count}개 남음",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "오늘 일정",
+  "stickyTodoTotalItems": "총 {count}개",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "오늘",
+  "stickyTodoCompletedWithCount": "완료 {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "정리",
+  "stickyTodoComplete": "완료",
+  "stickyTodoUndo": "되돌리기",
+  "stickyTodoStamp": "완료",
+  "stickyTodoEmptyToday": "오늘 할 일이 아직 없어요",
+  "stickyTodoEmptyCompleted": "완료한 항목이 아직 없어요",
+  "stickyTodoEmptyAll": "할 일이 아직 없어요",
+  "stickyTodoTitleLabel": "제목",
+  "stickyTodoTitleRequired": "제목을 입력하세요",
+  "stickyTodoDescriptionLabel": "메모",
+  "stickyTodoCategoryLabel": "분류",
+  "stickyTodoDateLabel": "날짜",
+  "stickyTodoTimeLabel": "시간",
+  "stickyTodoNoTime": "시간 없음",
+  "stickyTodoReservedLabel": "예약 시간",
+  "stickyTodoNoReserved": "없음",
+  "stickyTodoMinutes": "{count}분",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "{count}분 예약",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "오늘로 이동",
+  "stickyTodoDeleteTitle": "이 할 일을 삭제할까요?",
+  "stickyTodoDeleteMessage": "삭제하면 되돌릴 수 없어요: {title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "{total}개 중 {done}개 완료",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "할 일을 불러오지 못했어요",
+  "stickyTodoCategoryPersonal": "개인",
+  "stickyTodoCategoryLife": "생활",
+  "stickyTodoCategoryStudy": "공부",
+  "stickyTodoCategoryWork": "업무",
+  "stickyTodoCategoryReading": "독서",
+  "petHomeAdopt": "입양",
+  "petHomeEntrySubtitle": "펫 머신에서 기다려요",
+  "petHomeFeed": "먹이",
+  "petHomePet": "쓰다듬기",
+  "petHomePlay": "놀기"
 }

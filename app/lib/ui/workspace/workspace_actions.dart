@@ -22,6 +22,7 @@ import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'deepseek_import_pane.dart';
 import 'directory_picker.dart';
+import 'git_status_block.dart';
 import 'text_prompt.dart';
 import 'workspace_format.dart';
 import '../common/brief_notice.dart';
@@ -217,6 +218,7 @@ class _WorkspaceActions extends ConsumerWidget {
                 ],
               ),
             ),
+            GitStatusBlock(path: workspace.path, margin: margin),
             SheetGroup(
               margin: margin,
               children: [
@@ -231,9 +233,7 @@ class _WorkspaceActions extends ConsumerWidget {
                   ListPageRow(
                     icon: AppIcons.download,
                     title: l10n.dsImportTitle,
-                    onTap: () => SheetNavigator.of(
-                      context,
-                    ).push((_) => DeepSeekImportPane(workspaceId: workspaceId)),
+                    onTap: () => SheetNavigator.of(context).push((_) => DeepSeekImportPane(workspaceId: workspaceId)),
                   ),
                 ListPageRow(icon: AppIcons.rename, title: l10n.commonRename, chevron: false, onTap: onRename),
                 ListPageRow(

@@ -2011,7 +2011,7 @@
   "chatSaveToDownloads": "Сохранить в «Загрузки»",
   "chatCopyPath": "Копировать путь",
   "chatOpenInDefaultApp": "Открыть в приложении по умолчанию",
-  "chatDownloadsFolderHint": "Папка Загрузки/DSH-Go",
+  "chatDownloadsFolderHint": "Папка Загрузки/Satoru",
   "chatSavedToDownloadsPath": "Сохранено в Загрузки/{path}",
   "chatSavedToPath": "Сохранено в {path}",
   "chatDeliveredFiles": "{count, plural, one{Передан {count} файл} few{Переданы {count} файла} many{Передано {count} файлов} other{Передано {count} файла}}",
@@ -2156,6 +2156,9 @@
   "chatOutputToStart": "В начало",
   "chatErrApiKey": "API-ключ недействителен или истёк",
   "chatErrForbidden": "Нет доступа или учётные данные недействительны",
+  "chatErrForbiddenRegion": "Этот провайдер недоступен в текущем регионе; попробуйте другую сеть или провайдера",
+  "chatErrForbiddenModelAccess": "У этого ключа нет доступа к этой модели; смените модель или проверьте права аккаунта",
+  "chatErrForbiddenKeyPermission": "Этому ключу не хватает прав; проверьте область разрешений ключа",
   "chatErrBalance": "Недостаточно средств",
   "chatErrAccountQuota": "Лимит аккаунта исчерпан",
   "chatErrRateLimit": "Слишком много запросов. Попробуйте позже.",
@@ -2169,6 +2172,8 @@
   "chatSwitchModel": "Сменить модель",
   "chatErrTurn": "На этом ходе произошла ошибка",
   "chatTurnSteps": "{count, plural, one{{count} шаг} few{{count} шага} many{{count} шагов} other{{count} шага}}",
+  "chatTurnProcessLive": "Шагов выполнено: {count}",
+  "chatTurnRetries": "Повторов: {count}",
   "chatTurnFootnoteSemantics": "Этот ход: {summary}, посмотреть траекторию",
   "chatTurnToolCalls": "{count, plural, one{{count} вызов инструмента} few{{count} вызова инструментов} many{{count} вызовов инструментов} other{{count} вызова инструментов}}",
   "chatTurnMessages": "{count, plural, one{{count} сообщение} few{{count} сообщения} many{{count} сообщений} other{{count} сообщения}}",
@@ -2594,7 +2599,7 @@
   "companionMemoryEmpty": "Пока ничего не записано",
   "companionMemoryEmptyHint": "Она запоминает детали по ходу общения — а всё самое важное можно записать прямо сюда.",
   "companionMemoryUnsupported": "Этот хост пока не умеет хранить её память",
-  "companionMemoryUnsupportedHint": "Недоступно через реле DSH Remote или мост dsh-go на хосте устарел.",
+  "companionMemoryUnsupportedHint": "Недоступно через реле DSH Remote или мост Satoru на хосте устарел.",
   "companionMemoryLoadFailed": "Не удалось загрузить",
   "companionMemoryRetry": "Повторить",
   "companionMemoryConflict": "Только что изменилось в другом месте — список обновлён",
@@ -4253,7 +4258,7 @@
   "featuresExportRemoteHint": "Через DSH Remote журналы недоступны. Экспортируйте их через DSH Web на компьютере.",
   "featuresExportShareHint": "Прикрепите к отзыву или отправьте себе",
   "featuresExportSaveDownloads": "Сохранить в «Загрузки»",
-  "featuresExportDownloadsHint": "Сохранить в Downloads/DSH-Go",
+  "featuresExportDownloadsHint": "Сохранить в Downloads/Satoru",
   "featuresExportContents": "Все записи и вложения из этого чата и его субагентов",
   "featuresSkillUseHere": "Использовать в чате",
   "featuresSkillUseNew": "Новый чат",
@@ -5714,7 +5719,7 @@
   "phoneDiagnosticsShare": "Поделиться пакетом диагностики",
   "phoneDiagnosticsShareHint": "Приложить к отчёту об ошибке",
   "phoneDiagnosticsSave": "Сохранить в «Загрузки»",
-  "phoneDiagnosticsSaveHint": "Сохранить в Загрузки/DSH-Go",
+  "phoneDiagnosticsSaveHint": "Сохранить в Загрузки/Satoru",
   "phoneDiagnosticsNote": "Содержит версии, данные об устройстве, журналы и последний сбой; без API-ключей и токенов",
   "phoneDiagnosticsExport": "Экспортировать пакет диагностики",
   "phoneSafeMode": "Безопасный режим",
@@ -5827,6 +5832,15 @@
   "phoneAlwaysAllowEmpty": "Разрешённых приложений пока нет",
   "phoneAlwaysAllowRemove": "Удалить",
   "phoneAlwaysAllowSaveFailed": "Не удалось сохранить",
+  "controlPermTitle": "Разрешения на управление",
+  "controlPermSubtitle": "Управление телефоном, подтверждения и плавающее окно — в одном месте",
+  "controlPermConfirmEach": "Подтверждать чувствительные шаги по одному",
+  "controlPermConfirmEachHint": "Выкл.: без подтверждений внутри задачи; пароли и платежи остаются за вами",
+  "controlPermBrowser": "Управление браузером в фоне",
+  "controlPermBrowserHint": "ИИ управляет встроенным браузером в фоне; чувствительные шаги всё равно спрашивают",
+  "controlPermOverlayHint": "Плавающее окно питомца поверх других приложений",
+  "controlPermFootnote": "Эта страница только собирает переключатели: карточки одобрения, снятие ограничений и банковские шаги по-прежнему спрашивают вас по одному.",
+  "controlPermSaveFailed": "Не удалось сохранить, попробуйте позже",
   "phoneDndRequiresAndroid": "Требуется Android 14 или выше",
   "phoneDndHiddenScreen": "Работает на скрытом экране",
   "phoneNotReadyYet": "Пока не готово",
@@ -6201,6 +6215,7 @@
   "phonePreviewOff": "Задача завершена или просмотр выключен",
   "phonePreviewUnavailable": "Просмотр недоступен или экран защищён",
   "phonePreviewWaiting": "Ожидание нового кадра с фонового экрана",
+  "phonePreviewOverlayFailed": "Плавающий просмотр не удалось показать: система отклонила оверлейное окно (доступность ограничена или фирменный переключатель плавающих окон / фоновых всплывающих окон выключен, часто на Meizu Flyme). Пока используйте просмотр на этой странице ниже; чтобы вернуть плавающий, убедитесь, что доступность включена, и разрешите Satoru отображаться поверх других приложений в системных настройках.",
   "phoneViewportTitle": "Ориентация фонового экрана",
   "phoneViewportDescription": "Применится при следующем создании фонового экрана (текущий не меняется; после передачи управления пересоздаётся с новой ориентацией). Принудительно приложения не поворачивает.",
   "phoneViewportPortrait": "Портретная",
@@ -6231,7 +6246,7 @@
   "phoneSelfCheckRefresh": "Обновить статус",
   "phoneSelfCheckSave": "Сохранить обезличенный отчёт",
   "phoneSelfCheckSaving": "Сохранение…",
-  "phoneSelfCheckSaved": "Отчёт сохранён в Загрузки/DSH-Go",
+  "phoneSelfCheckSaved": "Отчёт сохранён в Загрузки/Satoru",
   "phoneSelfCheckSaveFailed": "Не удалось сохранить отчёт.",
   "phoneSelfCheckReportHint": "Экспортируется только при сохранении. Содержит лишь фиксированные статусы — без скриншотов, распознанного текста, журналов, данных аккаунта и идентификаторов запуска.",
   "phoneSelfCheckRunState": "{state, select, idle{Ещё не запускалась} running{Идёт частичная проверка} cleaning{Идёт очистка (отмена не откатит уже отправленный ввод)} done{Проверка завершена, итоги в «Технических подробностях»} cancelled{Отменено, зафиксированные наблюдения сохранены} other{Состояние недоступно}}",
@@ -8000,6 +8015,7 @@
   "shellDeleteProtocolError": "Удаление не подтверждено. Обновите список чатов для проверки.",
   "shellDeleteNotAttempted": "Удаление ещё не выполнялось. Проверьте список чатов и повторите попытку.",
   "shellDeleteFailed": "Хост не подтвердил удаление. Обновите список перед повторной попыткой.",
+  "shellChatDeleted": "Этот чат удалён",
   "setupAppearanceTitle": "Выберите оформление",
   "setupAppearanceMessage": "Это можно изменить в настройках в любой момент",
   "setupLightMode": "Облегчённый режим",
@@ -11458,5 +11474,97 @@
       }
     }
   },
-  "chatBranchOriginUntitled": "Ветка из исходного чата · прежний контекст сохранён"
+  "chatBranchOriginUntitled": "Ветка из исходного чата · прежний контекст сохранён",
+  "stickyTodoTitle": "Стикеры-задачи",
+  "stickyTodoEntrySubtitle": "Приклейте дела на сегодня",
+  "stickyTodoEntryRemaining": "Сегодня осталось: {count}",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "План на сегодня",
+  "stickyTodoTotalItems": "Всего: {count}",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "Сегодня",
+  "stickyTodoCompletedWithCount": "Готово: {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "Все задачи",
+  "stickyTodoComplete": "Выполнить",
+  "stickyTodoUndo": "Отменить",
+  "stickyTodoStamp": "ГОТОВО",
+  "stickyTodoEmptyToday": "На сегодня пока пусто",
+  "stickyTodoEmptyCompleted": "Пока ничего не выполнено",
+  "stickyTodoEmptyAll": "Задач пока нет",
+  "stickyTodoTitleLabel": "Название",
+  "stickyTodoTitleRequired": "Введите название",
+  "stickyTodoDescriptionLabel": "Заметки",
+  "stickyTodoCategoryLabel": "Категория",
+  "stickyTodoDateLabel": "Дата",
+  "stickyTodoTimeLabel": "Время",
+  "stickyTodoNoTime": "Без времени",
+  "stickyTodoReservedLabel": "Зарезервировать время",
+  "stickyTodoNoReserved": "Не резервировать",
+  "stickyTodoMinutes": "{count} мин",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "Резерв: {count} мин",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "Перенести на сегодня",
+  "stickyTodoDeleteTitle": "Удалить эту задачу?",
+  "stickyTodoDeleteMessage": "Нельзя отменить: {title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "Выполнено {done} из {total}",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "Не удалось загрузить задачи",
+  "stickyTodoCategoryPersonal": "Личное",
+  "stickyTodoCategoryLife": "Жизнь",
+  "stickyTodoCategoryStudy": "Учёба",
+  "stickyTodoCategoryWork": "Работа",
+  "stickyTodoCategoryReading": "Чтение",
+  "petHomeAdopt": "Приютить",
+  "petHomeEntrySubtitle": "Питомец ждёт в машинке",
+  "petHomeFeed": "Корм",
+  "petHomePet": "Гладить",
+  "petHomePlay": "Играть"
 }

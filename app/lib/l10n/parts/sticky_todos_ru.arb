@@ -1,0 +1,89 @@
+{
+  "stickyTodoTitle": "Стикеры-задачи",
+  "stickyTodoEntrySubtitle": "Приклейте дела на сегодня",
+  "stickyTodoEntryRemaining": "Сегодня осталось: {count}",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "План на сегодня",
+  "stickyTodoTotalItems": "Всего: {count}",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "Сегодня",
+  "stickyTodoCompletedWithCount": "Готово: {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "Все задачи",
+  "stickyTodoComplete": "Выполнить",
+  "stickyTodoUndo": "Отменить",
+  "stickyTodoStamp": "ГОТОВО",
+  "stickyTodoEmptyToday": "На сегодня пока пусто",
+  "stickyTodoEmptyCompleted": "Пока ничего не выполнено",
+  "stickyTodoEmptyAll": "Задач пока нет",
+  "stickyTodoTitleLabel": "Название",
+  "stickyTodoTitleRequired": "Введите название",
+  "stickyTodoDescriptionLabel": "Заметки",
+  "stickyTodoCategoryLabel": "Категория",
+  "stickyTodoDateLabel": "Дата",
+  "stickyTodoTimeLabel": "Время",
+  "stickyTodoNoTime": "Без времени",
+  "stickyTodoReservedLabel": "Зарезервировать время",
+  "stickyTodoNoReserved": "Не резервировать",
+  "stickyTodoMinutes": "{count} мин",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "Резерв: {count} мин",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "Перенести на сегодня",
+  "stickyTodoDeleteTitle": "Удалить эту задачу?",
+  "stickyTodoDeleteMessage": "Нельзя отменить: {title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "Выполнено {done} из {total}",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "Не удалось загрузить задачи",
+  "stickyTodoCategoryPersonal": "Личное",
+  "stickyTodoCategoryLife": "Жизнь",
+  "stickyTodoCategoryStudy": "Учёба",
+  "stickyTodoCategoryWork": "Работа",
+  "stickyTodoCategoryReading": "Чтение"
+}

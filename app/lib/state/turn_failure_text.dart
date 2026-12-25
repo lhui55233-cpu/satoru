@@ -11,6 +11,72 @@ const modelRefusalCodes = {'CLIENT_UPGRADE_REQUIRED', 'MODEL_UNSUPPORTED', 'UNSU
 /// A 403 is a key that may well be fine but isn't allowed this.
 final _forbidden = RegExp(r'\b403\b|permission[_ ](denied|error)', caseSensitive: false);
 
+/// Why a provider answered 403, as far as its own words say. Providers reuse
+/// 403 for several unrelated refusals; naming the wrong one sends the person
+/// to fix the wrong thing, so only a message that names its cause counts.
+enum ForbiddenCause {
+  /// The account or network region isn't served (`unsupported_country_region_territory`).
+  region,
+
+  /// Throttled, despite the 403 (`rate_limit_exceeded`, too many requests).
+  rateLimit,
+
+  /// Out of money or quota (`insufficient_quota`, insufficient balance).
+  balance,
+
+  /// The key/account may not use this model.
+  modelAccess,
+
+  /// The key's own permission scope doesn't cover this call.
+  keyPermission,
+
+  /// A plain 403 with nothing more to go on.
+  unknown,
+}
+
+final _regionRefusal = RegExp(
+  r'unsupported[_ ]country|country.{0,30}(not supported|unsupported)|not available in your (country|region)|'
+  r'(country|region|territory).{0,20}not supported|地区不支持|不支持.{0,6}地区|地域.{0,6}不支持',
+  caseSensitive: false,
+);
+final _rateRefusal = RegExp(r'rate[_ ]limit|too many requests|请求太频繁|限流|频率.{0,4}(过高|超限)', caseSensitive: false);
+final _balanceRefusal = RegExp(
+  r'insufficient[_ ](quota|balance|funds|credit)|quota exceeded|余额不足|额度不足|欠费',
+  caseSensitive: false,
+);
+final _modelAccessRefusal = RegExp(
+  r'(no|not have|doesn.t have|without) access to (the )?model|model.{0,30}(not available|no access|access denied)|'
+  r'模型.{0,10}(无权限|没有权限|不可用|未开通)',
+  caseSensitive: false,
+);
+final _keyPermissionRefusal = RegExp(
+  r'insufficient[_ ]permissions?|permission[_ ]denied|not authorized for|scope.{0,20}(missing|required)|'
+  r'权限不足|没有权限|无权限访问',
+  caseSensitive: false,
+);
+
+/// Classifies a 403's message/body; [ForbiddenCause.unknown] when it names none.
+ForbiddenCause classifyForbidden(String? text) {
+  if (text == null || text.isEmpty) return ForbiddenCause.unknown;
+  // Region first: its wording often also says "not supported"/"permission".
+  if (_regionRefusal.hasMatch(text)) return ForbiddenCause.region;
+  if (_rateRefusal.hasMatch(text)) return ForbiddenCause.rateLimit;
+  if (_balanceRefusal.hasMatch(text)) return ForbiddenCause.balance;
+  if (_modelAccessRefusal.hasMatch(text)) return ForbiddenCause.modelAccess;
+  if (_keyPermissionRefusal.hasMatch(text)) return ForbiddenCause.keyPermission;
+  return ForbiddenCause.unknown;
+}
+
+/// The short line for a 403, specific when [classifyForbidden] can tell.
+String forbiddenFailureText(String? text) => switch (classifyForbidden(text)) {
+  ForbiddenCause.region => appL10n.chatErrForbiddenRegion,
+  ForbiddenCause.rateLimit => appL10n.chatErrRateLimit,
+  ForbiddenCause.balance => appL10n.chatErrBalance,
+  ForbiddenCause.modelAccess => appL10n.chatErrForbiddenModelAccess,
+  ForbiddenCause.keyPermission => appL10n.chatErrForbiddenKeyPermission,
+  ForbiddenCause.unknown => appL10n.chatErrForbidden,
+};
+
 /// The request was cut mid-flight (client closed / cancelled / timed
 /// out): upstream 499s and their kin. Not her fault, not a quota problem,
 /// and the raw code never reaches the screen.
@@ -32,8 +98,12 @@ String turnFailureText(String? code, {String? message, int? status}) {
   if (isDisconnectedFailure(code, message: message, status: status)) {
     return appL10n.chatErrDisconnected;
   }
+  if (status == 403) return forbiddenFailureText(message);
   return switch (code) {
-    'AUTH' when message != null && _forbidden.hasMatch(message) => appL10n.chatErrForbidden,
+    'AUTH'
+        when message != null &&
+            (_forbidden.hasMatch(message) || classifyForbidden(message) != ForbiddenCause.unknown) =>
+      forbiddenFailureText(message),
     'AUTH' || 'INVALID_CREDENTIAL' => appL10n.chatErrApiKey,
     'QUOTA' => appL10n.chatErrBalance,
     'ACCOUNT_QUOTA' => appL10n.chatErrAccountQuota,

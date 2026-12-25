@@ -44,6 +44,8 @@ import { createDshAsk } from './agents/dsh-ask.js';
 import { createBrowserResultStore, mountDshControl } from './control/dsh-control.js';
 import { listDropEntries, mountFileDrop, readDropEntry } from './control/file-drop.js';
 import { createReadWebStore, mountReadWeb } from './control/read-web.js';
+import { gitStatus } from './control/git-status.js';
+import { mountImageGenerate } from './control/image-generate.js';
 import { mountTurnContinuation } from './turn-continuation.js';
 
 export const name = "dsh-go-bridge";
@@ -391,6 +393,8 @@ export function apply(ctx, config) {
   mountTurnContinuation(ctx, { skips: agent => isCompanion(agent) });
   const readWeb = createReadWebStore();
   mountReadWeb(ctx, { skips: agent => isCompanion(agent), store: readWeb });
+  // image_generate:AI 主动生图,走设置里的图片服务,逐次授权(见 control/image-generate.js)。
+  mountImageGenerate(ctx, { skips: agent => isCompanion(agent) });
   ctx.on('agent/inbox/claimed', ({ agent, message, turn }) => {
     if (isCompanion(agent)) companionPrompt.claim(agent, message, turn);
   });
@@ -650,6 +654,16 @@ export function apply(ctx, config) {
           return send(res, 405, { error: { code: "method-not-allowed", message: "method not allowed" } });
         } catch (error) {
           return send(res, error?.status ?? 400, { error: { code: "file-drop", message: String(error?.message ?? error) } });
+        }
+      }
+      if (path === `${PREFIX}/v1/git-status`) {
+        // 工作区 Git 状态(只读):POST {path} → 分支/计数/文件列表,不是仓库明说。
+        if (req.method !== "POST") return send(res, 405, { error: { code: "method-not-allowed", message: "method not allowed" } });
+        try {
+          const body = JSON.parse((await readBody(req, MAX_BODY)).toString("utf8"));
+          return send(res, 200, await gitStatus(body));
+        } catch (error) {
+          return send(res, error?.status ?? 400, { error: { code: "git-status", message: String(error?.message ?? error) } });
         }
       }
       if (path === `${PREFIX}/v1/read-web`) {

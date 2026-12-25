@@ -4027,7 +4027,7 @@ class L10nKo extends L10n {
 
   @override
   String get androidShellAuthorizeHint =>
-      '먼저 Shizuku를 설치하고 실행한 뒤 여기를 눌러 dsh-Go를 승인하세요. 이 페이지를 열거나 새로고침해도 자동으로 팝업이 뜨지 않아요.';
+      '먼저 Shizuku를 설치하고 실행한 뒤 여기를 눌러 Satoru를 승인하세요. 이 페이지를 열거나 새로고침해도 자동으로 팝업이 뜨지 않아요.';
 
   @override
   String get androidShellStatus => '실행 상태';
@@ -6655,7 +6655,7 @@ class L10nKo extends L10n {
   String get chatOpenInDefaultApp => '기본 앱으로 열기';
 
   @override
-  String get chatDownloadsFolderHint => '다운로드/DSH-Go 폴더';
+  String get chatDownloadsFolderHint => '다운로드/Satoru 폴더';
 
   @override
   String chatSavedToDownloadsPath(String path) {
@@ -7146,6 +7146,15 @@ class L10nKo extends L10n {
   String get chatErrForbidden => '자격 증명을 사용할 수 없거나 권한이 부족해요';
 
   @override
+  String get chatErrForbiddenRegion => '이 제공업체는 현재 지역에서 사용할 수 없어요. 네트워크나 제공업체를 바꿔 보세요';
+
+  @override
+  String get chatErrForbiddenModelAccess => '이 키에는 해당 모델 권한이 없어요. 모델을 바꾸거나 계정 권한을 확인해 주세요';
+
+  @override
+  String get chatErrForbiddenKeyPermission => '이 키의 권한이 부족해요. 키의 권한 범위를 확인해 주세요';
+
+  @override
   String get chatErrBalance => '잔액이 부족해요';
 
   @override
@@ -7184,6 +7193,16 @@ class L10nKo extends L10n {
   @override
   String chatTurnSteps(int count) {
     return '$count단계';
+  }
+
+  @override
+  String chatTurnProcessLive(int count) {
+    return '사고·실행 $count단계';
+  }
+
+  @override
+  String chatTurnRetries(int count) {
+    return '재시도 $count회';
   }
 
   @override
@@ -8561,7 +8580,7 @@ class L10nKo extends L10n {
   String get companionMemoryUnsupported => '이 호스트는 아직 그녀의 기억을 저장할 수 없어요';
 
   @override
-  String get companionMemoryUnsupportedHint => 'DSH Remote 중계에서는 지원되지 않거나, 이 호스트의 dsh-go 브리지가 오래되었어요.';
+  String get companionMemoryUnsupportedHint => 'DSH Remote 중계에서는 지원되지 않거나, 이 호스트의 Satoru 브리지가 오래되었어요.';
 
   @override
   String get companionMemoryLoadFailed => '불러오지 못했어요';
@@ -13948,7 +13967,7 @@ class L10nKo extends L10n {
   String get featuresExportSaveDownloads => '\'다운로드\'에 저장';
 
   @override
-  String get featuresExportDownloadsHint => '다운로드/DSH-Go 폴더에 저장해요';
+  String get featuresExportDownloadsHint => '다운로드/Satoru 폴더에 저장해요';
 
   @override
   String get featuresExportContents => '이 채팅과 서브 에이전트의 모든 기록과 첨부 파일 포함';
@@ -18759,7 +18778,7 @@ class L10nKo extends L10n {
   String get phoneDiagnosticsSave => '\'다운로드\'에 저장';
 
   @override
-  String get phoneDiagnosticsSaveHint => '다운로드/DSH-Go에 저장';
+  String get phoneDiagnosticsSaveHint => '다운로드/Satoru에 저장';
 
   @override
   String get phoneDiagnosticsNote => '버전, 기기 정보, 로그 및 최근 충돌 기록이 포함되며 API 키와 토큰은 제외돼요';
@@ -19099,6 +19118,33 @@ class L10nKo extends L10n {
 
   @override
   String get phoneAlwaysAllowSaveFailed => '저장에 실패했어요';
+
+  @override
+  String get controlPermTitle => '조작 권한';
+
+  @override
+  String get controlPermSubtitle => '휴대폰 조작, 확인 방식, 플로팅 창의 스위치를 한곳에';
+
+  @override
+  String get controlPermConfirmEach => '민감한 단계마다 확인';
+
+  @override
+  String get controlPermConfirmEachHint => '끄면 작업 내에서는 확인하지 않습니다. 비밀번호와 결제는 여전히 직접 하셔야 합니다';
+
+  @override
+  String get controlPermBrowser => '백그라운드 브라우저 조작';
+
+  @override
+  String get controlPermBrowserHint => 'AI가 내장 브라우저를 백그라운드에서 조작합니다. 민감한 단계는 여전히 묻습니다';
+
+  @override
+  String get controlPermOverlayHint => '다른 앱 위에 표시되는 펫 플로팅 창';
+
+  @override
+  String get controlPermFootnote => '이 페이지는 스위치를 모은 것뿐입니다. 승인 카드, 제한 해제, 은행 관련 단계는 여기서의 설정과 관계없이 매번 확인합니다.';
+
+  @override
+  String get controlPermSaveFailed => '저장하지 못했습니다. 나중에 다시 시도하세요';
 
   @override
   String get phoneDndRequiresAndroid => 'Android 14 이상이 필요해요';
@@ -20313,6 +20359,10 @@ class L10nKo extends L10n {
   String get phonePreviewWaiting => '백그라운드 화면의 새 프레임을 기다리는 중이에요';
 
   @override
+  String get phonePreviewOverlayFailed =>
+      '플로팅 미리보기를 표시하지 못했어요: 시스템이 오버레이 창을 거부했어요(접근성 제한, 또는 제조사 플로팅 창/백그라운드 팝업 스위치가 꺼져 있는 경우. Meizu Flyme에서 흔해요). 지금은 아래 페이지 안 미리보기를 사용하세요. 다시 켜려면 접근성이 켜져 있는지 확인하고 시스템 설정에서 Satoru의 다른 앱 위에 표시를 허용하세요.';
+
+  @override
   String get phoneViewportTitle => '백그라운드 뷰포트';
 
   @override
@@ -20411,7 +20461,7 @@ class L10nKo extends L10n {
   String get phoneSelfCheckSaving => '저장 중…';
 
   @override
-  String get phoneSelfCheckSaved => '보고서를 다운로드/DSH-Go에 저장했어요';
+  String get phoneSelfCheckSaved => '보고서를 다운로드/Satoru에 저장했어요';
 
   @override
   String get phoneSelfCheckSaveFailed => '보고서를 저장하지 못했어요.';
@@ -26389,6 +26439,9 @@ class L10nKo extends L10n {
 
   @override
   String get shellDeleteFailed => '호스트에서 삭제 완료를 확인하지 못했어요. 새로고침한 뒤 다시 결정해 주세요.';
+
+  @override
+  String get shellChatDeleted => '이 대화는 삭제되었습니다';
 
   @override
   String get setupAppearanceTitle => '화면 스타일 선택';
@@ -37617,4 +37670,138 @@ class L10nKo extends L10n {
 
   @override
   String get chatBranchOriginUntitled => '원래 채팅에서 분기 · 이전 맥락 포함됨';
+
+  @override
+  String get stickyTodoTitle => '스티키 할 일';
+
+  @override
+  String get stickyTodoEntrySubtitle => '오늘 할 일을 붙여보세요';
+
+  @override
+  String stickyTodoEntryRemaining(int count) {
+    return '오늘 $count개 남음';
+  }
+
+  @override
+  String get stickyTodoTodayPlan => '오늘 일정';
+
+  @override
+  String stickyTodoTotalItems(int count) {
+    return '총 $count개';
+  }
+
+  @override
+  String get stickyTodoToday => '오늘';
+
+  @override
+  String stickyTodoCompletedWithCount(int count) {
+    return '완료 $count';
+  }
+
+  @override
+  String get stickyTodoOrganize => '정리';
+
+  @override
+  String get stickyTodoComplete => '완료';
+
+  @override
+  String get stickyTodoUndo => '되돌리기';
+
+  @override
+  String get stickyTodoStamp => '완료';
+
+  @override
+  String get stickyTodoEmptyToday => '오늘 할 일이 아직 없어요';
+
+  @override
+  String get stickyTodoEmptyCompleted => '완료한 항목이 아직 없어요';
+
+  @override
+  String get stickyTodoEmptyAll => '할 일이 아직 없어요';
+
+  @override
+  String get stickyTodoTitleLabel => '제목';
+
+  @override
+  String get stickyTodoTitleRequired => '제목을 입력하세요';
+
+  @override
+  String get stickyTodoDescriptionLabel => '메모';
+
+  @override
+  String get stickyTodoCategoryLabel => '분류';
+
+  @override
+  String get stickyTodoDateLabel => '날짜';
+
+  @override
+  String get stickyTodoTimeLabel => '시간';
+
+  @override
+  String get stickyTodoNoTime => '시간 없음';
+
+  @override
+  String get stickyTodoReservedLabel => '예약 시간';
+
+  @override
+  String get stickyTodoNoReserved => '없음';
+
+  @override
+  String stickyTodoMinutes(int count) {
+    return '$count분';
+  }
+
+  @override
+  String stickyTodoReservedText(int count) {
+    return '$count분 예약';
+  }
+
+  @override
+  String get stickyTodoMoveToToday => '오늘로 이동';
+
+  @override
+  String get stickyTodoDeleteTitle => '이 할 일을 삭제할까요?';
+
+  @override
+  String stickyTodoDeleteMessage(String title) {
+    return '삭제하면 되돌릴 수 없어요: $title';
+  }
+
+  @override
+  String stickyTodoProgress(int done, int total) {
+    return '$total개 중 $done개 완료';
+  }
+
+  @override
+  String get stickyTodoLoadFailed => '할 일을 불러오지 못했어요';
+
+  @override
+  String get stickyTodoCategoryPersonal => '개인';
+
+  @override
+  String get stickyTodoCategoryLife => '생활';
+
+  @override
+  String get stickyTodoCategoryStudy => '공부';
+
+  @override
+  String get stickyTodoCategoryWork => '업무';
+
+  @override
+  String get stickyTodoCategoryReading => '독서';
+
+  @override
+  String get petHomeAdopt => '입양';
+
+  @override
+  String get petHomeEntrySubtitle => '펫 머신에서 기다려요';
+
+  @override
+  String get petHomeFeed => '먹이';
+
+  @override
+  String get petHomePet => '쓰다듬기';
+
+  @override
+  String get petHomePlay => '놀기';
 }

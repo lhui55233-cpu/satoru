@@ -935,11 +935,19 @@ class PrivilegedDisplayCore internal constructor(
     private fun resolveLaunch(pkg: String, expected: PhoneAppIdentity?): OpenTarget {
         val pm = privileged.packageManager
         val intent = runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()
-        if (intent == null && display == null) throw Fault("notLaunchable")
         val activity = intent?.let { runCatching { pm.resolveActivity(it, 0)?.activityInfo }.getOrNull() }
         if (activity != null && activity.packageName != pkg) throw Fault("targetIdentityChanged")
+        // Say which of the three it is: not installed, disabled, or installed with no launcher
+        // entry all used to read as "no launchable screen", which sends the retry the wrong way.
+        val appInfo = activity?.applicationInfo ?: try {
+            pm.getApplicationInfo(pkg, 0)
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            throw Fault("appNotInstalled")
+        } catch (_: Exception) { null }
+        if (appInfo != null && !appInfo.enabled) throw Fault("appDisabled")
+        if (intent == null && display == null) throw Fault("notLaunchable")
         // Resolve the installation in the launch context's user, independently of the caller's saved UID.
-        val uid = activity?.applicationInfo?.uid ?: runCatching { pm.getApplicationInfo(pkg, 0).uid }.getOrNull()
+        val uid = appInfo?.uid
             ?: throw Fault(if (intent == null) "notLaunchable" else "launchUnconfirmed")
         if (uid < 0) throw Fault("launchUnconfirmed")
         if (expected != null && !TargetIdentity.matches(expected, pkg, uid)) throw Fault("targetIdentityChanged")

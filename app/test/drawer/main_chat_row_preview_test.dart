@@ -51,7 +51,7 @@ void main() {
                 const SizedBox(height: 10),
                 DrawerMainChatRow(title: 'ds破甲助手', sideCount: 2, current: true, onTap: () {}),
                 const SizedBox(height: 12),
-                DrawerSpacesCard(spaces: const [], selectedId: null, onOpen: (_) {}, onCreate: () {}),
+                DrawerSpacesSection(spaces: const [], selectedId: null, onOpen: (_) {}, onCreate: () {}),
                 const Divider(height: 20),
                 DrawerMainChatRow(title: 'ds破甲助手', running: true, onTap: () {}),
               ],

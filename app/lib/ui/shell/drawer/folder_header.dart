@@ -10,6 +10,7 @@ import '../../common/pressable.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../sessions_drawer.dart' show sessionSelectionColor;
+import 'folder_fan.dart';
 import 'folder_mark.dart';
 import 'session_tile.dart';
 
@@ -26,6 +27,7 @@ class DrawerFolderHeader extends StatelessWidget {
     required this.onTap,
     required this.onLongPress,
     this.selected = false,
+    this.previewTitle,
   });
 
   final DrawerFolder folder;
@@ -35,6 +37,9 @@ class DrawerFolderHeader extends StatelessWidget {
 
   /// A new chat started now would be filed in this folder.
   final bool selected;
+
+  /// Most recent member's title; while collapsed a corner of it peeks out.
+  final String? previewTitle;
 
   /// Mark slot (members' titles start [SessionTile.folderIndent] in).
   static const mark = 20.0;
@@ -104,6 +109,27 @@ class DrawerFolderHeader extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (!open && previewTitle != null && previewTitle!.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Transform.rotate(
+                      angle: -0.06,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 76),
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.surfaceContainerLowest,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+                        ),
+                        child: Text(
+                          previewTitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(fontSize: 11, color: colors.textTertiary),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (count > 0) ...[
                     const SizedBox(width: 8),
                     Text(
@@ -133,30 +159,96 @@ class DrawerFolderHeader extends StatelessWidget {
   }
 }
 
-/// A folder's members under its header, opening and closing with
-/// [ExpandReveal]. An empty folder says so on the members' line.
-class DrawerFolderBody extends StatelessWidget {
-  const DrawerFolderBody({super.key, required this.open, required this.childrenBuilder});
+/// A folder's members under its header. Opening fans the member cards
+/// out of the folder mouth first ([FolderFanStrip]), then they land as
+/// the list; closing runs it backwards. Empty folder says so.
+class DrawerFolderBody extends StatefulWidget {
+  const DrawerFolderBody({super.key, required this.open, required this.childrenBuilder, this.previewTitles = const []});
 
   final bool open;
   final List<Widget> Function() childrenBuilder;
 
+  /// Member titles for the fan preview, in list order.
+  final List<String> previewTitles;
+
+  @override
+  State<DrawerFolderBody> createState() => _DrawerFolderBodyState();
+}
+
+class _DrawerFolderBodyState extends State<DrawerFolderBody> with SingleTickerProviderStateMixin {
+  static const _fanDuration = Duration(milliseconds: 360);
+  late final AnimationController _fan = AnimationController(vsync: this, duration: _fanDuration);
+  late bool _listOpen = widget.open;
+  bool _fanVisible = false;
+  int _generation = 0;
+
+  @override
+  void didUpdateWidget(DrawerFolderBody old) {
+    super.didUpdateWidget(old);
+    if (widget.open == old.open) return;
+    final gen = ++_generation;
+    if (AppMotion.of(context, _fanDuration) == Duration.zero || widget.previewTitles.isEmpty) {
+      setState(() {
+        _listOpen = widget.open;
+        _fanVisible = false;
+      });
+      return;
+    }
+    if (widget.open) {
+      setState(() => _fanVisible = true);
+      _fan.forward(from: 0).whenComplete(() {
+        if (!mounted || gen != _generation) return;
+        setState(() {
+          _listOpen = true;
+          _fanVisible = false;
+        });
+      });
+    } else {
+      setState(() {
+        _listOpen = false;
+        _fanVisible = true;
+      });
+      _fan.reverse(from: 1).whenComplete(() {
+        if (!mounted || gen != _generation) return;
+        setState(() => _fanVisible = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _fan.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ExpandReveal(
-      open: open,
-      // ExpandReveal removes this subtree once closed. Defer constructing the
-      // member tiles too, including folders that start collapsed.
-      child: Builder(
-        builder: (_) {
-          final children = childrenBuilder();
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: children.isEmpty ? const [_EmptyFolderLine()] : children,
-          );
-        },
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedSize(
+          duration: AppMotion.of(context, AppMotion.standard),
+          curve: AppMotion.collapseCurve,
+          alignment: Alignment.topCenter,
+          child: _fanVisible
+              ? FolderFanStrip(titles: widget.previewTitles, progress: _fan)
+              : const SizedBox(width: double.infinity),
+        ),
+        ExpandReveal(
+          open: _listOpen,
+          child: Builder(
+            builder: (_) {
+              final children = widget.childrenBuilder();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: children.isEmpty ? const [_EmptyFolderLine()] : children,
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

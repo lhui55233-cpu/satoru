@@ -4021,7 +4021,7 @@ class L10nJa extends L10n {
 
   @override
   String get androidShellAuthorizeHint =>
-      '先にShizukuをインストールして起動してから、ここをタップしてdsh-Goを承認してください。この画面を開いたり更新したりしても自動ではポップアップしません。';
+      '先にShizukuをインストールして起動してから、ここをタップしてSatoruを承認してください。この画面を開いたり更新したりしても自動ではポップアップしません。';
 
   @override
   String get androidShellStatus => '実行状態';
@@ -6640,7 +6640,7 @@ class L10nJa extends L10n {
   String get chatOpenInDefaultApp => '既定のアプリで開く';
 
   @override
-  String get chatDownloadsFolderHint => 'ダウンロード/DSH-Go フォルダ';
+  String get chatDownloadsFolderHint => 'ダウンロード/Satoru フォルダ';
 
   @override
   String chatSavedToDownloadsPath(String path) {
@@ -7131,6 +7131,15 @@ class L10nJa extends L10n {
   String get chatErrForbidden => '認証情報が無効か権限が不足しています';
 
   @override
+  String get chatErrForbiddenRegion => 'このプロバイダーは現在の地域では利用できません。ネットワークやプロバイダーを変えてみてください';
+
+  @override
+  String get chatErrForbiddenModelAccess => 'このキーにはそのモデルへの権限がありません。モデルを変えるかアカウント権限を確認してください';
+
+  @override
+  String get chatErrForbiddenKeyPermission => 'このキーの権限が不足しています。キーの権限範囲を確認してください';
+
+  @override
   String get chatErrBalance => '残高が不足しています';
 
   @override
@@ -7169,6 +7178,16 @@ class L10nJa extends L10n {
   @override
   String chatTurnSteps(int count) {
     return '$countステップ';
+  }
+
+  @override
+  String chatTurnProcessLive(int count) {
+    return '思考・実行 $countステップ';
+  }
+
+  @override
+  String chatTurnRetries(int count) {
+    return '再試行 $count回';
   }
 
   @override
@@ -8543,7 +8562,7 @@ class L10nJa extends L10n {
   String get companionMemoryUnsupported => 'このホストはまだ彼女のメモリ保存に対応していません';
 
   @override
-  String get companionMemoryUnsupportedHint => 'DSH Remoteリレーでは未対応か、このホストのdsh-goブリッジが古すぎます。';
+  String get companionMemoryUnsupportedHint => 'DSH Remoteリレーでは未対応か、このホストのSatoruブリッジが古すぎます。';
 
   @override
   String get companionMemoryLoadFailed => '読み込めませんでした';
@@ -13922,7 +13941,7 @@ class L10nJa extends L10n {
   String get featuresExportSaveDownloads => '「ダウンロード」に保存';
 
   @override
-  String get featuresExportDownloadsHint => 'ダウンロード/DSH-Go に保存します';
+  String get featuresExportDownloadsHint => 'ダウンロード/Satoru に保存します';
 
   @override
   String get featuresExportContents => 'このチャットとサブエージェントの全記録・添付ファイルを含みます';
@@ -18731,7 +18750,7 @@ class L10nJa extends L10n {
   String get phoneDiagnosticsSave => '「ダウンロード」に保存';
 
   @override
-  String get phoneDiagnosticsSaveHint => 'ダウンロード/DSH-Go に保存';
+  String get phoneDiagnosticsSaveHint => 'ダウンロード/Satoru に保存';
 
   @override
   String get phoneDiagnosticsNote => 'バージョン・端末情報・ログ・最新のクラッシュを含みます（キーやトークンは含まれません）';
@@ -19070,6 +19089,33 @@ class L10nJa extends L10n {
 
   @override
   String get phoneAlwaysAllowSaveFailed => '保存に失敗しました';
+
+  @override
+  String get controlPermTitle => '操作権限';
+
+  @override
+  String get controlPermSubtitle => 'スマホ操作、確認方法、フローティングウィンドウのスイッチをここに';
+
+  @override
+  String get controlPermConfirmEach => '重要な操作を毎回確認';
+
+  @override
+  String get controlPermConfirmEachHint => 'オフにするとタスク内は確認なし。パスワードと支払いはあなた自身で';
+
+  @override
+  String get controlPermBrowser => 'バックグラウンドのブラウザ操作';
+
+  @override
+  String get controlPermBrowserHint => 'AI が内蔵ブラウザを裏で操作します。重要な手順は毎回確認します';
+
+  @override
+  String get controlPermOverlayHint => 'ペットのフローティングウィンドウを他のアプリの上に表示';
+
+  @override
+  String get controlPermFootnote => 'ここはスイッチを集めただけです。承認カード、制限解除、銀行系の操作はここでの設定に関わらず毎回確認します。';
+
+  @override
+  String get controlPermSaveFailed => '保存できませんでした。後でもう一度お試しください';
 
   @override
   String get phoneDndRequiresAndroid => 'Android 14 以降が必要です';
@@ -20281,6 +20327,10 @@ class L10nJa extends L10n {
   String get phonePreviewWaiting => 'バックグラウンド画面の新しい映像を待機中';
 
   @override
+  String get phonePreviewOverlayFailed =>
+      'フローティングプレビューを表示できませんでした：システムがオーバーレイウィンドウを拒否しました（アクセシビリティ制限、またはメーカーのフローティングウィンドウ／バックグラウンドポップアップ設定がオフ。Meizu Flyme でよくあります）。今は下のページ内プレビューを使ってください。復旧するにはアクセシビリティをオンにし、システム設定で Satoru の他アプリ上表示を許可してください。';
+
+  @override
   String get phoneViewportTitle => 'バックグラウンド画面の向き';
 
   @override
@@ -20379,7 +20429,7 @@ class L10nJa extends L10n {
   String get phoneSelfCheckSaving => '保存中…';
 
   @override
-  String get phoneSelfCheckSaved => 'レポートを ダウンロード/DSH-Go に保存しました';
+  String get phoneSelfCheckSaved => 'レポートを ダウンロード/Satoru に保存しました';
 
   @override
   String get phoneSelfCheckSaveFailed => 'レポートを保存できませんでした。';
@@ -26350,6 +26400,9 @@ class L10nJa extends L10n {
 
   @override
   String get shellDeleteFailed => 'ホストから削除結果を確認できませんでした。一覧を更新してから判断してください。';
+
+  @override
+  String get shellChatDeleted => 'このチャットは削除されています';
 
   @override
   String get setupAppearanceTitle => '外観を選択';
@@ -37570,4 +37623,138 @@ class L10nJa extends L10n {
 
   @override
   String get chatBranchOriginUntitled => '元のチャットから分岐 · 前の文脈を引き継ぎ済み';
+
+  @override
+  String get stickyTodoTitle => '付箋ToDo';
+
+  @override
+  String get stickyTodoEntrySubtitle => '今日のことを貼ろう';
+
+  @override
+  String stickyTodoEntryRemaining(int count) {
+    return '今日はあと$count件';
+  }
+
+  @override
+  String get stickyTodoTodayPlan => '今日の予定';
+
+  @override
+  String stickyTodoTotalItems(int count) {
+    return '全$count件';
+  }
+
+  @override
+  String get stickyTodoToday => '今日';
+
+  @override
+  String stickyTodoCompletedWithCount(int count) {
+    return '完了 $count';
+  }
+
+  @override
+  String get stickyTodoOrganize => '整理';
+
+  @override
+  String get stickyTodoComplete => '完了にする';
+
+  @override
+  String get stickyTodoUndo => '取り消す';
+
+  @override
+  String get stickyTodoStamp => '完了';
+
+  @override
+  String get stickyTodoEmptyToday => '今日のToDoはまだありません';
+
+  @override
+  String get stickyTodoEmptyCompleted => '完了したものはまだありません';
+
+  @override
+  String get stickyTodoEmptyAll => 'ToDoはまだありません';
+
+  @override
+  String get stickyTodoTitleLabel => 'タイトル';
+
+  @override
+  String get stickyTodoTitleRequired => 'タイトルを入力してください';
+
+  @override
+  String get stickyTodoDescriptionLabel => 'メモ';
+
+  @override
+  String get stickyTodoCategoryLabel => 'カテゴリ';
+
+  @override
+  String get stickyTodoDateLabel => '日付';
+
+  @override
+  String get stickyTodoTimeLabel => '時刻';
+
+  @override
+  String get stickyTodoNoTime => '時刻なし';
+
+  @override
+  String get stickyTodoReservedLabel => '確保する時間';
+
+  @override
+  String get stickyTodoNoReserved => 'なし';
+
+  @override
+  String stickyTodoMinutes(int count) {
+    return '$count分';
+  }
+
+  @override
+  String stickyTodoReservedText(int count) {
+    return '$count分確保';
+  }
+
+  @override
+  String get stickyTodoMoveToToday => '今日へ移動';
+
+  @override
+  String get stickyTodoDeleteTitle => 'このToDoを削除しますか？';
+
+  @override
+  String stickyTodoDeleteMessage(String title) {
+    return '削除すると戻せません：$title';
+  }
+
+  @override
+  String stickyTodoProgress(int done, int total) {
+    return '$total件中$done件完了';
+  }
+
+  @override
+  String get stickyTodoLoadFailed => 'ToDoを読み込めませんでした';
+
+  @override
+  String get stickyTodoCategoryPersonal => '個人';
+
+  @override
+  String get stickyTodoCategoryLife => '生活';
+
+  @override
+  String get stickyTodoCategoryStudy => '勉強';
+
+  @override
+  String get stickyTodoCategoryWork => '仕事';
+
+  @override
+  String get stickyTodoCategoryReading => '読書';
+
+  @override
+  String get petHomeAdopt => 'お迎え';
+
+  @override
+  String get petHomeEntrySubtitle => 'ペット機で待ってるよ';
+
+  @override
+  String get petHomeFeed => 'ごはん';
+
+  @override
+  String get petHomePet => 'なでなで';
+
+  @override
+  String get petHomePlay => 'あそぶ';
 }

@@ -343,7 +343,7 @@
   "featuresExportRemoteHint": "DSH Remote 릴레이 연결에서는 로그를 가져올 수 없어요. 컴퓨터의 DSH Web에서 내보내 주세요.",
   "featuresExportShareHint": "문제 제보에 첨부하거나 나에게 보낼 수 있어요",
   "featuresExportSaveDownloads": "'다운로드'에 저장",
-  "featuresExportDownloadsHint": "다운로드/DSH-Go 폴더에 저장해요",
+  "featuresExportDownloadsHint": "다운로드/Satoru 폴더에 저장해요",
   "featuresExportContents": "이 채팅과 서브 에이전트의 모든 기록과 첨부 파일 포함",
   "featuresSkillUseHere": "이 채팅에서 사용",
   "featuresSkillUseNew": "새 채팅에서 사용",

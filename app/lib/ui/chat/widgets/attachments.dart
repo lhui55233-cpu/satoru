@@ -561,7 +561,7 @@ class _ThumbState extends State<_Thumb> {
     if (long) {
       // In the deck [size] is already the folded footprint; the plane
       // fills it the same as it stands alone.
-      picture = LongImagePlane(picture: picture, pixelWidth: widget.pixelWidth, pixelHeight: widget.pixelHeight);
+      picture = LongImagePlane(picture: picture, size: size ?? longImageFoldSize);
     } else if (size case final s?) {
       picture = SizedBox.fromSize(size: s, child: picture);
     } else if (_aspect case final a? when a > 0) {
@@ -630,33 +630,33 @@ class _ThumbState extends State<_Thumb> {
 
 /// A long image folded into a paper plane: the picture itself is the paper,
 /// its texture running across the facets, each fold shaded so the plane
-/// reads folded from this very image. No card behind it — the ground is
-/// transparent, only the plane, its shadow and a quiet 长图 · 宽×高 label.
+/// reads folded from this very image. Nothing else — no card, no label,
+/// the ground is transparent and only the plane and its shadow show.
 /// Tap unfolds it full-screen.
 class LongImagePlane extends StatelessWidget {
-  const LongImagePlane({super.key, required this.picture, this.pixelWidth, this.pixelHeight});
+  const LongImagePlane({super.key, required this.picture, this.size = longImageFoldSize});
 
   final Widget picture;
-  final int? pixelWidth;
-  final int? pixelHeight;
+
+  /// The folded footprint handed by the deck (or the lone default); the
+  /// plane keeps its proportions inside it.
+  final Size size;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final l10n = context.l10n;
-    final dims = pixelWidth != null && pixelHeight != null ? '$pixelWidth×$pixelHeight' : null;
-    const planeSize = Size(172, 102);
+    final planeSize = Size(size.width * 172 / 202, size.height * 102 / 112);
     return SizedBox.fromSize(
       key: const ValueKey('sent-image-long-card'),
-      size: longImageFoldSize,
+      size: size,
       child: Stack(
         fit: StackFit.expand,
         clipBehavior: Clip.none,
         children: [
           Positioned(
-            right: 8,
-            top: 0,
+            left: (size.width - planeSize.width) / 2,
+            top: (size.height - planeSize.height) / 2,
             width: planeSize.width,
             height: planeSize.height,
             child: Stack(
@@ -666,20 +666,6 @@ class LongImagePlane extends StatelessWidget {
                 ClipPath(clipper: const _PaperPlaneClipper(), child: picture),
                 CustomPaint(painter: _PaperPlaneFolds(scheme.onSurface, scheme.primary, dark: dark)),
               ],
-            ),
-          ),
-          Positioned(
-            left: 2,
-            bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: ShapeDecoration(color: scheme.surface.withValues(alpha: 0.88), shape: AppShape.pill),
-              child: Text(
-                dims == null ? l10n.tavernStorybookImage : '${l10n.tavernStorybookImage} · $dims',
-                style: AppType.tabular(
-                  TextStyle(color: scheme.onSurfaceVariant, fontSize: 11, fontWeight: FontWeight.w600),
-                ),
-              ),
             ),
           ),
         ],

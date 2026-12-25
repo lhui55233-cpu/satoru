@@ -14,6 +14,7 @@ import 'engine_error_text.dart';
 import 'models_state.dart';
 import 'provider_backend.dart';
 import 'settings_state.dart';
+import 'turn_failure_text.dart' show forbiddenFailureText;
 
 export 'package:dsh_client/dsh_client.dart'
     show
@@ -413,7 +414,10 @@ String describeProviderError(Object error) {
     final status = RegExp(r'answered (\d{3})').firstMatch(message)?.group(1);
     if (status != null) {
       return switch (int.parse(status)) {
-        401 || 403 => appL10n.stateProviderKeyRejected,
+        401 => appL10n.stateProviderKeyRejected,
+        // 403 is often not the key at all (region, throttling, model access):
+        // the endpoint's own words in the message say which.
+        403 => forbiddenFailureText(message),
         404 => appL10n.stateProviderModelsMissing,
         429 => appL10n.stateProviderRateLimited,
         >= 500 => appL10n.stateProviderServiceUnavailable(int.parse(status)),
@@ -466,7 +470,31 @@ final customProvidersProvider = FutureProvider.autoDispose<ProvidersSnapshot?>((
   final sub = backend.changes.listen((_) => ref.invalidateSelf());
   ref.onDispose(() => unawaited(sub.cancel()));
 
-  final settings = await backend.read();
+  var settings = await backend.read();
+  // The MegaSeek pool route, however it was declared, must carry the model
+  // the pool actually serves. A route created by hand with no model (or a
+  // model id carried over from another provider) fails every turn with
+  // UNKNOWN_MODEL; append the pool model once, keeping any others.
+  if (settings != null && settings.writable) {
+    for (final p in settings.profiles) {
+      final isPool = p.route == 'custom-megaseek-pool' || (p.baseUrl?.contains(':18787') ?? false);
+      if (isPool && !p.models.any((m) => m.id == 'deepseek-v4.1-flash')) {
+        try {
+          settings = await backend.update(
+            p.route,
+            models: [
+              ...p.models,
+              const ProviderModelSpec(id: 'deepseek-v4.1-flash', name: 'DeepSeek V4.1 Flash'),
+            ],
+            expectedRevision: settings!.revision,
+          );
+        } catch (_) {
+          // Best effort: the list still shows; the next read retries.
+        }
+        break;
+      }
+    }
+  }
   if (settings == null) {
     return finish(ProvidersSnapshot(supported: false, local: backend.isLocal, hostLabel: backend.hostLabel));
   }

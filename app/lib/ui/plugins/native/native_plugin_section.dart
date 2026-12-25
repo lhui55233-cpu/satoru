@@ -2,7 +2,7 @@
 // up, and one quiet status line — problems, the last view's size, the last tap's round trip — that opens the
 // problems with their paths. Plugins without a native part get nothing here.
 
-import 'package:dsh_client/dsh_client.dart' show DshGoPanel, PluginBundle;
+import 'package:dsh_client/dsh_client.dart' show PluginBundle;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -71,7 +71,11 @@ List<String> nativePackagesOf(PluginBundle bundle) => {
     if (row.moduleName.isNotEmpty) row.moduleName,
 }.toList();
 
-/// The panels and offline canvases [package] asked to show on its own detail page.
+/// The panels and offline canvases [package] declares, on its own detail
+/// page. Every panel shows here whatever placement it asked for: a panel
+/// that only asked for `features` otherwise has no reachable entry once the
+/// personal page stopped listing plugin panels, and the detail page is
+/// where a person goes looking for it (the MegaSeek pool was unreachable).
 class NativePluginPanels extends ConsumerWidget {
   const NativePluginPanels({super.key, required this.package});
 
@@ -82,18 +86,10 @@ class NativePluginPanels extends ConsumerWidget {
     final panelsOn = ref.watch(nativeSurfaceOnProvider((package, NativeSurface.panel)));
     final canvasesOn = ref.watch(nativeSurfaceOnProvider((package, NativeSurface.canvases)));
     final panels = panelsOn
-        ? ref.watch(
-            nativeContributionsProvider.select(
-              (c) => c.plugin(package)?.panels.where((p) => p.placement.contains(DshGoPanel.pluginPage)).toList(),
-            ),
-          )
+        ? ref.watch(nativeContributionsProvider.select((c) => c.plugin(package)?.panels))
         : null;
     final canvases = canvasesOn
-        ? ref.watch(
-            nativeContributionsProvider.select(
-              (c) => c.plugin(package)?.canvases.where((x) => x.placement.contains(DshGoPanel.pluginPage)).toList(),
-            ),
-          )
+        ? ref.watch(nativeContributionsProvider.select((c) => c.plugin(package)?.canvases))
         : null;
     if ((panels == null || panels.isEmpty) && (canvases == null || canvases.isEmpty)) {
       return const SizedBox.shrink();
@@ -162,12 +158,18 @@ class NativePluginSection extends ConsumerWidget {
                   final on = ref.watch(nativeSurfaceOnProvider((package, surface)));
                   void set(bool value) =>
                       ref.read(nativeSurfacePrefsProvider.notifier).set(host, package, surface, value);
+                  // The panel row opens the panel; only its switch toggles.
+                  // Tapping 「面板」 and watching the switch flip read as a
+                  // panel that would not open.
+                  final openPanel = surface == NativeSurface.panel && on && plugin.panels.isNotEmpty
+                      ? () => openNativePanel(context, plugin.panels.first)
+                      : null;
                   return MergeSemantics(
                     child: ListPageRow(
                       key: ValueKey('native-switch-${surface.wire}'),
                       icon: _surfaceIcon(surface),
                       title: surface.label,
-                      onTap: () => set(!on),
+                      onTap: openPanel ?? () => set(!on),
                       trailing: Switch.adaptive(value: on, onChanged: feelToggle(set)),
                     ),
                   );

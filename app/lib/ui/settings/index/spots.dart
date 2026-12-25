@@ -778,6 +778,12 @@ abstract final class Spots {
     title: (l) => l.settingsDshControlGrants,
     keywords: (l) => l.searchKwPermission,
   );
+  static final controlPermissions = SettingSpot(
+    'control-permissions',
+    page: SettingsPageId.systemPermissions,
+    title: (l) => l.controlPermTitle,
+    keywords: (l) => '${l.searchKwPermission},${l.controlPermTitle}',
+  );
   static final permissionPhoneConfirm = SettingSpot(
     'permission-phone-confirm',
     page: SettingsPageId.permission,
@@ -1326,6 +1332,7 @@ final _rows = <SettingSpot>[
   Spots.phoneFiles,
   Spots.permissionPhoneConfirm,
   Spots.dshControlGrants,
+  Spots.controlPermissions,
   Spots.visualReplies,
   Spots.phoneA11yRestore,
   Spots.phoneConfirm,

@@ -264,17 +264,23 @@ class _PhotoDeckState extends State<PhotoDeck> with SingleTickerProviderStateMix
             ..rotateZ(angle + tilt);
           // No white print frame: the picture runs to the card's edge over
           // a deep shadow. The surface behind it is the placeholder card a
-          // picture fills when it lands.
-          Widget framed = Container(
-            width: size.width,
-            height: size.height,
-            decoration: ShapeDecoration(
-              color: scheme.surface,
-              shape: Squircle.border(AppShape.lg),
-              shadows: AppShadow.photo(ink, dark: dark),
-            ),
-            child: Squircle.clip(radius: AppShape.lg, child: widget.pictureAt(index, size)),
-          );
+          // picture fills when it lands. A folded long image is the one
+          // exception: its paper plane floats on the chat ground itself,
+          // so no surface, clip or card shadow behind it at all.
+          final aspect = widget.aspectAt?.call(index);
+          final folded = aspect != null && aspect > 0 && aspect < longImageAspect;
+          Widget framed = folded
+              ? SizedBox.fromSize(size: size, child: widget.pictureAt(index, size))
+              : Container(
+                  width: size.width,
+                  height: size.height,
+                  decoration: ShapeDecoration(
+                    color: scheme.surface,
+                    shape: Squircle.border(AppShape.lg),
+                    shadows: AppShadow.photo(ink, dark: dark),
+                  ),
+                  child: Squircle.clip(radius: AppShape.lg, child: widget.pictureAt(index, size)),
+                );
           if (!isFront) {
             // A peeking card's tap brings it forward; the picture's own
             // tap (open the viewer) must not win over it.
@@ -357,7 +363,11 @@ class _PhotoDeckState extends State<PhotoDeck> with SingleTickerProviderStateMix
                   for (var depth = shown - 1; depth >= 0; depth--) card(depth),
                   if (widget.count > 1)
                     Positioned(
-                      right: 2,
+                      // A folded front card's plane fills the right side;
+                      // the badge drops to the empty lower-left instead of
+                      // sitting on the plane.
+                      left: (widget.aspectAt?.call(_front) ?? 1) < longImageAspect ? 2 : null,
+                      right: (widget.aspectAt?.call(_front) ?? 1) < longImageAspect ? null : 2,
                       bottom: 2,
                       child: Semantics(
                         button: true,

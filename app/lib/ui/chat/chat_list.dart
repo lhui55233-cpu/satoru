@@ -65,6 +65,7 @@ import 'widgets/attachments.dart';
 import 'widgets/background_task_notice.dart';
 import 'widgets/change_card.dart';
 import 'widgets/command_row.dart';
+import 'widgets/message_forward.dart';
 import 'widgets/message_stamp.dart';
 import 'widgets/notice_row.dart';
 import 'widgets/peer_message.dart';
@@ -1342,6 +1343,14 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   /// 删除一条已落盘消息:本地隐藏(引擎历史删不掉单条),确认在菜单里。
   void _deleteMessage(int seq) => ref.read(hiddenMessagesProvider.notifier).hide(widget.sessionId, seq);
 
+  /// 本对话名,转发引用块里注明出处;查不到留空。
+  String get _sourceTitle =>
+      ref.read(chatProvider(widget.sessionId)).title ??
+      (ref.exists(sessionsProvider)
+              ? ref.read(sessionsProvider).value?.where((s) => s.sessionId == widget.sessionId).firstOrNull?.title
+              : null) ??
+      '';
+
   Widget _reply(AssistantChatItem item, bool showActions, TurnTrace? footnote) {
     // Her expression and action marks move her in the room; here they are not words.
     if (_hers && replyHasMarks(item.text, streaming: item.streaming)) {
@@ -1370,6 +1379,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       onRegenerate: prompt == null ? null : () => _regenerate(item, prompt),
       regenerating: _regeneratingId == item.id,
       onQuote: widget.onQuote == null ? null : _quote,
+      onForward: (markdown) => showForwardSheet(
+        context,
+        ForwardPayload(
+          sourceSessionId: widget.sessionId,
+          sourceTitle: _sourceTitle,
+          fromAssistant: true,
+          text: markdown,
+        ),
+      ),
       onSecondLook: prompt == null || _hers || ref.read(secondLookProvider('dsh')).isEmpty
           ? null
           : () => _secondLook(chat),
@@ -1705,6 +1723,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       statusLabel: steerWaiting ? appL10n.chatSteerNextStep : null,
       onEdit: widget.onEditPrompt == null ? null : () => _editPrompt(item),
       onQuote: widget.onQuote == null ? null : _quote,
+      onForward: () => showForwardSheet(
+        context,
+        forwardPayloadForUser(
+          item,
+          sourceSessionId: widget.sessionId,
+          sourceTitle: _sourceTitle,
+          text: withoutAppNotes(item.text),
+        ),
+      ),
       onTap: () => _toggleStamp(key),
       stamp: MessageStampLine(id: key, open: _stamp, label: () => formatWhen(item.time), end: true),
       onDelete: () => _deleteMessage(item.seq),

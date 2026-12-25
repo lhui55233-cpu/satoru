@@ -1,0 +1,89 @@
+{
+  "stickyTodoTitle": "便利贴待办",
+  "stickyTodoEntrySubtitle": "把今天的事贴上来",
+  "stickyTodoEntryRemaining": "今日还剩 {count} 项",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "今日安排",
+  "stickyTodoTotalItems": "共 {count} 项",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "今日",
+  "stickyTodoCompletedWithCount": "已完成 {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "整理",
+  "stickyTodoComplete": "完成",
+  "stickyTodoUndo": "撤销",
+  "stickyTodoStamp": "已\n完\n成",
+  "stickyTodoEmptyToday": "今天还没有待办",
+  "stickyTodoEmptyCompleted": "还没有已完成",
+  "stickyTodoEmptyAll": "还没有待办",
+  "stickyTodoTitleLabel": "标题",
+  "stickyTodoTitleRequired": "请输入标题",
+  "stickyTodoDescriptionLabel": "说明",
+  "stickyTodoCategoryLabel": "分类",
+  "stickyTodoDateLabel": "日期",
+  "stickyTodoTimeLabel": "时间",
+  "stickyTodoNoTime": "不设时间",
+  "stickyTodoReservedLabel": "预留时长",
+  "stickyTodoNoReserved": "不预留",
+  "stickyTodoMinutes": "{count} 分钟",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "预留 {count} 分钟",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "挪到今天",
+  "stickyTodoDeleteTitle": "删除这项待办？",
+  "stickyTodoDeleteMessage": "删除后无法恢复：{title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "已完成 {done} / {total}",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "待办没能读出来",
+  "stickyTodoCategoryPersonal": "个人",
+  "stickyTodoCategoryLife": "生活",
+  "stickyTodoCategoryStudy": "学习",
+  "stickyTodoCategoryWork": "工作",
+  "stickyTodoCategoryReading": "阅读"
+}

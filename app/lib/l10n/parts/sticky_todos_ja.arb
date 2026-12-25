@@ -1,0 +1,89 @@
+{
+  "stickyTodoTitle": "付箋ToDo",
+  "stickyTodoEntrySubtitle": "今日のことを貼ろう",
+  "stickyTodoEntryRemaining": "今日はあと{count}件",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "今日の予定",
+  "stickyTodoTotalItems": "全{count}件",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "今日",
+  "stickyTodoCompletedWithCount": "完了 {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "整理",
+  "stickyTodoComplete": "完了にする",
+  "stickyTodoUndo": "取り消す",
+  "stickyTodoStamp": "完了",
+  "stickyTodoEmptyToday": "今日のToDoはまだありません",
+  "stickyTodoEmptyCompleted": "完了したものはまだありません",
+  "stickyTodoEmptyAll": "ToDoはまだありません",
+  "stickyTodoTitleLabel": "タイトル",
+  "stickyTodoTitleRequired": "タイトルを入力してください",
+  "stickyTodoDescriptionLabel": "メモ",
+  "stickyTodoCategoryLabel": "カテゴリ",
+  "stickyTodoDateLabel": "日付",
+  "stickyTodoTimeLabel": "時刻",
+  "stickyTodoNoTime": "時刻なし",
+  "stickyTodoReservedLabel": "確保する時間",
+  "stickyTodoNoReserved": "なし",
+  "stickyTodoMinutes": "{count}分",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "{count}分確保",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "今日へ移動",
+  "stickyTodoDeleteTitle": "このToDoを削除しますか？",
+  "stickyTodoDeleteMessage": "削除すると戻せません：{title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "{total}件中{done}件完了",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "ToDoを読み込めませんでした",
+  "stickyTodoCategoryPersonal": "個人",
+  "stickyTodoCategoryLife": "生活",
+  "stickyTodoCategoryStudy": "勉強",
+  "stickyTodoCategoryWork": "仕事",
+  "stickyTodoCategoryReading": "読書"
+}

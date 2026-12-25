@@ -4,6 +4,7 @@
 import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart';
+import 'package:dsh_app/state/chat_state.dart' show PendingPrompt, engineNoteSources;
 import 'package:dsh_app/state/hidden_messages_state.dart';
 import 'package:dsh_app/state/proactive_greetings.dart';
 import 'package:dsh_app/state/hosts_state.dart';
@@ -12,8 +13,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-UserChatItem _user(int seq, String text) =>
-    UserChatItem(seq: seq, time: DateTime.utc(2026), text: text, images: const [], files: const []);
+UserChatItem _user(int seq, String text, {String sourceKind = 'user'}) => UserChatItem(
+  seq: seq,
+  time: DateTime.utc(2026),
+  text: text,
+  images: const [],
+  files: const [],
+  sourceKind: sourceKind,
+);
 
 AssistantChatItem _assistant(int seq, String text) =>
     AssistantChatItem(id: 'a$seq', seq: seq, text: text, reasoning: '');
@@ -73,6 +80,57 @@ void main() {
       expect(rows.whereType<ToolCallRow>(), isEmpty, reason: 'cleanChat=$cleanChat');
       expect(rows.whereType<TurnProcessRow>().expand((r) => r.rows).whereType<ToolCallRow>(), isEmpty);
     }
+  });
+
+  test('engine restart continuation never shows, landed or pending, Work or Chat', () {
+    const restart =
+        'The Harness was restarted while you were working in this session. '
+        'The user wants you to continue the previous work.';
+    final items = [
+      _user(1, '继续干活'),
+      _assistant(2, '干到一半'),
+      _user(3, restart, sourceKind: 'session-auto-resume'),
+      _user(4, 'compacted summary', sourceKind: 'compact-checkpoint'),
+      _assistant(5, '接着干完了'),
+      // 真人消息哪怕原样引用这句英文也不藏;助手正文更不藏。
+      _user(6, restart),
+      _user(7, 'sdk 那边发的', sourceKind: 'sdk-user'),
+      _user(8, '未知来源', sourceKind: 'some-future-client'),
+      _assistant(9, '他说 The Harness was restarted 是续跑提示'),
+    ];
+    final pending = [
+      PendingPrompt(
+        requestId: 'r1',
+        text: restart,
+        time: DateTime.utc(2026),
+        sourceKind: 'session-auto-resume',
+      ),
+      PendingPrompt(requestId: 'r2', text: '排队中的真人消息', time: DateTime.utc(2026)),
+    ];
+    for (final cleanChat in [false, true]) {
+      final rows = deriveRows(
+        items: items,
+        pending: pending,
+        foldTurns: true,
+        compactTools: true,
+        cleanChat: cleanChat,
+      );
+      expect(
+        _texts(rows),
+        ['继续干活', '干到一半', '接着干完了', restart, 'sdk 那边发的', '未知来源', '他说 The Harness was restarted 是续跑提示'],
+        reason: 'cleanChat=$cleanChat',
+      );
+      expect(
+        rows.whereType<PendingRow>().map((r) => r.prompt.text),
+        ['排队中的真人消息'],
+        reason: 'cleanChat=$cleanChat',
+      );
+    }
+    // 判定边界:已知合成来源才藏,真人与未知来源不在集合里。
+    expect(engineNoteSources, contains('session-auto-resume'));
+    expect(engineNoteSources, isNot(contains('user')));
+    expect(engineNoteSources, isNot(contains('sdk-user')));
+    expect(engineNoteSources, isNot(contains('tool-jobs')));
   });
 
   test('hide persists host+session bound and survives a restart', () async {

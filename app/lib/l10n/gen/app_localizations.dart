@@ -80,14 +80,17 @@ abstract class L10n {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    ...GlobalMaterialLocalizations.delegates,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -7417,7 +7420,7 @@ abstract class L10n {
   /// No description provided for @androidShellAuthorizeHint.
   ///
   /// In zh, this message translates to:
-  /// **'先安装并启动 Shizuku，再点此授权 dsh-Go；打开或刷新本页不会自动弹窗。'**
+  /// **'先安装并启动 Shizuku，再点此授权 Satoru；打开或刷新本页不会自动弹窗。'**
   String get androidShellAuthorizeHint;
 
   /// No description provided for @androidShellStatus.
@@ -12175,7 +12178,7 @@ abstract class L10n {
   /// No description provided for @chatDownloadsFolderHint.
   ///
   /// In zh, this message translates to:
-  /// **'下载/DSH-Go 文件夹'**
+  /// **'下载/Satoru 文件夹'**
   String get chatDownloadsFolderHint;
 
   /// No description provided for @chatSavedToDownloadsPath.
@@ -13042,6 +13045,24 @@ abstract class L10n {
   /// **'凭据不可用或权限不足'**
   String get chatErrForbidden;
 
+  /// No description provided for @chatErrForbiddenRegion.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务商不支持当前地区，换个网络或服务商试试'**
+  String get chatErrForbiddenRegion;
+
+  /// No description provided for @chatErrForbiddenModelAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个 Key 没有该模型的权限，换个模型或检查账号权限'**
+  String get chatErrForbiddenModelAccess;
+
+  /// No description provided for @chatErrForbiddenKeyPermission.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个 Key 权限不足，检查 Key 的权限范围'**
+  String get chatErrForbiddenKeyPermission;
+
   /// No description provided for @chatErrBalance.
   ///
   /// In zh, this message translates to:
@@ -13119,6 +13140,18 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'{count} 步'**
   String chatTurnSteps(int count);
+
+  /// No description provided for @chatTurnProcessLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'思考并执行了 {count} 步'**
+  String chatTurnProcessLive(int count);
+
+  /// No description provided for @chatTurnRetries.
+  ///
+  /// In zh, this message translates to:
+  /// **'重试 {count} 次'**
+  String chatTurnRetries(int count);
 
   /// No description provided for @chatTurnFootnoteSemantics.
   ///
@@ -15673,7 +15706,7 @@ abstract class L10n {
   /// No description provided for @companionMemoryUnsupportedHint.
   ///
   /// In zh, this message translates to:
-  /// **'DSH Remote 中继暂不支持，或这台主机的 dsh-go 桥接太旧。'**
+  /// **'DSH Remote 中继暂不支持，或这台主机的 Satoru 桥接太旧。'**
   String get companionMemoryUnsupportedHint;
 
   /// No description provided for @companionMemoryLoadFailed.
@@ -25649,7 +25682,7 @@ abstract class L10n {
   /// No description provided for @featuresExportDownloadsHint.
   ///
   /// In zh, this message translates to:
-  /// **'存进 下载/DSH-Go'**
+  /// **'存进 下载/Satoru'**
   String get featuresExportDownloadsHint;
 
   /// No description provided for @featuresExportContents.
@@ -34415,7 +34448,7 @@ abstract class L10n {
   /// No description provided for @phoneDiagnosticsSaveHint.
   ///
   /// In zh, this message translates to:
-  /// **'存进 下载/DSH-Go'**
+  /// **'存进 下载/Satoru'**
   String get phoneDiagnosticsSaveHint;
 
   /// No description provided for @phoneDiagnosticsNote.
@@ -35089,6 +35122,60 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'保存失败'**
   String get phoneAlwaysAllowSaveFailed;
+
+  /// No description provided for @controlPermTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'操控权限'**
+  String get controlPermTitle;
+
+  /// No description provided for @controlPermSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机操控、确认方式和悬浮窗的开关都在这里'**
+  String get controlPermSubtitle;
+
+  /// No description provided for @controlPermConfirmEach.
+  ///
+  /// In zh, this message translates to:
+  /// **'敏感操作逐次确认'**
+  String get controlPermConfirmEach;
+
+  /// No description provided for @controlPermConfirmEachHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'关掉后改为本任务免确认；密码、付款仍由你来'**
+  String get controlPermConfirmEachHint;
+
+  /// No description provided for @controlPermBrowser.
+  ///
+  /// In zh, this message translates to:
+  /// **'后台浏览器操作'**
+  String get controlPermBrowser;
+
+  /// No description provided for @controlPermBrowserHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 在后台操作内置浏览器；敏感步骤仍逐次问你'**
+  String get controlPermBrowserHint;
+
+  /// No description provided for @controlPermOverlayHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'桌宠悬浮窗显示在其他应用上层'**
+  String get controlPermOverlayHint;
+
+  /// No description provided for @controlPermFootnote.
+  ///
+  /// In zh, this message translates to:
+  /// **'这里只是把开关放在一处：授权卡、解除限制和银行类操作仍逐次由你确认，不会因为这里的开关放宽。'**
+  String get controlPermFootnote;
+
+  /// No description provided for @controlPermSaveFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没保存成功，稍后再试'**
+  String get controlPermSaveFailed;
 
   /// No description provided for @phoneDndRequiresAndroid.
   ///
@@ -37334,6 +37421,12 @@ abstract class L10n {
   /// **'等待后台屏的新画面'**
   String get phonePreviewWaiting;
 
+  /// No description provided for @phonePreviewOverlayFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'悬浮预览没能显示：系统拒绝了悬浮窗（无障碍被限制，或厂商的悬浮窗/后台弹出开关没开，魅族 Flyme 常见）。可以先用下面这一页里的预览；想恢复悬浮预览，请确认无障碍开着，并在系统设置里允许 Satoru 显示悬浮窗。'**
+  String get phonePreviewOverlayFailed;
+
   /// No description provided for @phoneViewportTitle.
   ///
   /// In zh, this message translates to:
@@ -37517,7 +37610,7 @@ abstract class L10n {
   /// No description provided for @phoneSelfCheckSaved.
   ///
   /// In zh, this message translates to:
-  /// **'报告已存入 下载/DSH-Go'**
+  /// **'报告已存入 下载/Satoru'**
   String get phoneSelfCheckSaved;
 
   /// No description provided for @phoneSelfCheckSaveFailed.
@@ -48127,6 +48220,12 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'主机没确认删没删成，先刷新看看再决定。'**
   String get shellDeleteFailed;
+
+  /// No description provided for @shellChatDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'这个对话已删除'**
+  String get shellChatDeleted;
 
   /// No description provided for @setupAppearanceTitle.
   ///
@@ -68223,6 +68322,246 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'分支自原对话 · 上文已带入上下文'**
   String get chatBranchOriginUntitled;
+
+  /// No description provided for @stickyTodoTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'便利贴待办'**
+  String get stickyTodoTitle;
+
+  /// No description provided for @stickyTodoEntrySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'把今天的事贴上来'**
+  String get stickyTodoEntrySubtitle;
+
+  /// No description provided for @stickyTodoEntryRemaining.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日还剩 {count} 项'**
+  String stickyTodoEntryRemaining(int count);
+
+  /// No description provided for @stickyTodoTodayPlan.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日安排'**
+  String get stickyTodoTodayPlan;
+
+  /// No description provided for @stickyTodoTotalItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {count} 项'**
+  String stickyTodoTotalItems(int count);
+
+  /// No description provided for @stickyTodoToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今日'**
+  String get stickyTodoToday;
+
+  /// No description provided for @stickyTodoCompletedWithCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成 {count}'**
+  String stickyTodoCompletedWithCount(int count);
+
+  /// No description provided for @stickyTodoOrganize.
+  ///
+  /// In zh, this message translates to:
+  /// **'整理'**
+  String get stickyTodoOrganize;
+
+  /// No description provided for @stickyTodoComplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成'**
+  String get stickyTodoComplete;
+
+  /// No description provided for @stickyTodoUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤销'**
+  String get stickyTodoUndo;
+
+  /// No description provided for @stickyTodoStamp.
+  ///
+  /// In zh, this message translates to:
+  /// **'已\n完\n成'**
+  String get stickyTodoStamp;
+
+  /// No description provided for @stickyTodoEmptyToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天还没有待办'**
+  String get stickyTodoEmptyToday;
+
+  /// No description provided for @stickyTodoEmptyCompleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有已完成'**
+  String get stickyTodoEmptyCompleted;
+
+  /// No description provided for @stickyTodoEmptyAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有待办'**
+  String get stickyTodoEmptyAll;
+
+  /// No description provided for @stickyTodoTitleLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'标题'**
+  String get stickyTodoTitleLabel;
+
+  /// No description provided for @stickyTodoTitleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入标题'**
+  String get stickyTodoTitleRequired;
+
+  /// No description provided for @stickyTodoDescriptionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'说明'**
+  String get stickyTodoDescriptionLabel;
+
+  /// No description provided for @stickyTodoCategoryLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'分类'**
+  String get stickyTodoCategoryLabel;
+
+  /// No description provided for @stickyTodoDateLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期'**
+  String get stickyTodoDateLabel;
+
+  /// No description provided for @stickyTodoTimeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'时间'**
+  String get stickyTodoTimeLabel;
+
+  /// No description provided for @stickyTodoNoTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'不设时间'**
+  String get stickyTodoNoTime;
+
+  /// No description provided for @stickyTodoReservedLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'预留时长'**
+  String get stickyTodoReservedLabel;
+
+  /// No description provided for @stickyTodoNoReserved.
+  ///
+  /// In zh, this message translates to:
+  /// **'不预留'**
+  String get stickyTodoNoReserved;
+
+  /// No description provided for @stickyTodoMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 分钟'**
+  String stickyTodoMinutes(int count);
+
+  /// No description provided for @stickyTodoReservedText.
+  ///
+  /// In zh, this message translates to:
+  /// **'预留 {count} 分钟'**
+  String stickyTodoReservedText(int count);
+
+  /// No description provided for @stickyTodoMoveToToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'挪到今天'**
+  String get stickyTodoMoveToToday;
+
+  /// No description provided for @stickyTodoDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除这项待办？'**
+  String get stickyTodoDeleteTitle;
+
+  /// No description provided for @stickyTodoDeleteMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除后无法恢复：{title}'**
+  String stickyTodoDeleteMessage(String title);
+
+  /// No description provided for @stickyTodoProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成 {done} / {total}'**
+  String stickyTodoProgress(int done, int total);
+
+  /// No description provided for @stickyTodoLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'待办没能读出来'**
+  String get stickyTodoLoadFailed;
+
+  /// No description provided for @stickyTodoCategoryPersonal.
+  ///
+  /// In zh, this message translates to:
+  /// **'个人'**
+  String get stickyTodoCategoryPersonal;
+
+  /// No description provided for @stickyTodoCategoryLife.
+  ///
+  /// In zh, this message translates to:
+  /// **'生活'**
+  String get stickyTodoCategoryLife;
+
+  /// No description provided for @stickyTodoCategoryStudy.
+  ///
+  /// In zh, this message translates to:
+  /// **'学习'**
+  String get stickyTodoCategoryStudy;
+
+  /// No description provided for @stickyTodoCategoryWork.
+  ///
+  /// In zh, this message translates to:
+  /// **'工作'**
+  String get stickyTodoCategoryWork;
+
+  /// No description provided for @stickyTodoCategoryReading.
+  ///
+  /// In zh, this message translates to:
+  /// **'阅读'**
+  String get stickyTodoCategoryReading;
+
+  /// No description provided for @petHomeAdopt.
+  ///
+  /// In zh, this message translates to:
+  /// **'领养'**
+  String get petHomeAdopt;
+
+  /// No description provided for @petHomeEntrySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'悟咪在宠物机里等你'**
+  String get petHomeEntrySubtitle;
+
+  /// No description provided for @petHomeFeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'喂食'**
+  String get petHomeFeed;
+
+  /// No description provided for @petHomePet.
+  ///
+  /// In zh, this message translates to:
+  /// **'摸摸'**
+  String get petHomePet;
+
+  /// No description provided for @petHomePlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'玩耍'**
+  String get petHomePlay;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

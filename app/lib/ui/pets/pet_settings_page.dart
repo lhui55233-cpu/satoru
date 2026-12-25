@@ -23,7 +23,7 @@ import '../common/expand_reveal.dart';
 import '../settings/settings_widgets.dart';
 import '../theme/app_icons.dart';
 import '../shell/page_frame.dart';
-import '../workshop/workshop_screen.dart';
+import '../pet_home/pet_home_page.dart';
 import 'overlay_settings_tile.dart';
 import 'pet_custom_size.dart';
 import 'pet_picker.dart';
@@ -86,22 +86,21 @@ class PetSettingsPage extends ConsumerWidget {
             ),
           ],
         ),
-        // 创意工坊: pets other people made. Only where this build has one to open.
-        if (ref.watch(workshopAvailableProvider))
-          SettingsSection(
-            children: [
-              SettingsTile(
-                spot: Spots.workshop,
-                icon: AppIcons.workshop,
-                tinted: false,
-                title: l10n.petAdopt,
-                subtitle: l10n.petAdoptSubtitle,
-                onTap: () => unawaited(
-                  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WorkshopScreen())),
-                ),
+        // 领养:拓麻歌子宠物机,卡带切换宠物.
+        SettingsSection(
+          children: [
+            SettingsTile(
+              spot: Spots.workshop,
+              icon: AppIcons.workshop,
+              tinted: false,
+              title: l10n.petAdopt,
+              subtitle: l10n.petAdoptSubtitle,
+              onTap: () => unawaited(
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PetHomePage())),
               ),
-            ],
-          ),
+            ),
+          ],
+        ),
         ExpandReveal(
           open: prefs.enabled,
           child: Column(

@@ -63,7 +63,7 @@ void main() {
     expect(imagePixelSize(Uint8List.fromList([1, 2, 3])), isNull);
   });
 
-  testWidgets('a long image folds into a paper plane on a transparent ground, with its size', (tester) async {
+  testWidgets('a long image folds into a paper plane alone, no card and no label', (tester) async {
     final bytes = await tester.runAsync(() => _png(120, 720));
     final draft = DraftAttachment(name: 'long.png', bytes: bytes!, mediaType: 'image/png');
     await _pump(tester, draft);
@@ -73,13 +73,13 @@ void main() {
     final size = tester.getSize(card);
     expect(size.width, greaterThan(180));
     expect(size.height, lessThan(130));
-    expect(find.textContaining('长图'), findsOneWidget);
-    expect(find.textContaining('120×720'), findsOneWidget);
-    // No card behind the plane: the only decoration left is the label pill.
-    final grounds = tester
-        .widgetList<DecoratedBox>(find.descendant(of: card, matching: find.byType(DecoratedBox)))
-        .where((box) => box.decoration is BoxDecoration);
-    expect(grounds, isEmpty);
+    // Only the plane: no 长图 · 尺寸 label, and no decorated ground
+    // anywhere in the deck — the white card the deck wraps ordinary
+    // pictures in must not stand behind the folded plane.
+    expect(find.textContaining('长图'), findsNothing);
+    expect(find.textContaining('120×720'), findsNothing);
+    final deck = find.byKey(const ValueKey('sent-image-stack'));
+    expect(find.descendant(of: deck, matching: find.byType(DecoratedBox)), findsNothing);
   });
 
   testWidgets('tapping the folded card opens a vertically scrolling full view', (tester) async {
@@ -115,7 +115,10 @@ void main() {
     expect(deck, findsOneWidget);
     expect(tester.getSize(deck).height, lessThan(200));
     expect(find.byKey(const ValueKey('sent-image-long-card')), findsOneWidget);
-    expect(find.textContaining('长图'), findsOneWidget);
+    expect(find.textContaining('长图'), findsNothing);
+    // The ordinary photo keeps its white card and the fullscreen badge
+    // its circle; the folded plane gets no ground of its own.
+    expect(find.descendant(of: deck, matching: find.byType(DecoratedBox)), findsNWidgets(2));
   });
 
   testWidgets('an ordinary portrait photo does not fold', (tester) async {

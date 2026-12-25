@@ -11,6 +11,7 @@ import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'background_guide_page.dart';
+import 'control_permissions_page.dart';
 import 'dsh_control_grants_page.dart';
 import 'index/spots.dart' show Spots;
 import 'settings_widgets.dart';
@@ -43,6 +44,12 @@ class SystemPermissionsPage extends ConsumerWidget {
                       style: exempt ? null : TextStyle(color: DshColors.of(context).warning),
                     ),
               onTap: () => _push(context, const BackgroundGuidePage()),
+            ),
+            SettingsTile(
+              icon: AppIcons.phoneControl,
+              tinted: false,
+              spot: Spots.controlPermissions,
+              onTap: () => _push(context, const ControlPermissionsPage()),
             ),
             SettingsTile(
               icon: AppIcons.approval,

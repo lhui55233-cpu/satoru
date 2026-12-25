@@ -132,6 +132,13 @@ class OverlayModelTest {
         assertEquals(Side.LEFT, ScreenWindow.sideFor(600, 400, 1080, -2000f))
     }
 
+    @Test fun aRefusedScreenWindowIsNotRetriedOnEveryRender() {
+        assertTrue(OverlayWindowRetry.mayRetry(null, 1_000))
+        assertFalse(OverlayWindowRetry.mayRetry(1_000, 1_000))
+        assertFalse(OverlayWindowRetry.mayRetry(1_000, 1_000 + OverlayWindowRetry.RETRY_MS - 1))
+        assertTrue(OverlayWindowRetry.mayRetry(1_000, 1_000 + OverlayWindowRetry.RETRY_MS))
+    }
+
     @Test fun everyKeyIsABigEnoughTarget() {
         assertTrue(CapsuleMetrics.KEY_DP >= 48)
         assertTrue(CapsuleMetrics.HEIGHT_DP >= CapsuleMetrics.KEY_DP)

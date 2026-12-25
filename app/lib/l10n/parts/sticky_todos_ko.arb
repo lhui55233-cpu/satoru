@@ -1,0 +1,89 @@
+{
+  "stickyTodoTitle": "스티키 할 일",
+  "stickyTodoEntrySubtitle": "오늘 할 일을 붙여보세요",
+  "stickyTodoEntryRemaining": "오늘 {count}개 남음",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "오늘 일정",
+  "stickyTodoTotalItems": "총 {count}개",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "오늘",
+  "stickyTodoCompletedWithCount": "완료 {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "정리",
+  "stickyTodoComplete": "완료",
+  "stickyTodoUndo": "되돌리기",
+  "stickyTodoStamp": "완료",
+  "stickyTodoEmptyToday": "오늘 할 일이 아직 없어요",
+  "stickyTodoEmptyCompleted": "완료한 항목이 아직 없어요",
+  "stickyTodoEmptyAll": "할 일이 아직 없어요",
+  "stickyTodoTitleLabel": "제목",
+  "stickyTodoTitleRequired": "제목을 입력하세요",
+  "stickyTodoDescriptionLabel": "메모",
+  "stickyTodoCategoryLabel": "분류",
+  "stickyTodoDateLabel": "날짜",
+  "stickyTodoTimeLabel": "시간",
+  "stickyTodoNoTime": "시간 없음",
+  "stickyTodoReservedLabel": "예약 시간",
+  "stickyTodoNoReserved": "없음",
+  "stickyTodoMinutes": "{count}분",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "{count}분 예약",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "오늘로 이동",
+  "stickyTodoDeleteTitle": "이 할 일을 삭제할까요?",
+  "stickyTodoDeleteMessage": "삭제하면 되돌릴 수 없어요: {title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "{total}개 중 {done}개 완료",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "할 일을 불러오지 못했어요",
+  "stickyTodoCategoryPersonal": "개인",
+  "stickyTodoCategoryLife": "생활",
+  "stickyTodoCategoryStudy": "공부",
+  "stickyTodoCategoryWork": "업무",
+  "stickyTodoCategoryReading": "독서"
+}

@@ -1218,7 +1218,7 @@
   "androidShellPaired": "ADBペアリング済み",
   "androidShellConnected": "ADB接続済み",
   "androidShellAuthorize": "Shizuku権限をリクエスト",
-  "androidShellAuthorizeHint": "先にShizukuをインストールして起動してから、ここをタップしてdsh-Goを承認してください。この画面を開いたり更新したりしても自動ではポップアップしません。",
+  "androidShellAuthorizeHint": "先にShizukuをインストールして起動してから、ここをタップしてSatoruを承認してください。この画面を開いたり更新したりしても自動ではポップアップしません。",
   "androidShellStatus": "実行状態",
   "androidShellUid": "実際のUID",
   "androidShellUidUnknown": "未報告",
@@ -2011,7 +2011,7 @@
   "chatSaveToDownloads": "「ダウンロード」に保存",
   "chatCopyPath": "パスをコピー",
   "chatOpenInDefaultApp": "既定のアプリで開く",
-  "chatDownloadsFolderHint": "ダウンロード/DSH-Go フォルダ",
+  "chatDownloadsFolderHint": "ダウンロード/Satoru フォルダ",
   "chatSavedToDownloadsPath": "ダウンロード/{path} に保存しました",
   "chatSavedToPath": "{path} に保存しました",
   "chatDeliveredFiles": "{count}件のファイルを受け渡しました",
@@ -2156,6 +2156,9 @@
   "chatOutputToStart": "先頭へ戻る",
   "chatErrApiKey": "APIキーが無効または期限切れです",
   "chatErrForbidden": "認証情報が無効か権限が不足しています",
+  "chatErrForbiddenRegion": "このプロバイダーは現在の地域では利用できません。ネットワークやプロバイダーを変えてみてください",
+  "chatErrForbiddenModelAccess": "このキーにはそのモデルへの権限がありません。モデルを変えるかアカウント権限を確認してください",
+  "chatErrForbiddenKeyPermission": "このキーの権限が不足しています。キーの権限範囲を確認してください",
   "chatErrBalance": "残高が不足しています",
   "chatErrAccountQuota": "アカウントのクォータを使い切りました",
   "chatErrRateLimit": "リクエストが多すぎます。しばらくしてから再試行してください",
@@ -2169,6 +2172,8 @@
   "chatSwitchModel": "モデルを変更",
   "chatErrTurn": "このターンでエラーが発生しました",
   "chatTurnSteps": "{count}ステップ",
+  "chatTurnProcessLive": "思考・実行 {count}ステップ",
+  "chatTurnRetries": "再試行 {count}回",
   "chatTurnFootnoteSemantics": "このターン {summary}、軌跡を見る",
   "chatTurnToolCalls": "ツール呼び出し {count}回",
   "chatTurnMessages": "メッセージ {count}件",
@@ -2594,7 +2599,7 @@
   "companionMemoryEmpty": "まだ何も覚えていません",
   "companionMemoryEmptyHint": "話したことは少しずつ覚えてくれます。特に覚えてほしいことは、ここに直接書き留めておけます。",
   "companionMemoryUnsupported": "このホストはまだ彼女のメモリ保存に対応していません",
-  "companionMemoryUnsupportedHint": "DSH Remoteリレーでは未対応か、このホストのdsh-goブリッジが古すぎます。",
+  "companionMemoryUnsupportedHint": "DSH Remoteリレーでは未対応か、このホストのSatoruブリッジが古すぎます。",
   "companionMemoryLoadFailed": "読み込めませんでした",
   "companionMemoryRetry": "再試行",
   "companionMemoryConflict": "先ほど別の場所で変更されたため、最新の状態に更新しました",
@@ -4253,7 +4258,7 @@
   "featuresExportRemoteHint": "DSH Remote経由ではログを取得できません。PC側のDSH Webからエクスポートしてください",
   "featuresExportShareHint": "不具合報告に添付したり自分に送信できます",
   "featuresExportSaveDownloads": "「ダウンロード」に保存",
-  "featuresExportDownloadsHint": "ダウンロード/DSH-Go に保存します",
+  "featuresExportDownloadsHint": "ダウンロード/Satoru に保存します",
   "featuresExportContents": "このチャットとサブエージェントの全記録・添付ファイルを含みます",
   "featuresSkillUseHere": "このチャットで使う",
   "featuresSkillUseNew": "新しいチャットで使う",
@@ -5714,7 +5719,7 @@
   "phoneDiagnosticsShare": "診断パッケージを共有",
   "phoneDiagnosticsShareHint": "不具合報告に添付",
   "phoneDiagnosticsSave": "「ダウンロード」に保存",
-  "phoneDiagnosticsSaveHint": "ダウンロード/DSH-Go に保存",
+  "phoneDiagnosticsSaveHint": "ダウンロード/Satoru に保存",
   "phoneDiagnosticsNote": "バージョン・端末情報・ログ・最新のクラッシュを含みます（キーやトークンは含まれません）",
   "phoneDiagnosticsExport": "診断パッケージをエクスポート",
   "phoneSafeMode": "セーフモード",
@@ -5827,6 +5832,15 @@
   "phoneAlwaysAllowEmpty": "許可されたアプリはまだありません",
   "phoneAlwaysAllowRemove": "削除",
   "phoneAlwaysAllowSaveFailed": "保存に失敗しました",
+  "controlPermTitle": "操作権限",
+  "controlPermSubtitle": "スマホ操作、確認方法、フローティングウィンドウのスイッチをここに",
+  "controlPermConfirmEach": "重要な操作を毎回確認",
+  "controlPermConfirmEachHint": "オフにするとタスク内は確認なし。パスワードと支払いはあなた自身で",
+  "controlPermBrowser": "バックグラウンドのブラウザ操作",
+  "controlPermBrowserHint": "AI が内蔵ブラウザを裏で操作します。重要な手順は毎回確認します",
+  "controlPermOverlayHint": "ペットのフローティングウィンドウを他のアプリの上に表示",
+  "controlPermFootnote": "ここはスイッチを集めただけです。承認カード、制限解除、銀行系の操作はここでの設定に関わらず毎回確認します。",
+  "controlPermSaveFailed": "保存できませんでした。後でもう一度お試しください",
   "phoneDndRequiresAndroid": "Android 14 以降が必要です",
   "phoneDndHiddenScreen": "見えないバックグラウンド画面で操作",
   "phoneNotReadyYet": "まだ準備できていません",
@@ -6201,6 +6215,7 @@
   "phonePreviewOff": "タスクが終了したか、プレビューがオフです",
   "phonePreviewUnavailable": "現在プレビューできないか、画面が保護されています",
   "phonePreviewWaiting": "バックグラウンド画面の新しい映像を待機中",
+  "phonePreviewOverlayFailed": "フローティングプレビューを表示できませんでした：システムがオーバーレイウィンドウを拒否しました（アクセシビリティ制限、またはメーカーのフローティングウィンドウ／バックグラウンドポップアップ設定がオフ。Meizu Flyme でよくあります）。今は下のページ内プレビューを使ってください。復旧するにはアクセシビリティをオンにし、システム設定で Satoru の他アプリ上表示を許可してください。",
   "phoneViewportTitle": "バックグラウンド画面の向き",
   "phoneViewportDescription": "次回新しくバックグラウンド画面を作成するときから反映されます（現在の画面は維持、引き継ぎ後の再作成時に適用）。アプリの回転は強制しません。",
   "phoneViewportPortrait": "縦向き",
@@ -6231,7 +6246,7 @@
   "phoneSelfCheckRefresh": "状態を更新",
   "phoneSelfCheckSave": "匿名化レポートを保存",
   "phoneSelfCheckSaving": "保存中…",
-  "phoneSelfCheckSaved": "レポートを ダウンロード/DSH-Go に保存しました",
+  "phoneSelfCheckSaved": "レポートを ダウンロード/Satoru に保存しました",
   "phoneSelfCheckSaveFailed": "レポートを保存できませんでした。",
   "phoneSelfCheckReportHint": "保存をタップしたときだけ出力されます。固定結果のみを含み、スクリーンショット・認識テキスト・ログ・アカウント情報・実行 ID は含みません。",
   "phoneSelfCheckRunState": "{state, select, idle{未開始} running{部分セルフチェック実行中} cleaning{クリーンアップ中（キャンセルしても送信済み入力は取り消されません）} done{チェック終了（結果は「技術詳細」を参照）} cancelled{キャンセル済み（観測済みの操作記録は保持）} other{状態を利用できません}}",
@@ -8000,6 +8015,7 @@
   "shellDeleteProtocolError": "削除が完了したか確認できません。一覧を更新して確認してください。",
   "shellDeleteNotAttempted": "まだ削除されていません。一覧を確認してから再試行してください。",
   "shellDeleteFailed": "ホストから削除結果を確認できませんでした。一覧を更新してから判断してください。",
+  "shellChatDeleted": "このチャットは削除されています",
   "setupAppearanceTitle": "外観を選択",
   "setupAppearanceMessage": "設定からいつでも変更できます",
   "setupLightMode": "ライトモード",
@@ -11458,5 +11474,97 @@
       }
     }
   },
-  "chatBranchOriginUntitled": "元のチャットから分岐 · 前の文脈を引き継ぎ済み"
+  "chatBranchOriginUntitled": "元のチャットから分岐 · 前の文脈を引き継ぎ済み",
+  "stickyTodoTitle": "付箋ToDo",
+  "stickyTodoEntrySubtitle": "今日のことを貼ろう",
+  "stickyTodoEntryRemaining": "今日はあと{count}件",
+  "@stickyTodoEntryRemaining": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoTodayPlan": "今日の予定",
+  "stickyTodoTotalItems": "全{count}件",
+  "@stickyTodoTotalItems": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoToday": "今日",
+  "stickyTodoCompletedWithCount": "完了 {count}",
+  "@stickyTodoCompletedWithCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoOrganize": "整理",
+  "stickyTodoComplete": "完了にする",
+  "stickyTodoUndo": "取り消す",
+  "stickyTodoStamp": "完了",
+  "stickyTodoEmptyToday": "今日のToDoはまだありません",
+  "stickyTodoEmptyCompleted": "完了したものはまだありません",
+  "stickyTodoEmptyAll": "ToDoはまだありません",
+  "stickyTodoTitleLabel": "タイトル",
+  "stickyTodoTitleRequired": "タイトルを入力してください",
+  "stickyTodoDescriptionLabel": "メモ",
+  "stickyTodoCategoryLabel": "カテゴリ",
+  "stickyTodoDateLabel": "日付",
+  "stickyTodoTimeLabel": "時刻",
+  "stickyTodoNoTime": "時刻なし",
+  "stickyTodoReservedLabel": "確保する時間",
+  "stickyTodoNoReserved": "なし",
+  "stickyTodoMinutes": "{count}分",
+  "@stickyTodoMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoReservedText": "{count}分確保",
+  "@stickyTodoReservedText": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoMoveToToday": "今日へ移動",
+  "stickyTodoDeleteTitle": "このToDoを削除しますか？",
+  "stickyTodoDeleteMessage": "削除すると戻せません：{title}",
+  "@stickyTodoDeleteMessage": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stickyTodoProgress": "{total}件中{done}件完了",
+  "@stickyTodoProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "stickyTodoLoadFailed": "ToDoを読み込めませんでした",
+  "stickyTodoCategoryPersonal": "個人",
+  "stickyTodoCategoryLife": "生活",
+  "stickyTodoCategoryStudy": "勉強",
+  "stickyTodoCategoryWork": "仕事",
+  "stickyTodoCategoryReading": "読書",
+  "petHomeAdopt": "お迎え",
+  "petHomeEntrySubtitle": "ペット機で待ってるよ",
+  "petHomeFeed": "ごはん",
+  "petHomePet": "なでなで",
+  "petHomePlay": "あそぶ"
 }

@@ -32,6 +32,7 @@ void main() {
       turns: turns,
       commands: commands,
       artifacts: artifacts,
+      isBranch: true,
       branchParentId: 'parent',
       visibleAfterSeq: 5,
     );
@@ -54,12 +55,19 @@ void main() {
   });
 
   test('clean Chat keeps the origin hint and still hides process', () {
-    final rows = deriveRows(items: items, turns: turns, cleanChat: true, branchParentId: 'parent', visibleAfterSeq: 5);
+    final rows = deriveRows(
+      items: items,
+      turns: turns,
+      cleanChat: true,
+      isBranch: true,
+      branchParentId: 'parent',
+      visibleAfterSeq: 5,
+    );
     expect(rows.map((r) => r.runtimeType), [BranchOriginRow, UserRow, AssistantRow]);
   });
 
   test('boundary not loaded yet: hint shows, loaded talk is not hidden', () {
-    final rows = deriveRows(items: items, turns: turns, branchParentId: 'parent');
+    final rows = deriveRows(items: items, turns: turns, isBranch: true, branchParentId: 'parent');
     expect(rows.first, isA<BranchOriginRow>());
     expect(rows.whereType<UserRow>(), hasLength(2));
   });
@@ -70,10 +78,9 @@ void main() {
     expect(rows.whereType<UserRow>(), hasLength(2));
   });
 
-  // Regression: a plain branch header carries isSeeded but no
-  // parentSession (the engine only writes parentSession for side
-  // conversations), so branchParentId is null on a real new branch.
-  // Keying the filter off the parent left the copied prefix on screen.
+  // A plain branch confirmed by the shell's local fork record carries
+  // no engine parentSession, so branchParentId is null; isBranch (the
+  // confirmed verdict) still hides the copied prefix.
   test('plain branch without a named parent still hides the prefix', () {
     final rows = deriveRows(items: items, turns: turns, isBranch: true, visibleAfterSeq: 5);
     expect(rows.first, isA<BranchOriginRow>());
@@ -85,5 +92,16 @@ void main() {
   test('plain branch, boundary not loaded yet: hint still shows', () {
     final rows = deriveRows(items: items, turns: turns, isBranch: true);
     expect(rows.first, isA<BranchOriginRow>());
+  });
+
+  // Regression: a seeded ordinary session (isSeeded, no parent evidence)
+  // is not a branch. Even if a boundary leaks in, history shows in full
+  // and no origin hint appears — keying off isSeeded alone once hid a
+  // whole conversation behind the hint.
+  test('seeded ordinary session: full history, no origin hint', () {
+    final rows = deriveRows(items: items, turns: turns, visibleAfterSeq: 5);
+    expect(rows.whereType<BranchOriginRow>(), isEmpty);
+    expect(rows.whereType<UserRow>().map((r) => r.item.text), ['上文问题', '分支问题']);
+    expect(rows.whereType<AssistantRow>().map((r) => r.item.text), ['上文回答', '分支回答']);
   });
 }

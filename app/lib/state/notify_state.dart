@@ -1024,12 +1024,27 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
     }
   }
 
-  /// Opens [sessionId] on [host] (a tapped notification or banner).
-  void open(HostRef host, String sessionId) {
+  /// A conversation was permanently deleted in this app: its shade
+  /// notifications and banner go now, not whenever a removal edge arrives.
+  void sessionDeleted(HostRef host, String sessionId) => _clearSessionNotifications(host, sessionId);
+
+  /// Opens [sessionId] on [host] (a tapped notification or banner). False
+  /// when the conversation is gone: the stale notification is cleared and
+  /// nothing is selected, instead of reopening a deleted chat's ghost.
+  Future<bool> open(HostRef host, String sessionId) async {
+    final tracker = _trackers[host]?.$2;
+    if (tracker != null) {
+      if (!tracker.seeded) await tracker.resync();
+      if (identical(_trackers[host]?.$2, tracker) && tracker.seeded && !tracker.knowsSession(sessionId)) {
+        _clearSessionNotifications(host, sessionId);
+        return false;
+      }
+    }
     // Always select: it also stops a still-pending restore of the last host
     // from switching away again on a cold start.
     ref.read(activeHostProvider.notifier).select(host);
     ref.read(currentSessionProvider.notifier).select(sessionId);
+    return true;
   }
 }
 

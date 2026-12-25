@@ -326,6 +326,10 @@ object Reasons {
         // l10n:keep privileged protocol
         "notLaunchable" -> "此应用没有可启动的界面"
         // l10n:keep privileged protocol
+        "appNotInstalled" -> "此应用没有安装（或已被卸载），打不开。请先用 apps 核对包名，不要反复重试打开"
+        // l10n:keep privileged protocol
+        "appDisabled" -> "此应用已被停用，打不开。请用户先在系统设置里启用它，再重新打开"
+        // l10n:keep privileged protocol
         "launchUnconfirmed" -> "已请求在后台屏打开，但 4 秒内后台屏上没有出现应用界面；可以重新读后台屏确认，或再打开一次"
         // l10n:keep privileged protocol
         "displayUnsupported" -> "此系统不支持所需的独立焦点虚拟屏，未改用主屏"
@@ -404,7 +408,12 @@ object Reasons {
         // l10n:keep privileged protocol
         "timeout" -> "后台屏操作超时，已派发动作不代表已撤销"
         // l10n:keep privileged protocol
-        else -> "不打扰模式暂不可用，请检查授权、服务和设备支持情况"
+        "deviceUnavailable" -> "不打扰模式暂不可用，请检查授权、服务和设备支持情况"
+        // An unknown code still names itself: a bare generic sentence hides which step failed.
+        // Only a plain code shape is echoed, never free-form text from the peer.
+        // l10n:keep privileged protocol
+        else -> "不打扰模式暂不可用，请检查授权、服务和设备支持情况" +
+            if (code.length <= 64 && code.all { it.isLetterOrDigit() || it in "_.-" }) "（错误码：$code）" else ""
     }
 }
 

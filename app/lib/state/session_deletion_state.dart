@@ -13,6 +13,7 @@ import 'draft_store.dart';
 import 'drawer_view_state.dart';
 import 'hosts_state.dart';
 import 'image_snapshots.dart';
+import 'notify_state.dart' show chatAlertsProvider, notifyChannelProvider, notifyGroup;
 import 'read_list_cache.dart';
 import 'read_list_identity.dart';
 import 'sessions_state.dart';
@@ -170,6 +171,13 @@ class SessionDeletionController extends Notifier<bool> {
           // A late response belongs to its old Host, never to a new screen.
           if (!owned()) break;
           deleted.add(id);
+          // Its shade notifications die with it, here and now: a removal
+          // edge may never arrive (or arrive after the tracker is gone),
+          // and a stale tap must not reopen the deleted chat.
+          unawaited(ref.read(notifyChannelProvider).cancelGroup(notifyGroup(owner.host, id)));
+          if (ref.exists(chatAlertsProvider)) {
+            ref.read(chatAlertsProvider.notifier).sessionDeleted(owner.host, id);
+          }
           ref.read(readListCacheProvider).invalidateKind(ReadListKind.sessions, identity);
           ref.read(draftStoreProvider.notifier).forget(id);
           if (!owned()) break;

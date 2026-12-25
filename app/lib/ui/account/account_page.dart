@@ -29,6 +29,8 @@ import '../features/schedules_page.dart';
 import '../plugins/seats/seat_probe.dart' show SeatProbe;
 import '../remote/cloud_computer_page.dart';
 import 'identity_page.dart';
+import 'memory_clear_row.dart';
+import '../sticky_todos/sticky_todos_entry.dart';
 
 /// 个人页（点 Agent 头像进）:头部头像/名字/在线不动，下面五页签原地切换
 /// （功能 / 权限 / 云电脑 / 自动化 / 身份）。第一页签只放七个入口
@@ -156,7 +158,13 @@ class _AccountPageState extends ConsumerState<AccountPage> {
                 child: switch (_tab) {
                   FeatureTab.toolkit => const Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [_TabFeatureRows(tab: FeatureTab.toolkit)],
+                    children: [
+                      _TabFeatureRows(tab: FeatureTab.toolkit),
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(0, 16, 0, 8),
+                        child: ListPageCard(children: [StickyTodosEntry(), MemoryClearRow()]),
+                      ),
+                    ],
                   ),
                   FeatureTab.permissions => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

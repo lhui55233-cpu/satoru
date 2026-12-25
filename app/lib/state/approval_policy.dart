@@ -170,6 +170,9 @@ ApprovalClass classifyApproval(String toolName, Map<String, Object?>? args) {
     case 'dsh_control':
       // 有自己的授权与免问逻辑,不进通用批量。
       return const ApprovalClass(risk: ApprovalRisk.danger, category: 'danger', summary: '操作 DSH');
+    case 'image_generate':
+      // 生成要花钱:逐次问,不免问、不批量。
+      return const ApprovalClass(risk: ApprovalRisk.danger, category: 'image-generate', summary: '生成图片');
     case 'read_web':
       // 当前页可能是她登录着的页面:逐次问,不免问、不批量、本对话都允许也不覆盖。
       return const ApprovalClass(risk: ApprovalRisk.danger, category: 'read-web', summary: '读取内置浏览器当前页');

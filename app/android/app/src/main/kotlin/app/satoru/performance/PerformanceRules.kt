@@ -92,11 +92,19 @@ object PerformanceRules {
     }
 
     /** Old-space budget, not RSS: the engine shares the phone with Android,
-     * Flutter and every tool it spawns, so cap it at an eighth of RAM. */
+     * Flutter and every tool it spawns. Small phones keep an eighth of RAM;
+     * from 7 GiB up (an 8 GiB phone reports ~7.5) an eighth capped at 1024
+     * thrashes GC and OOMs on long sessions with several plugins resident,
+     * so the budget rises to 3/16 of RAM, capped at 2048. The limit is a
+     * ceiling, not an allocation: V8 only grows into it under real load. */
     fun oldSpaceMiB(memoryBytes: Long?): Int {
         if (memoryBytes == null || memoryBytes <= 0) return 384
-        val eighth = memoryBytes / MIB / 8
-        return (eighth / 128 * 128).coerceIn(384, 1024).toInt()
+        val mib = memoryBytes / MIB
+        return if (mib >= 7L * 1024) {
+            (mib * 3 / 16 / 128 * 128).coerceIn(1024, 2048).toInt()
+        } else {
+            (mib / 8 / 128 * 128).coerceIn(384, 1024).toInt()
+        }
     }
 
     /** Keep libuv's default ceiling of four; a light profile allows at most two workers. */

@@ -193,6 +193,10 @@ class _AndroidShellPageState extends ConsumerState<AndroidShellPage> {
     // A Root plugin enabled, disabled or removed: the native side changed
     // what it offers (and may have dropped a Root link) — read it again.
     ref.listen(localRootUnlockedProvider, (_, _) => unawaited(_refresh()));
+    // Follow the phone status push stream: a Shizuku/ADB/Root link dropping
+    // or coming back while this page is open re-reads the shell status
+    // instead of leaving the last snapshot on screen until resume.
+    ref.listen(phoneProvider.select((s) => (s.status.ready, s.status.statusRevision)), (_, _) => unawaited(_refresh()));
     final l10n = context.l10n;
     final phone = ref.watch(phoneProvider);
     final canSetup = !_loading && _status.supported && !_busy && !_stopping;

@@ -140,21 +140,56 @@ class PhoneController extends Notifier<PhoneState> {
       }
       return false;
     }
-    final accepted = _apply(status);
+    // A pull that no push overtook while it was in flight is the native
+    // side's current word, even when its revision went backwards (the
+    // native process restarted and its counter with it).
+    final accepted = _apply(status, fromPull: _statusRevision == revisionAtRequest);
     if (accepted) {
       // Only now: activating the event stream with no native side reports an error.
-      _sub ??= _channel.statusChanges.listen(_apply, onError: (_) {});
+      _subscribe();
     }
     return accepted;
   }
 
-  bool _apply(PhoneStatus status) {
+  void _subscribe() {
+    _sub ??= _channel.statusChanges.listen(
+      (status) => _apply(status),
+      onError: (_) => _channelLost(),
+      onDone: _channelLost,
+    );
+  }
+
+  /// The push channel broke (native side restarted or went away): the last
+  /// snapshot no longer counts as connected, and one pull re-syncs — and
+  /// resubscribes, via [refreshStatus] — if the native side is back. A pull
+  /// that still finds nothing leaves it unsubscribed until the next refresh,
+  /// so a missing native side can't spin an error loop.
+  void _channelLost() {
+    if (_sub == null) return;
+    final sub = _sub;
+    _sub = null;
+    unawaited(sub?.cancel());
+    if (!ref.mounted) return;
+    if (state.status.ready) {
+      state = state.copyWith(status: state.status.copyWith(ready: false), loaded: true);
+    }
+    unawaited(refreshStatus());
+  }
+
+  bool _apply(PhoneStatus status, {bool fromPull = false}) {
     if (!ref.mounted) return false;
     final revision = status.statusRevision;
     if (status.statusRevisionPresent && revision == null) return false;
     final previous = _statusRevision;
-    if (previous != null && (revision == null || revision <= previous)) return false;
-    if (revision != null) _statusRevision = revision;
+    if (previous != null && (revision == null || revision <= previous)) {
+      // Pushes must arrive in order; a stale one never regresses the page.
+      // A pull is different: equal is the same snapshot re-read, lower (or
+      // absent) is a restarted native side whose counter reset — accepting
+      // it is the only way the page follows a disconnect/reconnect instead
+      // of rejecting every later snapshot as stale.
+      if (!fromPull) return false;
+    }
+    if (fromPull || revision != null) _statusRevision = revision;
     final taskEnded = state.status.task.active && !status.task.active;
     state = state.copyWith(status: status, loaded: true);
     if (taskEnded) unawaited(refreshLog());
@@ -489,7 +524,6 @@ class PhoneController extends Notifier<PhoneState> {
     if (ref.mounted) unawaited(refreshStatus());
     return result;
   }
-
 }
 
 final phoneProvider = NotifierProvider<PhoneController, PhoneState>(PhoneController.new);
@@ -504,10 +538,7 @@ final phoneSettingsObservingProvider = Provider.autoDispose<void>((ref) {
 
   Future<void> setObserving(bool observing) async {
     try {
-      await _phoneSettingsObservingChannel.invokeMethod<void>(
-        'setSettingsObserving',
-        {'observing': observing},
-      );
+      await _phoneSettingsObservingChannel.invokeMethod<void>('setSettingsObserving', {'observing': observing});
     } on MissingPluginException {
       // Older native host or test environment without this lease channel.
     } on PlatformException {

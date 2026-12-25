@@ -26,8 +26,32 @@ class BuildApkRuntimeTest(unittest.TestCase):
         self.root = Path(temporary.name)
         (self.root / "tooling").mkdir()
         (self.root / "app").mkdir()
-        for name in ("build-apk.sh", "build_number.py", "check_runtime_bundle.py"):
+        for name in ("build-apk.sh", "build_number.py", "check_runtime_bundle.py",
+                     "check_plugin_registrant.py"):
             shutil.copy2(ROOT / "tooling" / name, self.root / "tooling" / name)
+        # One registered Android plugin, as the release registrant gate expects.
+        plugin = self.root / "fixture_plugin"
+        plugin.mkdir()
+        (plugin / "pubspec.yaml").write_text(
+            "name: fixture_plugin\nflutter:\n  plugin:\n    platforms:\n      android:\n"
+            "        package: com.example.fixture\n        pluginClass: FixturePlugin\n")
+        (self.root / "app/.flutter-plugins-dependencies").write_text(json.dumps(
+            {"plugins": {"android": [{"name": "fixture_plugin", "path": str(plugin) + "/",
+                                      "native_build": True, "dependencies": [],
+                                      "dev_dependency": False}]}}))
+        registrant = (self.root / "app/android/app/src/main/java/io/flutter/plugins"
+                      / "GeneratedPluginRegistrant.java")
+        registrant.parent.mkdir(parents=True)
+        registrant.write_text(
+            "package io.flutter.plugins;\n"
+            "public final class GeneratedPluginRegistrant {\n"
+            "  public static void registerWith(FlutterEngine flutterEngine) {\n"
+            "    try {\n"
+            "      flutterEngine.getPlugins().add(new com.example.fixture.FixturePlugin());\n"
+            "    } catch (Exception e) {\n"
+            '      Log.e(TAG, "Error registering plugin fixture_plugin, '
+            'com.example.fixture.FixturePlugin", e);\n'
+            "    }\n  }\n}\n")
         # Bridge source + its hash helper, as check_runtime_bundle expects.
         bridge = self.root / "runtime/bridge/dsh-go-bridge/lib/native"
         bridge.mkdir(parents=True)
@@ -116,7 +140,7 @@ apk.write_bytes(b'fake APK: shell flow only')
 
     def test_exit_cleanup_leaves_daemons_outside_gradle_stop_alive(self):
         android = self.root / "app/android"
-        android.mkdir()
+        android.mkdir(exist_ok=True)
         stop_log = self.root / "gradle-stop.log"
         gradlew = android / "gradlew"
         gradlew.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$RUNTIME_GATE_TEST_STOP_LOG"\n')
@@ -300,6 +324,16 @@ apk.write_bytes(b'fake APK: shell flow only')
         result = self.run_script("--debug", "-f", "arm64")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("interactive root PTY will be unavailable", result.stderr)
+        self.assertEqual(len(self.calls()), 1)
+
+    def test_release_blocks_an_empty_plugin_registrant_and_debug_skips_the_gate(self):
+        self.make_bundle("arm64", 2)
+        registrant = (self.root / "app/android/app/src/main/java/io/flutter/plugins"
+                      / "GeneratedPluginRegistrant.java")
+        registrant.write_text("")
+        self.assert_blocked(self.run_script("--release", "-f", "arm64"), "registers no plugins")
+        result = self.run_script("--debug", "-f", "arm64")
+        self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.calls()), 1)
 
     def test_debug_and_profile_keep_allowing_no_runtime(self):

@@ -53,6 +53,13 @@ PLUGINS = {
             "en": "Paste an X link to read the whole public thread, no login; depends on the phone's network reaching X.",
         },
     },
+    "satoru-xhs-reader-plugin": {
+        "name": "satoru-xhs-reader",
+        "description": {
+            "zh": "贴小红书链接读笔记、输关键词搜帖子，纯只读不登录；被小红书拦下时提示走壳内已登录浏览器。",
+            "en": "Read Xiaohongshu notes by link and search by keyword, read-only, no login; falls back to the signed-in built-in browser when blocked.",
+        },
+    },
     "satoru-context-plugin": {
         "name": "satoru-context",
         "description": {

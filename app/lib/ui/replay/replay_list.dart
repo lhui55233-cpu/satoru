@@ -107,7 +107,7 @@ class _ReplayListState extends ConsumerState<ReplayList> {
         if (animate) _fresh[row.key] = order++;
         // A turn that finished in front of the reader: shown open, then
         // folded (as the chat does).
-        if (row is TurnProcessRow && _running.contains(row.trace.startSeq)) _settling.add(row.key);
+        if (row is TurnProcessRow && !row.live && _running.contains(row.trace.startSeq)) _settling.add(row.key);
       }
     } else {
       _fresh.clear();
