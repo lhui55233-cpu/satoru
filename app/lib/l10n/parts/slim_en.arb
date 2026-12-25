@@ -1,0 +1,21 @@
+{
+  "slimTitle": "Simple mode",
+  "slimInterfaceValue": "{mode} · Simple",
+  "@slimInterfaceValue": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "slimPets": "Pet",
+  "slimPetsDetail": "The little pet keeping you company in chats",
+  "slimStepTitle": "Keep it simple?",
+  "slimStepMessage": "Satoru does a lot. Put away what you won't use; change it anytime in Settings › Interface.",
+  "slimStepFull": "Everything",
+  "slimStepFullDetail": "Every feature stays",
+  "slimStepSlimDetail": "Leave out what you won't use",
+  "slimPickTitle": "What won't you use?",
+  "slimPickMessage": "Ticked ones are put away with their data kept. Bring them back anytime in Settings › Interface.",
+  "slimPickConfirm": "Put these away"
+}

@@ -1,0 +1,15 @@
+{
+  "riskDontShowAgain": "No volver a mostrar",
+  "riskConfirmAlwaysAction": "Omitir confirmación",
+  "riskFullAccessAction": "Activar acceso total",
+  "riskAutoReviewAction": "Activar revisión automática",
+  "riskAllowForChatTitle": "¿Permitir todo en este chat?",
+  "riskAllowForChatBody": "Los comandos y cambios en este chat se ejecutarán sin preguntar. Puedes desactivarlo encima del cuadro de texto cuando quieras.",
+  "riskAllowForChatAction": "Permitir todo",
+  "riskAllowForRoomTitle": "¿Permitir a {name} en esta sala?",
+  "riskAllowForRoomBody": "{name} ejecutará comandos y ediciones en esta sala sin preguntar. Puedes cambiarlo cuando quieras en los permisos de miembros.",
+  "riskAllowForRoomAction": "Permitir a {name}",
+  "riskPetOverlayTitle": "¿Mostrar sobre otras apps?",
+  "riskPetOverlayBody": "Activa «Mostrar sobre otras apps» para Satoru en los ajustes del sistema para que tu mascota aparezca sobre otras apps.",
+  "riskPetOverlayAction": "Abrir ajustes"
+}

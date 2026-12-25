@@ -1,0 +1,16 @@
+{
+  "fileImageName": "이미지",
+  "fileSharedText": "공유된 텍스트.txt",
+  "fileChatFallback": "채팅",
+  "fileUploadToHost": "컴퓨터로 파일 전송",
+  "fileUploadToHostHint": "컴퓨터의 이 채팅 워크스페이스로 압축 없이 원본 그대로 보내요",
+  "fileUploadProgress": "전송 중 {done}/{total}: {name}",
+  "fileUploadDone": "컴퓨터로 전송 완료: {names}",
+  "fileUploadFailed": "컴퓨터로 전송하지 못했어요",
+  "fileDropBox": "소재함",
+  "fileDropBoxHint": "넣은 소재와 AI가 저장한 파일",
+  "fileDropBoxEmpty": "소재함이 비어 있어요",
+  "fileDropBoxEmptyHint": "소재를 Satoru_Drop에 넣으세요. AI가 저장한 파일도 여기에 와요",
+  "fileDropBoxFailed": "소재함을 열지 못했어요",
+  "fileDropBoxOpenFailed": "이 파일을 열지 못했어요"
+}

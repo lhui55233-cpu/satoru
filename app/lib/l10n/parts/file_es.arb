@@ -1,0 +1,16 @@
+{
+  "fileImageName": "imagen",
+  "fileSharedText": "Texto compartido.txt",
+  "fileChatFallback": "chat",
+  "fileUploadToHost": "Enviar archivos a la computadora",
+  "fileUploadToHostHint": "Al espacio de trabajo de este chat en la computadora, sin comprimir",
+  "fileUploadProgress": "Enviando {done}/{total}: {name}",
+  "fileUploadDone": "Enviado a la computadora: {names}",
+  "fileUploadFailed": "No se pudo enviar a la computadora",
+  "fileDropBox": "Caja de materiales",
+  "fileDropBoxHint": "Archivos que pusiste y archivos que guarda la IA",
+  "fileDropBoxEmpty": "La caja de materiales está vacía",
+  "fileDropBoxEmptyHint": "Pon materiales en Satoru_Drop; los archivos que guarde la IA también llegan aquí",
+  "fileDropBoxFailed": "No se pudo abrir la caja de materiales",
+  "fileDropBoxOpenFailed": "No se pudo abrir este archivo"
+}

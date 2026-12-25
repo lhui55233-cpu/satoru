@@ -1,0 +1,36 @@
+{
+  "fileImageName": "图片",
+  "fileSharedText": "分享的文字.txt",
+  "fileChatFallback": "对话",
+  "fileUploadToHost": "传文件到电脑",
+  "fileUploadToHostHint": "放进这个对话在电脑上的工作区，原文件不压缩",
+  "fileUploadProgress": "正在传 {done}/{total}：{name}",
+  "@fileUploadProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fileUploadDone": "已传到电脑：{names}",
+  "@fileUploadDone": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "fileUploadFailed": "没能传到电脑",
+  "fileDropBox": "素材箱",
+  "fileDropBoxHint": "你放进去、AI 存出来的文件都在这里",
+  "fileDropBoxEmpty": "素材箱是空的",
+  "fileDropBoxEmptyHint": "把素材放进 Satoru_Drop，AI 存的文件也会到这里",
+  "fileDropBoxFailed": "没能打开素材箱",
+  "fileDropBoxOpenFailed": "没能打开这个文件"
+}

@@ -1,0 +1,21 @@
+{
+  "slimTitle": "精简模式",
+  "slimInterfaceValue": "{mode} · 精简",
+  "@slimInterfaceValue": {
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "slimPets": "桌宠",
+  "slimPetsDetail": "聊天页里陪你干活的小宠物",
+  "slimStepTitle": "要精简一点吗？",
+  "slimStepMessage": "Satoru 能做的事不少，用不上的可以先收起来，随时能在 设置 › 界面 里改。",
+  "slimStepFull": "完整",
+  "slimStepFullDetail": "所有功能都在",
+  "slimStepSlimDetail": "挑掉用不上的功能",
+  "slimPickTitle": "哪些用不上？",
+  "slimPickMessage": "勾上的会先收起来，数据都留着，随时能在 设置 › 界面 里打开。",
+  "slimPickConfirm": "收起所选"
+}

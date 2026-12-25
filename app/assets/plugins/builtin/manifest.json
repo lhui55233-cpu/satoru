@@ -1,0 +1,84 @@
+{
+  "plugins": [
+    {
+      "name": "satoru-megaseek-pool",
+      "version": "0.1.2",
+      "title": {
+        "zh": "MegaSeek 池子",
+        "en": "MegaSeek Pool"
+      },
+      "description": {
+        "zh": "MegaSeek 多账号密钥池：面板填密钥自动轮换，一个限流自动换下一个，带用量统计。",
+        "en": "MegaSeek multi-account key pool: paste keys in the panel, rotation and usage stats built in."
+      },
+      "permissions": "本机监听 127.0.0.1:18787 代理转发, 联网调用 api.megaseek.dev, 本地保存密钥",
+      "icon": "coin",
+      "archive": "satoru-megaseek-pool-0.1.2.tgz",
+      "sha256": "b7ab2219ff4ca2f46ffa2bdb57ab6d4a0663f3601a4629cbdf85cb37c827a3f1"
+    },
+    {
+      "name": "satoru-memory",
+      "version": "0.1.1",
+      "title": {
+        "zh": "跨窗口记忆",
+        "en": "Memory"
+      },
+      "description": {
+        "zh": "跨窗口记忆：聊完自动抽取值得记的事存本机，新窗口开聊前注入，默认开可关。",
+        "en": "Cross-window memory: keeps what matters locally and recalls it in new chats. On by default, can be turned off."
+      },
+      "permissions": "系统提示词段注入, 回合后模型抽取, 本地记忆文件读写",
+      "icon": "note",
+      "archive": "satoru-memory-0.1.1.tgz",
+      "sha256": "c60aa671901ea68687ea23ed2891a080b30a5a7ab417d044eaf2862572e74dd2"
+    },
+    {
+      "name": "satoru-x-reader",
+      "version": "0.1.1",
+      "title": {
+        "zh": "X 读帖",
+        "en": "X Reader"
+      },
+      "description": {
+        "zh": "贴 X 链接读整串公开帖子，免登录只读；能不能读到取决于手机网络。",
+        "en": "Paste an X link to read the whole public thread, no login; depends on the phone's network reaching X."
+      },
+      "permissions": "联网读取 X 公开帖子（非官方 syndication 与 FxTwitter 接口）, 可选下载帖子图片到本机",
+      "icon": "link",
+      "archive": "satoru-x-reader-0.1.1.tgz",
+      "sha256": "f39538ce80009b85f320df142a15dcbcddb39c5c7ef671fa67da14c3a28b6c7d"
+    },
+    {
+      "name": "satoru-context",
+      "version": "0.1.0",
+      "title": {
+        "zh": "上下文压缩",
+        "en": "Context Compression"
+      },
+      "description": {
+        "zh": "上下文压缩：旧对话分层压成摘要、工具输出回收可按标签取回、重要背景留到下次对话，默认开可关，原文不删。",
+        "en": "Context compression: layered summaries of old chats, reclaimable tool output, background carried to the next chat. On by default, originals kept."
+      },
+      "permissions": "系统提示词段注入, 请求内旧工具输出回收改写, 回合后模型摘要, 本地摘要与原文存档读写",
+      "icon": "collapse",
+      "archive": "satoru-context-0.1.0.tgz",
+      "sha256": "65a6a4b6468db1b5e1a9378db571f98bb941a10b1ac55519f4123edd85abaf34"
+    },
+    {
+      "name": "satoru-nutrient",
+      "version": "0.1.0",
+      "title": {
+        "zh": "文档提取",
+        "en": "Document Extraction"
+      },
+      "description": {
+        "zh": "Nutrient 文档提取：PDF、图片、Office 文件提成文字，扫描件走 OCR；需自备密钥，面板填多把自动轮换。",
+        "en": "Nutrient document extraction: PDFs, images and Office files to text with OCR for scans. Bring your own key; paste several in the panel for rotation."
+      },
+      "permissions": "联网调用 api.nutrient.io 提取文档（文件上传云端处理）, 本地保存密钥",
+      "icon": "pdf",
+      "archive": "satoru-nutrient-0.1.0.tgz",
+      "sha256": "2231188d67e5f214e19788695146ce50e79264b96f49b8751ee7c6789a7e5bdf"
+    }
+  ]
+}
