@@ -66,16 +66,34 @@ function owner(ctx) {
   return peer;
 }
 
+// Dropping the RPC only abandons the caller's wait. An accepted input belongs
+// to the Host and must never be replayed or turned into a session-wide stop.
+async function dispatch(hub, request, signal) {
+  const cancelled = () => ({ ok: false, error: { code: 'cancelled', message: 'agent command was cancelled' } });
+  if (signal.aborted) return cancelled();
+  let abort;
+  const stopped = new Promise(resolve => {
+    abort = () => resolve(cancelled());
+    signal.addEventListener('abort', abort, { once: true });
+  });
+  try {
+    return await Promise.race([stopped, runAgentCommand(createAgentCommands(hub, { signal }), request)]);
+  } finally {
+    signal.removeEventListener('abort', abort);
+  }
+}
+
 export function createAgentRemote(ctx, { getHub }) {
   const service = {
     ctx,
     async call(request, signal) {
       try {
-        owner(this.ctx);
+        const peer = owner(this.ctx);
         if (signal?.aborted) throw new AgentError('cancelled', 'agent command was cancelled before dispatch');
         // Frames from a linked node (hive/node.js); the other direction is its watch.
         if (request?.op === 'frames') return { ok: true, result: takeFrames(getHub(), request) };
-        return await runAgentCommand(createAgentCommands(getHub()), request);
+        const lifetime = signal ? AbortSignal.any([signal, peer.signal]) : peer.signal;
+        return await dispatch(getHub(), request, lifetime);
       } catch (error) { return { ok: false, error: agentFailure(error) }; }
     },
     watch(request, signal) {
@@ -93,7 +111,10 @@ export function createAgentRemote(ctx, { getHub }) {
         const peer = owner(this.ctx);
         const key = agentString(request?.key, 1024), id = agentString(request?.id, 1024);
         if (!key || !id) throw new AgentError('bad-request', 'key and image id are required');
-        const { bytes } = await readAgentImage(getHub(), key, id, signal ?? peer.signal);
+        const lifetime = signal ? AbortSignal.any([signal, peer.signal]) : peer.signal;
+        lifetime.throwIfAborted();
+        const { bytes } = await readAgentImage(getHub(), key, id, lifetime);
+        lifetime.throwIfAborted();
         return { base64: Buffer.from(bytes).toString('base64') };
       } catch (error) { throw remoteAgentError(error); }
     },

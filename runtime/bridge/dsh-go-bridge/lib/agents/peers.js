@@ -143,7 +143,10 @@ export class Peers {
     }
     for (const driver of this.#drivers) {
       if (!(await driver.agents()).some(({ id }) => id === agent)) continue;
-      if (key) try { return await (options ? driver.open(agent, cwd, key.slice(key.indexOf('/') + 1), options) : driver.open(agent, cwd, key.slice(key.indexOf('/') + 1))); } catch { afresh?.(); }
+      if (key) try { return await (options ? driver.open(agent, cwd, key.slice(key.indexOf('/') + 1), options) : driver.open(agent, cwd, key.slice(key.indexOf('/') + 1))); } catch (error) {
+        if (options?.signal?.aborted || error?.code === 'peer-slot-timeout') throw error;
+        afresh?.();
+      }
       return options ? driver.open(agent, cwd, undefined, options) : driver.open(agent, cwd);
     }
     throw new PeerError(`there is no ${agent} on this host`);
@@ -357,7 +360,7 @@ export class Peers {
     let key;
     if (expectReply) root.lent = (root.lent ?? 0) + 1;
     try {
-      key = await this.#reach(to, party.key, folder);
+      key = await this.#reach(to, party.key, folder, signal);
       checkSender(key);
     } finally {
       if (expectReply) root.lent -= 1;
@@ -387,11 +390,11 @@ export class Peers {
   }
 
   /** An address as it is, or a new session with an agent: in `folder`, else where its caller works. */
-  async #reach(to, from, folder) {
+  async #reach(to, from, folder, signal) {
     if (this.describe(to)) return to;
     const fallbackCwd = folder ?? (from && this.describe(from)?.cwd);
     if (!this.#away(to) && to.includes('/')) {
-      const resumed = await this.#driver(to)?.resume?.(to, folder, fallbackCwd, from);
+      const resumed = await this.#driver(to)?.resume?.(to, folder, fallbackCwd, from, signal);
       if (resumed) {
         this.rooms?.resumed?.(resumed);
         return resumed;
@@ -399,7 +402,7 @@ export class Peers {
     }
     for (const driver of this.#drivers) {
       if (!(await driver.agents()).some(({ id }) => id === to)) continue;
-      return driver.open(to, fallbackCwd, undefined, from ? { requesterKey: from } : undefined);
+      return driver.open(to, fallbackCwd, undefined, from ? { requesterKey: from, ...(signal && { signal }) } : undefined);
     }
     throw new PeerError(`there is no ${to}; call peers to see who is here`);
   }

@@ -84,17 +84,19 @@ function channelIdOf(message, optional = false) {
 }
 
 /** Default unary snapshot: briefly borrow an attachment and retain no listener. */
-export async function agentSnapshot(hub, key) {
+export async function agentSnapshot(hub, key, signal) {
   const attach = await hub.prepareAttachment(key);
+  signal?.throwIfAborted();
   const { detach, ...view } = attach(() => {});
   detach();
   return view;
 }
 
 export function createAgentCommands(hub, {
-  attach = key => agentSnapshot(hub, key),
+  signal,
+  attach = key => agentSnapshot(hub, key, signal),
   push = () => {},
-  catalog = async (backend, { cwd, locale }) => ({ sessions: await hub.sessions(backend, { cwd, locale }) }),
+  catalog = async (backend, { cwd, locale }) => ({ sessions: await hub.sessions(backend, { cwd, locale, signal }) }),
 } = {}) {
   return {
     /** `defaults`: agent -> {model?, mode?, effort?}, for sessions agents open for each other. */
@@ -341,7 +343,8 @@ export function createAgentCommands(hub, {
       const backendId = str(message.backend, 128);
       if (!backendId) throw bad('backend is required');
       const mode = str(message.mode, 128) || undefined;
-      const key = await hub.start({ backendId, target: targetOf(message.target), locale: message.lang, ...(mode ? { mode } : {}) });
+      const key = await hub.start({ backendId, target: targetOf(message.target), locale: message.lang, ...(mode ? { mode } : {}), ...(signal && { signal }) });
+      signal?.throwIfAborted();
       return message.feed === true ? hub.view(key) : attach(key);
     },
     // `feed`: the client reads the session's feed over its link, so only the rest is answered.
@@ -370,7 +373,7 @@ export function createAgentCommands(hub, {
       if (text === undefined || !clientMessageId) throw bad('input.text and input.clientMessageId are required');
       const placement = PLACEMENTS.has(message.placement) ? message.placement : 'turn';
       const images = message.input.images;
-      return hub.submit(str(message.key, 1024) ?? '', { text, clientMessageId, ...(images === undefined ? {} : { images }) }, placement);
+      return hub.submit(str(message.key, 1024) ?? '', { text, clientMessageId, ...(images === undefined ? {} : { images }) }, placement, signal);
     },
     async cancel(message) {
       return hub.cancel(str(message.key, 1024) ?? '', message.cause === 'interrupt' ? 'interrupt' : 'user', cancelTargetOf(message.target));
