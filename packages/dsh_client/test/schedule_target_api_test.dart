@@ -29,6 +29,25 @@ void main() {
     return client;
   }
 
+  test('create passes a typed timing and an explicit session target', () async {
+    host.handlers['schedule/create'] = (args) {
+      expect(args['request'], {
+        'title': 'Reminder',
+        'prompt': 'Check',
+        'timing': {'kind': 'every', 'every_seconds': 3600},
+        'target': {'kind': 'session', 'sessionId': 'target-session'},
+      });
+      return ok(task('session'));
+    };
+    final created = await (await connect()).createSchedule(
+      title: 'Reminder',
+      prompt: 'Check',
+      timing: const EveryTiming(3600),
+      targetSessionId: 'target-session',
+    );
+    expect(created.id, 'task-session');
+  });
+
   test('catalog preserves all targets and paused/ended state without fake session IDs', () async {
     host.handlers['schedule/catalog'] = (_) =>
         ok([task('session'), task('new_once', status: 'paused'), task('new', status: 'ended')]);
