@@ -282,7 +282,10 @@ class _BrowserPageState extends State<BrowserPage> {
   void _submitAddress(String text) {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
-    final uri = Uri.tryParse(trimmed.contains('://') ? trimmed : 'https://$trimmed');
+    final uri =
+        trimmed.contains('://') || trimmed.contains('.') || trimmed.startsWith('localhost') || trimmed.startsWith('[')
+        ? Uri.tryParse(trimmed.contains('://') ? trimmed : 'https://$trimmed')
+        : Uri.https('www.google.com', '/search', {'q': trimmed});
     if (uri == null || !isBrowserUrl(uri)) return;
     final active = _accounts?.active;
     if (active != null) unawaited(_store.saveLastUrl(active, uri));
@@ -298,6 +301,22 @@ class _BrowserPageState extends State<BrowserPage> {
 
   String _accountLabel(BrowserAccount account) =>
       account.name.trim().isEmpty ? context.l10n.commonDefault : account.name.trim();
+
+  void _home() {
+    ++_generation;
+    BrowserCurrent.unregister(_controller);
+    _guard?.dispose();
+    WebViewGuard.release(_controller);
+    setState(() {
+      _controller = null;
+      _guard = null;
+      _current = Uri();
+      _title = '';
+      _canBack = _canForward = _loading = _gone = false;
+      _isolated = true;
+      _progress = 0;
+    });
+  }
 
   void _toggleFullscreen() {
     setState(() => _fullscreen = !_fullscreen);
@@ -409,17 +428,19 @@ class _BrowserPageState extends State<BrowserPage> {
                                   ),
                                 ),
                               ),
-                              IconButton(
-                                icon: Icon(_loading && controller != null ? AppIcons.stop : AppIcons.refresh),
-                                tooltip: _loading && controller != null ? l10n.commonStop : l10n.webRefresh,
-                                onPressed: controller == null || _gone
-                                    ? null
-                                    : () => unawaited(
-                                        _loading
-                                            ? controller.runJavaScript('window.stop()').catchError((_) {})
-                                            : controller.reload().catchError((_) {}),
-                                      ),
-                              ),
+                              if (controller != null) ...[
+                                IconButton(
+                                  icon: Icon(_loading ? AppIcons.stop : AppIcons.refresh),
+                                  tooltip: _loading ? l10n.commonStop : l10n.webRefresh,
+                                  onPressed: _gone
+                                      ? null
+                                      : () => unawaited(
+                                          _loading
+                                              ? controller.runJavaScript('window.stop()').catchError((_) {})
+                                              : controller.reload().catchError((_) {}),
+                                        ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
@@ -479,6 +500,7 @@ class _BrowserPageState extends State<BrowserPage> {
                           : BrowserStartPage(
                               account: accounts.active,
                               label: _accountLabel(accounts.active),
+                              onSwitch: _showWindows,
                               onOpen: (uri) {
                                 _current = uri;
                                 unawaited(_open(accounts.active, uri));
@@ -506,35 +528,10 @@ class _BrowserPageState extends State<BrowserPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Divider(height: 1, thickness: .6, color: scheme.outlineVariant),
-                      if (accounts != null && accounts.accounts.length > 1)
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                          child: Row(
-                            children: [
-                              for (final account in accounts.accounts)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                    key: ValueKey('browser-switch-${account.id}'),
-                                    label: ConstrainedBox(
-                                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .55),
-                                      child: Text(_accountLabel(account), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                    ),
-                                    selected: account.id == accounts.activeId,
-                                    onSelected: (_) {
-                                      if (account.id != accounts.activeId) {
-                                        unawaited(_switchTo(accounts.select(account.id).touch(account.id)));
-                                      }
-                                    },
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
                         child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
                             IconButton(
                               icon: const Icon(AppIcons.back),
@@ -547,15 +544,6 @@ class _BrowserPageState extends State<BrowserPage> {
                               onPressed: _canForward
                                   ? () => unawaited(controller?.goForward().catchError((_) {}))
                                   : null,
-                            ),
-                            Expanded(
-                              child: Text(
-                                _title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
                             ),
                             IconButton(
                               icon: const Icon(AppIcons.fullscreen),
@@ -585,18 +573,39 @@ class _BrowserPageState extends State<BrowserPage> {
                               ),
                               onPressed: accounts == null ? null : () => unawaited(_showWindows()),
                             ),
-                            IconButton(
-                              icon: const Icon(AppIcons.openExternal),
-                              tooltip: l10n.webOpenInBrowser,
-                              onPressed: isBrowserUrl(_current)
-                                  ? () => unawaited(
+                            if (controller == null)
+                              IconButton(
+                                key: const ValueKey('browser-home'),
+                                icon: const Icon(AppIcons.home),
+                                tooltip: l10n.browserStartPage,
+                                onPressed: () => Navigator.of(context).maybePop(),
+                              )
+                            else
+                              PopupMenuButton<String>(
+                                tooltip: l10n.commonMore,
+                                icon: const Icon(AppIcons.more),
+                                onSelected: (key) {
+                                  if (key == 'home') {
+                                    _home();
+                                  }
+                                  if (key == 'external' && isBrowserUrl(_current)) {
+                                    unawaited(
                                       launchUrl(
                                         _current,
                                         mode: LaunchMode.externalApplication,
                                       ).catchError((_) => false),
-                                    )
-                                  : null,
-                            ),
+                                    );
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  PopupMenuItem(value: 'home', child: Text(l10n.browserStartPage)),
+                                  PopupMenuItem(
+                                    value: 'external',
+                                    enabled: isBrowserUrl(_current),
+                                    child: Text(l10n.webOpenInBrowser),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                       ),

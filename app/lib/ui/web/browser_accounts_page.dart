@@ -1,10 +1,4 @@
-// The built-in browser's account manager, in the shape of a fingerprint
-// browser's: title + account count, search, add; accounts grouped by
-// platform as card rows (platform mark, name, 已登录/待确认 tag, last
-// opened), the active one clearly selected. Tapping a row opens that
-// account's window (browser_page.dart); adding/editing is its own page.
-// No long stacked page: list, window and add are three layers.
-
+// Profiles share one quiet overview. Site shortcuts and history live inside a window.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -27,7 +21,7 @@ class _BrowserAccountsPageState extends State<BrowserAccountsPage> {
   final _store = BrowserAccountStore();
   final _search = TextEditingController();
   BrowserAccounts? _accounts;
-  Map<String, List<String>> _histories = const {};
+  bool _searching = false;
   String _query = '';
   bool _grid = true;
 
@@ -45,23 +39,7 @@ class _BrowserAccountsPageState extends State<BrowserAccountsPage> {
 
   Future<void> _reload() async {
     final accounts = await _store.load();
-    final histories = <String, List<String>>{for (final a in accounts.accounts) a.id: await _store.loadHistory(a)};
-    if (mounted) {
-      setState(() {
-        _accounts = accounts;
-        _histories = histories;
-      });
-    }
-  }
-
-  Future<void> _openUrl(Uri uri) async {
-    final account = _accounts!.active;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => BrowserPage(url: uri, accountId: account.id),
-      ),
-    );
-    await _reload();
+    if (mounted) setState(() => _accounts = accounts);
   }
 
   String _label(BrowserAccount account) =>
@@ -196,19 +174,6 @@ class _BrowserAccountsPageState extends State<BrowserAccountsPage> {
     _toast(_deleteResultText(result, deletedAccount: false));
   }
 
-  String _lastOpened(BrowserAccount account) {
-    final l10n = context.l10n;
-    if (account.lastOpenedAt == 0) return l10n.webBrowserNeverOpened;
-    final diff = DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(account.lastOpenedAt));
-    final time = switch (diff) {
-      _ when diff.inMinutes < 1 => l10n.webBrowserJustNow,
-      _ when diff.inMinutes < 60 => l10n.webBrowserMinutesAgo(diff.inMinutes),
-      _ when diff.inHours < 24 => l10n.webBrowserHoursAgo(diff.inHours),
-      _ => l10n.webBrowserDaysAgo(diff.inDays),
-    };
-    return l10n.webBrowserLastOpened(time);
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -230,146 +195,113 @@ class _BrowserAccountsPageState extends State<BrowserAccountsPage> {
       label: _label(account),
       group: _groupOf(account),
       selected: account.id == accounts.activeId,
-      lastOpened: _lastOpened(account),
-      recent: _histories[account.id] ?? const [],
+      compact: !_grid,
       onTap: () => unawaited(_open(account)),
       onEdit: () => unawaited(_edit(account)),
       onDelete: () => unawaited(_delete(account)),
       onClearData: () => unawaited(_clearData(account)),
     );
-    final history = _histories[accounts.activeId] ?? const [];
-    final current = accounts.active;
-    final field = OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none);
+    final panel = Color.lerp(scheme.surface, scheme.primaryContainer, .17)!;
     return Scaffold(
+      backgroundColor: panel,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            child: Column(
               children: [
-                Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(AppIcons.close),
-                      tooltip: l10n.commonClose,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                    Expanded(
-                      child: Text(
-                        l10n.webBrowserAccountCount(accounts.accounts.length),
-                        textAlign: TextAlign.end,
-                        style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 12, 6),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(AppIcons.close),
+                        tooltip: l10n.commonClose,
+                        onPressed: () => Navigator.of(context).maybePop(),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                BrowserBanner(
-                  title: l10n.webBrowserTitle,
-                  subtitle: [
-                    l10n.browserCurrent,
-                    _label(current),
-                    if (current.encrypted) l10n.envEncrypted,
-                  ].join(' · '),
-                  child: TextField(
-                    key: const ValueKey('browser-address'),
-                    controller: _search,
-                    keyboardType: TextInputType.url,
-                    textInputAction: TextInputAction.go,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onChanged: (v) => setState(() => _query = v),
-                    onSubmitted: (_) => unawaited(_openAddress()),
-                    style: theme.textTheme.bodyMedium,
-                    decoration: InputDecoration(
-                      filled: true,
-                      fillColor: scheme.surface,
-                      hintText: l10n.browserUrlHint,
-                      hintMaxLines: 1,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-                      suffixIcon: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: IconButton.filled(
-                          key: const ValueKey('browser-address-go'),
-                          tooltip: l10n.commonOpen,
-                          onPressed: () => unawaited(_openAddress()),
-                          icon: Icon(AppIcons.forward, size: 20, color: scheme.onPrimary),
-                          style: IconButton.styleFrom(backgroundColor: scheme.primary),
+                      Expanded(
+                        child: Text(
+                          l10n.browserAllProfiles,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                         ),
                       ),
-                      border: field,
-                      enabledBorder: field,
-                      focusedBorder: field.copyWith(borderSide: BorderSide(color: scheme.primary, width: 1.6)),
-                    ),
+                      IconButton(
+                        key: const ValueKey('browser-find'),
+                        tooltip: l10n.browserUrlHint,
+                        icon: Icon(_searching ? AppIcons.collapse : AppIcons.search),
+                        onPressed: () => setState(() {
+                          _searching = !_searching;
+                          if (!_searching) {
+                            _search.clear();
+                            _query = '';
+                          }
+                        }),
+                      ),
+                      IconButton(
+                        key: const ValueKey('browser-view-toggle'),
+                        icon: Icon(_grid ? AppIcons.menu : AppIcons.featuresGrid),
+                        tooltip: l10n.browserAllProfiles,
+                        onPressed: () => setState(() => _grid = !_grid),
+                      ),
+                      IconButton.filled(
+                        key: const ValueKey('browser-add-account'),
+                        tooltip: l10n.browserNewProfile,
+                        onPressed: () => unawaited(_add()),
+                        icon: const Icon(AppIcons.add),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 22),
-                BrowserSection(l10n.browserFrequent),
-                BrowserShortcuts(onOpen: _openUrl),
-                if (history.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  BrowserSection(
-                    l10n.searchRecent,
-                    action: TextButton(
-                      key: const ValueKey('browser-recent-clear'),
-                      onPressed: () async {
-                        await _store.clearHistory(current);
-                        if (mounted) await _reload();
-                      },
-                      child: Text(l10n.browserClear),
-                    ),
-                  ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final (index, uri)
-                            in history.map(Uri.tryParse).whereType<Uri>().where(isBrowserUrl).take(6).indexed)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ActionChip(
-                              key: ValueKey('browser-recent-$index'),
-                              avatar: const Icon(AppIcons.history, size: 16),
-                              label: ConstrainedBox(
-                                constraints: const BoxConstraints(maxWidth: 164),
-                                child: Text(uri.host, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              ),
-                              onPressed: () => unawaited(_openUrl(uri)),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 16),
-                BrowserSection(
-                  l10n.browserAllProfiles,
-                  action: IconButton(
-                    key: const ValueKey('browser-view-toggle'),
-                    icon: Icon(_grid ? AppIcons.menu : AppIcons.featuresGrid),
-                    tooltip: l10n.browserAllProfiles,
-                    onPressed: () => setState(() => _grid = !_grid),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('browser-add-account'),
-                  onPressed: () => unawaited(_add()),
-                  icon: const Icon(AppIcons.add, size: 19),
-                  label: Text(l10n.browserNewProfile),
-                ),
-                const SizedBox(height: 12),
-                if (_grid)
-                  BrowserGrid(children: [for (final account in shown) card(account)])
-                else
-                  for (final account in shown)
-                    Padding(padding: const EdgeInsets.only(bottom: 12), child: card(account)),
-                if (shown.isEmpty && query.isNotEmpty)
+                if (_searching)
                   Padding(
-                    padding: const EdgeInsets.only(top: 24),
-                    child: Center(child: Text(l10n.webBrowserNoMatch)),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: TextField(
+                      key: const ValueKey('browser-address'),
+                      controller: _search,
+                      autofocus: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.go,
+                      onChanged: (v) => setState(() => _query = v),
+                      onSubmitted: (_) => unawaited(_openAddress()),
+                      decoration: InputDecoration(
+                        hintText: l10n.browserUrlHint,
+                        filled: true,
+                        fillColor: scheme.surface,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: BorderSide.none,
+                        ),
+                        suffixIcon: IconButton(
+                          key: const ValueKey('browser-address-go'),
+                          tooltip: l10n.commonOpen,
+                          icon: const Icon(AppIcons.forward),
+                          onPressed: () => unawaited(_openAddress()),
+                        ),
+                      ),
+                    ),
                   ),
+                Expanded(
+                  child: ListView(
+                    key: const ValueKey('browser-profiles'),
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                    children: [
+                      if (_grid)
+                        BrowserGrid(children: [for (final account in shown) card(account)])
+                      else
+                        for (final account in shown)
+                          Padding(padding: const EdgeInsets.only(bottom: 10), child: card(account)),
+                      if (shown.isEmpty && query.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 24),
+                          child: Center(child: Text(l10n.webBrowserNoMatch)),
+                        ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -385,104 +317,130 @@ class _EnvCard extends StatelessWidget {
     required this.label,
     required this.group,
     required this.selected,
-    required this.lastOpened,
-    required this.recent,
+    required this.compact,
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
     required this.onClearData,
   });
-
   final BrowserAccount account;
-  final String label;
-  final String group;
-  final bool selected;
-  final String lastOpened;
-  final List<String> recent;
-  final VoidCallback onTap;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
-  final VoidCallback onClearData;
-
+  final String label, group;
+  final bool selected, compact;
+  final VoidCallback onTap, onEdit, onDelete, onClearData;
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final tag = [group, if (account.note.trim().isNotEmpty) account.note.trim()].join(' · ');
-    final host = recent.isEmpty ? null : Uri.tryParse(recent.first)?.host;
-    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
-    final detail = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
-    return Material(
-      color: selected ? Color.lerp(scheme.surface, scheme.primaryContainer, .28) : scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 1.4 : .65),
+    final tag = account.encrypted
+        ? l10n.envEncrypted
+        : account.note.trim().isNotEmpty
+        ? account.note.trim()
+        : group;
+    final dark = theme.brightness == Brightness.dark;
+    final surface = dark ? scheme.surfaceContainer : Colors.white;
+    final cover = BrowserCover(seed: account.id, private: account.encrypted);
+    final menu = PopupMenuButton<String>(
+      key: ValueKey('browser-options-${account.id}'),
+      tooltip: label,
+      icon: DecoratedBox(
+        decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(20)),
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          child: Icon(AppIcons.more, size: 18),
+        ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: ValueKey('browser-account-${account.id}'),
-        onTap: onTap,
+      onSelected: (v) => v == 'edit'
+          ? onEdit()
+          : v == 'clear'
+          ? onClearData()
+          : onDelete(),
+      itemBuilder: (_) => [
+        PopupMenuItem(value: 'edit', child: Text(l10n.commonRename)),
+        const PopupMenuItem(value: 'clear', child: Text('清除登录数据')),
+        PopupMenuItem(value: 'delete', child: Text(l10n.commonDelete)),
+      ],
+    );
+    final title = Row(
+      children: [
+        if (selected) ...[
+          Icon(AppIcons.radioOn, color: scheme.primary, size: 15, semanticLabel: l10n.browserCurrent),
+          const SizedBox(width: 6),
+        ],
+        Expanded(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    );
+    final chip = Align(
+      alignment: Alignment.centerLeft,
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(24)),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 10, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(selected ? AppIcons.radioOn : AppIcons.browser, color: accent, size: 18),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      selected ? l10n.browserCurrent : l10n.browserOneWindow,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(color: accent),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    icon: const Icon(AppIcons.more, size: 20),
-                    tooltip: label,
-                    onSelected: (v) => v == 'edit'
-                        ? onEdit()
-                        : v == 'clear'
-                        ? onClearData()
-                        : onDelete(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(value: 'edit', child: Text(l10n.commonRename)),
-                      const PopupMenuItem(value: 'clear', child: Text('清除登录数据')),
-                      PopupMenuItem(value: 'delete', child: Text(l10n.commonDelete)),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Text(
+            tag,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(21),
+        boxShadow: [
+          BoxShadow(
+            color: scheme.shadow.withValues(alpha: dark ? .14 : .05),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: Material(
+        color: surface,
+        borderRadius: BorderRadius.circular(21),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('browser-account-${account.id}'),
+          onTap: onTap,
+          child: compact
+              ? Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(15),
+                        child: SizedBox(width: 66, height: 66, child: cover),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: Column(children: [title, const SizedBox(height: 6), chip])),
+                      menu,
                     ],
                   ),
-                ],
-              ),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 3),
-              Text(tag, maxLines: 1, overflow: TextOverflow.ellipsis, style: detail),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(account.encrypted ? AppIcons.hideSecret : AppIcons.web, size: 16, color: accent),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      account.encrypted ? l10n.envEncrypted : host ?? l10n.browserStartPage,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium,
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(height: 102, child: cover),
+                    Padding(padding: const EdgeInsets.fromLTRB(15, 11, 12, 0), child: title),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 5, 3),
+                      child: Row(
+                        children: [
+                          Expanded(child: chip),
+                          menu,
+                        ],
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(lastOpened, style: detail),
-            ],
-          ),
+                  ],
+                ),
         ),
       ),
     );

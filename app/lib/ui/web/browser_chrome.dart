@@ -39,11 +39,11 @@ class _BrowserAddressState extends State<BrowserAddress> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final hint = context.l10n.webBrowserAddress;
+    final hint = context.l10n.browserUrlHint;
     final origin = isBrowserUrl(widget.url) ? widget.url.origin : '';
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(18),
-      side: BorderSide(color: _editing ? scheme.primary : scheme.outlineVariant, width: _editing ? 1.5 : .7),
+      borderRadius: BorderRadius.circular(26),
+      side: BorderSide(color: _editing ? scheme.primary : Colors.transparent),
     );
     return Material(
       color: scheme.surfaceContainerLow,
@@ -93,7 +93,7 @@ class _BrowserAddressState extends State<BrowserAddress> {
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                   child: Row(
                     children: [
-                      Icon(origin.isEmpty ? AppIcons.link : AppIcons.web, size: 19, color: scheme.primary),
+                      if (origin.isNotEmpty) Icon(AppIcons.web, size: 19, color: scheme.primary),
                       const SizedBox(width: 9),
                       // Show the domain suffix on narrow screens, never a userinfo prefix or page title.
                       Expanded(
@@ -101,7 +101,7 @@ class _BrowserAddressState extends State<BrowserAddress> {
                           alignment: Alignment.centerLeft,
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
-                            reverse: true,
+                            reverse: origin.isNotEmpty,
                             physics: const NeverScrollableScrollPhysics(),
                             child: Text(
                               origin.isEmpty ? hint : origin,
@@ -113,6 +113,14 @@ class _BrowserAddressState extends State<BrowserAddress> {
                           ),
                         ),
                       ),
+                      if (origin.isEmpty) ...[
+                        const SizedBox(width: 6),
+                        CircleAvatar(
+                          radius: 17,
+                          backgroundColor: scheme.primary,
+                          child: Icon(AppIcons.search, size: 18, color: scheme.onPrimary),
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -38,9 +38,15 @@ void main() {
     await narrow(tester);
     await tester.pumpWidget(app(const BrowserAccountsPage(), dark: true));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('browser-shortcut-GitHub')), findsOneWidget);
-    await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+    expect(find.byKey(const ValueKey('browser-shortcut-GitHub')), findsNothing);
+    expect(find.textContaining('docs.example.org'), findsNothing);
+    final card = find.byKey(const ValueKey('browser-account-alpha'));
+    expect(find.descendant(of: card, matching: find.byType(Text)), findsNWidgets(2));
+    await tester.tap(find.byKey(const ValueKey('browser-find')));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('browser-address')), '写作');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('browser-account-beta')), findsNothing);
     expect(find.byKey(const ValueKey('browser-account-alpha')), findsOneWidget);
     expect(find.byType(Image), findsNothing);
     expect(tester.takeException(), isNull);
@@ -57,7 +63,7 @@ void main() {
     );
     await tester.pumpWidget(start(a));
     await tester.pumpAndSettle();
-    final row = find.text(address.origin);
+    final row = find.text(address.origin + address.path, findRichText: true);
     await tester.ensureVisible(row);
     await tester.pumpAndSettle();
     expect(find.textContaining('topic='), findsNothing);
@@ -89,6 +95,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('https://new.example.org'), findsOneWidget);
     expect(find.textContaining('draft'), findsNothing);
+  });
+
+  testWidgets('long history shows four compact rows until expanded, and collapses again with large text', (
+    tester,
+  ) async {
+    for (var i = 0; i < 7; i++) {
+      await store.recordHistory(a, Uri.parse('https://docs.example.org/item/$i?private=true'));
+    }
+    var switches = 0;
+    await tester.pumpWidget(
+      app(
+        Scaffold(
+          body: BrowserStartPage(account: a, label: a.name, onOpen: (_) {}, onSwitch: () => switches++),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('browser-profile-bar')));
+    expect(switches, 1);
+    final more = find.byKey(const ValueKey('browser-history-more'));
+    final scroll = find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(more, 130, scrollable: scroll);
+    await tester.pumpAndSettle();
+    final list = tester.widget<ListView>(find.byType(ListView));
+    final compactCount = list.childrenDelegate.estimatedChildCount!;
+    expect(find.text('https://docs.example.org/item/3', findRichText: true), findsOneWidget);
+    expect(find.text('https://docs.example.org/item/2', findRichText: true), findsNothing);
+    expect(find.textContaining('private=true', findRichText: true), findsNothing);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount, compactCount + 4);
+    await tester.scrollUntilVisible(more, 130, scrollable: scroll);
+    await tester.pumpAndSettle();
+    expect(find.text('https://docs.example.org:8443/notes', findRichText: true), findsOneWidget);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListView>(find.byType(ListView)).childrenDelegate.estimatedChildCount, compactCount);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('window sheet fits large text, cancelling deletion leaves profiles intact', (tester) async {
