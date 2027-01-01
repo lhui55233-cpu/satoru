@@ -1,12 +1,9 @@
-// The dock above the composer (DSH's `conversation.input.dock`): the todo
-// bar, then the goal bar, in the composer column (on the chat page, cards
-// of one deck: dock_stack.dart).
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../state/chat_state.dart';
 import '../../../state/goal_dock_state.dart';
+import '../../../state/slim_mode_state.dart';
 import '../../../ui_config/ui_config.dart' show UiHideItem, uiHiddenProvider;
 import 'dock_pill.dart';
 import 'goal_bar.dart';
@@ -14,29 +11,31 @@ import 'goal_sheet.dart';
 import 'timeline_bar.dart';
 import 'todo_bar.dart';
 
-/// 输入条上方的停靠区:待办在上、目标在下(官方的顺序:Todo、Goal),再往下
-/// 是输入条。两根条各自长出 / 收回;都没有时零高。
-///
-/// 放在输入条那一列里(和横幅同一列),列表的下沿、底色遮罩
-/// 跟着整列的高度走,不需要另外的插槽。聊天页把两根条分开交给
-/// `DockStack`(dock_stack.dart,可以叠成一摞),这里是不叠的那一列。
-class ChatDock extends StatelessWidget {
+/// Keep the progress bars separate so hiding them never removes plugin
+/// controls, the activity strip or approval prompts from the chat.
+List<Widget> progressDockSlots(WidgetRef ref, String sessionId) {
+  if (!ref.watch(slimModeProvider.select((s) => s.shows(SlimFeature.progressDock)))) return const [];
+  return [
+    TimelineDockSlot(sessionId: sessionId),
+    TodoDockSlot(sessionId: sessionId),
+    GoalDockSlot(sessionId: sessionId),
+  ];
+}
+
+/// The same slots as the chat's DockStack, laid out without folding.
+class ChatDock extends ConsumerWidget {
   const ChatDock({super.key, required this.sessionId});
 
   final String sessionId;
 
   @override
-  Widget build(BuildContext context) {
-    // Both bars blur the same backdrop and never overlap: one sample.
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The bars blur the same backdrop and never overlap.
     return BackdropGroup(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TimelineDockSlot(sessionId: sessionId),
-          TodoDockSlot(sessionId: sessionId),
-          GoalDockSlot(sessionId: sessionId),
-        ],
+        children: progressDockSlots(ref, sessionId),
       ),
     );
   }

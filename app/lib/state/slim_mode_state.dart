@@ -2,10 +2,8 @@
 // won't use, put away. First run asks once, right after 本机 or 远程主机
 // (ui/onboarding/slim_step.dart); 设置 › 界面 › 精简模式 changes it after.
 //
-// Putting a part away takes away its ways in (the drawer, settings,
-// tips, search) and stops what it keeps running; its data stays, so turning
-// it back on brings it back as it was. Nothing is put away until the person
-// says so: an upgrade changes nothing.
+// These choices affect presentation only. Turning a part back on uses the
+// same session data and the same underlying permissions.
 
 import 'dart:async';
 
@@ -17,6 +15,9 @@ enum SlimFeature {
   /// The pet in the chat (not the window over other apps, which 手机操控 and
   /// she share: it has its own switch).
   pets,
+
+  /// Hide the progress bars above the composer. The session panel stays available.
+  progressDock,
 }
 
 class SlimModeState {
@@ -59,19 +60,22 @@ class SlimModeController extends Notifier<SlimModeState> {
   }
 
   /// Puts [hidden] away and brings back everything else.
-  Future<void> set(Set<SlimFeature> hidden) async {
+  Future<bool> set(Set<SlimFeature> hidden) async {
     state = SlimModeState(hidden: Set.unmodifiable(hidden), loaded: true);
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(key, [
+      return await prefs.setStringList(key, [
         for (final feature in SlimFeature.values)
           if (hidden.contains(feature)) feature.name,
       ]);
-    } catch (_) {}
+    } catch (_) {
+      // The current session keeps the choice even if storage is unavailable.
+      return false;
+    }
   }
 
   /// [feature] shown or put away, the rest as they are.
-  Future<void> show(SlimFeature feature, bool shown) =>
+  Future<bool> show(SlimFeature feature, bool shown) =>
       set(shown ? state.hidden.difference({feature}) : {...state.hidden, feature});
 }
 

@@ -10,25 +10,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/slim_mode_state.dart';
 import '../access/access_widgets.dart' show AccessActions, CheckRow;
+import '../common/brief_notice.dart';
 import '../settings/settings_widgets.dart';
 import '../settings/slim_mode_section.dart' show SlimFeatureText;
 import '../theme/app_icons.dart';
 import 'onboarding_scaffold.dart';
 import 'runtime_choice.dart' show RuntimeOptionCard;
 
-/// ```
-///   ▣  要精简一点吗？                      ▣  哪些用不上？
-///      用不上的可以先收起来                    勾上的先收起来…
-///   ╭ ▣ 完整                  ◉ ╮        ╭──────────────────────────╮
-///   │   所有功能都在               │        │ ♡ 伙伴小屋            ☐ │
-///   ╰──────────────────────────╯        │ ▢ 酒馆                ☑ │
-///   ╭ ▣ 精简模式              ○ ╮   →    │ ☺ 桌宠                ☑ │
-///   ╰──────────────────────────╯        │                       │
-///   (           继续           )         ╰──────────────────────────╯
-///                                        (         收起所选         )
-///                                                    返回
-/// ```
-///
 /// 完整 is chosen to begin with, so 继续 changes nothing; on the second page
 /// nothing is ticked until the person ticks it.
 class SlimStepPage extends ConsumerStatefulWidget {
@@ -47,13 +35,15 @@ class _SlimStepPageState extends ConsumerState<SlimStepPage> {
 
   void _continue() {
     if (_slim) return setState(() => _picking = true);
-    unawaited(ref.read(slimModeProvider.notifier).set(const {}));
-    widget.onDone();
+    unawaited(_finish(const {}));
   }
 
-  void _putAway() {
-    unawaited(ref.read(slimModeProvider.notifier).set({..._away}));
+  Future<void> _finish(Set<SlimFeature> hidden) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failure = context.l10n.commonSaveFailed;
+    final saving = ref.read(slimModeProvider.notifier).set(hidden);
     widget.onDone();
+    if (!await saving && messenger != null && messenger.mounted) messenger.showBriefNotice(failure);
   }
 
   void _toggle(SlimFeature feature) =>
@@ -90,7 +80,7 @@ class _SlimStepPageState extends ConsumerState<SlimStepPage> {
           const SizedBox(height: 24),
           AccessActions(
             primary: l10n.slimPickConfirm,
-            onPrimary: _away.isEmpty ? null : _putAway,
+            onPrimary: _away.isEmpty ? null : () => unawaited(_finish({..._away})),
             secondary: [(l10n.commonBack, () => setState(() => _picking = false))],
           ),
         ],

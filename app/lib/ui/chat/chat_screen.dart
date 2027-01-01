@@ -119,7 +119,6 @@ import 'composer_toast.dart';
 import 'reply_feel.dart';
 import 'dock/chat_dock.dart';
 import 'dock/dock_stack.dart';
-import 'dock/timeline_bar.dart';
 import 'empty_state.dart';
 import 'new_chat_options.dart';
 import 'media/generate_mode.dart';
@@ -2586,11 +2585,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                         child: DockStack(
                           cards: [
                             ...nativeDockSlots(sessionId: sessionId, backend: 'dsh', visible: !readOnly),
-                            if (sessionId != null) ...[
-                              TimelineDockSlot(sessionId: sessionId),
-                              TodoDockSlot(sessionId: sessionId),
-                              GoalDockSlot(sessionId: sessionId),
-                            ],
+                            if (sessionId != null) ...progressDockSlots(ref, sessionId),
                             if (!readOnly) ComposerStripSlot(sessionId: sessionId, visible: !running),
                           ],
                         ),

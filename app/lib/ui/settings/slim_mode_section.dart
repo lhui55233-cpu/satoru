@@ -2,38 +2,33 @@
 // (lib/state/slim_mode_state.dart). First run's step names them the same way
 // (ui/onboarding/slim_step.dart).
 
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/slim_mode_state.dart';
+import '../common/brief_notice.dart';
 import '../theme/app_icons.dart';
 import 'settings_widgets.dart';
 
 extension SlimFeatureText on SlimFeature {
   IconData get icon => switch (this) {
     SlimFeature.pets => AppIcons.pet,
+    SlimFeature.progressDock => AppIcons.timeline,
   };
 
   String title(L10n l10n) => switch (this) {
     SlimFeature.pets => l10n.slimPets,
+    SlimFeature.progressDock => l10n.plugslotsSurfaceComposerDocks,
   };
 
   /// One line on what goes with it.
   String detail(L10n l10n) => switch (this) {
     SlimFeature.pets => l10n.slimPetsDetail,
+    SlimFeature.progressDock => [l10n.chatTimeline, l10n.shellHideTodoPill, l10n.shellHideGoalBar].join(' · '),
   };
 }
 
-/// ```
-///   精简模式
-///   ╭──────────────────────────────────╮
-///   │ ☺  桌宠                     ( )  │
-///   │    聊天页里陪你干活的小宠物        │
-///   ╰──────────────────────────────────╯
-/// ```
 class SlimModeSection extends ConsumerWidget {
   const SlimModeSection({super.key});
 
@@ -54,7 +49,10 @@ class SlimModeSection extends ConsumerWidget {
             subtitle: feature.detail(l10n),
             value: slim.shows(feature),
             onChanged: slim.loaded
-                ? (shown) => unawaited(ref.read(slimModeProvider.notifier).show(feature, shown))
+                ? (shown) async {
+                    final saved = await ref.read(slimModeProvider.notifier).show(feature, shown);
+                    if (!saved && context.mounted) showBriefNotice(context, l10n.commonSaveFailed);
+                  }
                 : null,
           ),
       ],
