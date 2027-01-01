@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../theme/motion.dart';
+import 'visible_timers.dart';
 
 /// 轻柔文字扫光原语：在 [active] 且开启 `AppMotion.textShimmer` 时，以克制节奏让一道亮带
 /// 沿文字水平扫过（[ShaderMask] + [BlendMode.srcIn]），不改变字号、位置或背景。
@@ -49,16 +50,16 @@ class TextShimmer extends StatefulWidget {
   State<TextShimmer> createState() => _TextShimmerState();
 }
 
-class _TextShimmerState extends State<TextShimmer> with SingleTickerProviderStateMixin {
+class _TextShimmerState extends State<TextShimmer> with SingleTickerProviderStateMixin, VisibleTimers {
   /// 全局互斥模式下当前拥有扫光权的条目。
-  static _TextShimmerState? _owner;
+  static final _exclusive = <_TextShimmerState>[];
 
   AnimationController? _sweep;
   Timer? _timer;
   bool _running = false;
 
   void _sync() {
-    final shouldRun = widget.active && AppMotion.textShimmer(context);
+    final shouldRun = timersEnabled && widget.active && AppMotion.textShimmer(context);
     if (shouldRun == _running) return;
     _running = shouldRun;
     if (shouldRun) {
@@ -74,14 +75,20 @@ class _TextShimmerState extends State<TextShimmer> with SingleTickerProviderStat
     _sweep!.duration = widget.sweep;
     _timer = Timer(widget.lead, () {
       if (!mounted || !_running) return;
-      _timer = Timer.periodic(widget.period, (_) => _play());
       if (widget.exclusive) {
         // 在计时器里交接，不在 build 里停别的控制器，避免标脏兄弟子树。
-        _owner?._yieldOwnership();
-        _owner = this;
+        _exclusive.lastOrNull?._yieldOwnership();
+        _exclusive.add(this);
       }
+      _schedule();
       _play();
     });
+  }
+
+  @override
+  void pauseTimers() {
+    _running = false;
+    _stop();
   }
 
   void _stop() {
@@ -91,27 +98,24 @@ class _TextShimmerState extends State<TextShimmer> with SingleTickerProviderStat
     _release();
   }
 
+  void _schedule() {
+    _timer = Timer.periodic(widget.period, (_) => _play());
+  }
+
   void _yieldOwnership() {
+    _timer?.cancel();
     _sweep?.reset();
   }
 
   void _play() {
     if (!mounted || !_running) return;
-    if (widget.exclusive) {
-      _owner ??= this;
-      if (!identical(_owner, this)) return;
-    }
     unawaited(_sweep!.forward(from: 0));
   }
 
   void _release() {
-    if (identical(_owner, this)) _owner = null;
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
+    final wasOwner = identical(_exclusive.lastOrNull, this);
+    _exclusive.remove(this);
+    if (wasOwner) _exclusive.lastOrNull?._schedule();
   }
 
   @override
@@ -125,12 +129,7 @@ class _TextShimmerState extends State<TextShimmer> with SingleTickerProviderStat
     }
     final scheduleChanged =
         oldWidget.exclusive != widget.exclusive || oldWidget.period != widget.period || oldWidget.lead != widget.lead;
-    if (oldWidget.active != widget.active) {
-      _sync();
-    } else if (_running && scheduleChanged) {
-      _stop();
-      _start();
-    }
+    if (_running && scheduleChanged) pauseTimers();
   }
 
   @override
@@ -144,6 +143,7 @@ class _TextShimmerState extends State<TextShimmer> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    _sync();
     final label = Text(
       widget.text,
       style: widget.style,

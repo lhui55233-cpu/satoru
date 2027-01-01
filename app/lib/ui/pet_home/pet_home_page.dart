@@ -10,6 +10,7 @@ import '../../pets/pet_prefs.dart' show petPrefsProvider;
 import '../../pets/pet_signals.dart' show petPackProvider;
 import '../../pets/pet_state.dart' show PetStateName;
 import '../../state/pet_home.dart';
+import '../common/visible_timers.dart';
 import '../pets/pet_picker.dart' show PetNoneImportRow;
 import '../pets/pet_sprite.dart' show PetSprite;
 import '../shell/page_frame.dart';
@@ -98,8 +99,7 @@ enum _PetAction { idle, feed, play, pat }
 /// + js/82 黄昏金光与夜里睡觉 + js/88 房间背景静态层),不另做一套。
 /// 粉色圆胖机身 340×372、230 方形银边屏、屏顶三状态条+金币、三圆钮
 /// ‹ ✓ › 导航屏幕菜单(喂食选食材选碗/玩耍/摸摸/改名/返回)、爱心天线/
-/// 链子/11 颗爱心。房间行为层(走动/追球/吃食动画)未全量,屏内是静态
-/// 房间背景 + 睡觉 Zzz。下方厚壳卡带轮播选宠并同步桌宠,不显示/导入
+/// 链子/11 颗爱心。屏内有走动、追球、吃食、摸摸与夜间睡觉。下方厚壳卡带轮播选宠并同步桌宠,不显示/导入
 /// 留在卡带下方。
 class PetHomeBody extends ConsumerStatefulWidget {
   const PetHomeBody({super.key, this.clock});
@@ -110,7 +110,7 @@ class PetHomeBody extends ConsumerStatefulWidget {
   ConsumerState<PetHomeBody> createState() => _PetHomeBodyState();
 }
 
-class _PetHomeBodyState extends ConsumerState<PetHomeBody> with TickerProviderStateMixin {
+class _PetHomeBodyState extends ConsumerState<PetHomeBody> with TickerProviderStateMixin, VisibleTimers {
   _TamView _view = _TamView.pet;
   int _sel = 0;
   int _frame = 0;
@@ -141,24 +141,46 @@ class _PetHomeBodyState extends ConsumerState<PetHomeBody> with TickerProviderSt
     _zzz = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
     _actionCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
     _bootCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
-    // 房间活起来:待机每几秒换个位置走动(AnimatedAlign 平滑挪过去).
-    _wanderTimer = Timer.periodic(const Duration(milliseconds: 3200), (_) {
-      if (mounted && _view == _TamView.pet && _action == _PetAction.idle && !_booting) {
-        setState(() => _wanderStep++);
-      }
-    });
-    // 跨过 17:00/22:00 时屏幕要自己变(小手机 js/82 的 tick).
-    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted) setState(() {});
-    });
+  }
+
+  @override
+  void pauseTimers() {
+    _tick?.cancel();
+    _tick = null;
+    _wanderTimer?.cancel();
+    _wanderTimer = null;
+    _zzz.stop();
+  }
+
+  void _syncRoomClock(DateTime now, bool sleeping, bool reduced) {
+    if (!timersEnabled) return;
+    if (sleeping || reduced || _view != _TamView.pet || _action != _PetAction.idle || _booting) {
+      _wanderTimer?.cancel();
+      _wanderTimer = null;
+    } else {
+      _wanderTimer ??= Timer.periodic(const Duration(milliseconds: 3200), (_) => setState(() => _wanderStep++));
+    }
+    // The background only changes by the minute during dusk. Day and night
+    // need just the next phase boundary, or the end of a brief wake-up.
+    final hour = now.hour;
+    final next = hour < 6 || hour >= 22
+        ? DateTime(now.year, now.month, now.day + (hour >= 22 ? 1 : 0), 6)
+        : hour < 17
+        ? DateTime(now.year, now.month, now.day, 17)
+        : DateTime(now.year, now.month, now.day, hour, now.minute + 1);
+    var until = next;
+    for (final deadline in [_wakeUntil, _nameUntil]) {
+      if (deadline.isAfter(now) && deadline.isBefore(until)) until = deadline;
+    }
+    _tick?.cancel();
+    _tick = Timer(until.difference(now), () => setState(() {}));
   }
 
   @override
   void dispose() {
     _backToIdle?.cancel();
     _bubbleTimer?.cancel();
-    _tick?.cancel();
-    _wanderTimer?.cancel();
+    pauseTimers();
     _zzz.dispose();
     _actionCtrl.dispose();
     _bootCtrl.dispose();
@@ -353,9 +375,11 @@ class _PetHomeBodyState extends ConsumerState<PetHomeBody> with TickerProviderSt
     final displayName = state.nameFor(cart.id) ?? cart.name;
     final now = _now();
     final phase = petRoomPhaseFor(now);
-    final sleeping = phase.sleeping && now.isAfter(_wakeUntil);
+    final sleeping = phase.sleeping && !now.isBefore(_wakeUntil);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    _syncRoomClock(now, sleeping, reduced);
     // Zzz 只在睡着时飘(且尊重减少动态效果),醒着不跑动画.
-    final animateZzz = sleeping && !MediaQuery.disableAnimationsOf(context);
+    final animateZzz = timersEnabled && sleeping && !reduced && _view == _TamView.pet;
     if (animateZzz && !_zzz.isAnimating) {
       _zzz.repeat();
     } else if (!animateZzz && _zzz.isAnimating) {
@@ -811,6 +835,8 @@ class _PetHomeBodyState extends ConsumerState<PetHomeBody> with TickerProviderSt
               curve: Curves.easeInOut,
               child: GestureDetector(
                 key: const ValueKey('pet_home_pet_tap'),
+                // Sprite frames and their transparent padding may skip hit testing.
+                behavior: HitTestBehavior.opaque,
                 onTap: () => unawaited(_pat(cart)),
                 onLongPress: () {
                   Feel.press();

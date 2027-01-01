@@ -215,6 +215,7 @@ final dshControlGrantsProvider = NotifierProvider<DshControlGrantsController, Ma
 Future<String> executeDshControl(
   ProviderContainer container,
   DshControlRequest request, {
+  bool browserConfirmed = false,
   required String ownSessionId,
   required Future<bool> Function(ModelSelection selection) setModel,
 }) async {
@@ -276,7 +277,7 @@ Future<String> executeDshControl(
     case 'browser_fill':
     case 'browser_list_environments':
     case 'browser_close':
-      return executeBrowserAction(request.action, args);
+      return executeBrowserAction(request.action, args, confirmed: browserConfirmed);
     case 'delete_session':
       final sessionId = need('sessionId');
       final owner = SessionDeletionOwner.capture(container);

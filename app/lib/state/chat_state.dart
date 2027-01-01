@@ -1457,10 +1457,16 @@ class ChatController extends Notifier<ChatState> {
 
   /// 执行已授权的 dsh_control 并答复审批:成功答 allowed-once 并留回执,
   /// 失败答 rejected,AI 那边明确知道没成。打断回合的操作先答再执行。
-  Future<void> _executeDshControl(ApprovalRequest request, DshControlRequest control) async {
+  Future<void> _executeDshControl(
+    ApprovalRequest request,
+    DshControlRequest control, {
+    bool browserConfirmed = false,
+  }) async {
     final client = _client;
     if (client == null) return;
-    Future<String> run() => executeDshControl(ref.container, control, ownSessionId: sessionId, setModel: setModel);
+    Future<String> run() => executeDshControl(
+      ref.container, control, ownSessionId: sessionId, setModel: setModel, browserConfirmed: browserConfirmed,
+    );
     // 浏览器打开/点击/填写她同意过一次,同一次浏览器会话内后续免卡;
     // 危险级(提交类/敏感填写)不进会话放行,每次留卡。
     if (const {'browser_open', 'browser_click', 'browser_fill'}.contains(control.action) && !control.dangerous) {
@@ -1491,6 +1497,11 @@ class ChatController extends Notifier<ChatState> {
               : 'AI 操作 DSH:${shortReceipt(receipt)}',
         );
       }
+    } on BrowserConfirmationRequired catch (e) {
+      // 真实提交按钮可能只用普通文字或选择器定位。恢复本次卡片，不答复桥。
+      if (!ref.mounted) return;
+      _autoAnswered = Set.unmodifiable({..._autoAnswered}..remove(request.eventId));
+      state = state.copyWith(autoAnswered: _autoAnswered, notice: e.toString());
     } catch (e) {
       // 失败原因交桥给 AI(没找到元素/上限/主机不可用等),不装成没授权。
       await deliverBrowserResult(
@@ -2736,7 +2747,7 @@ class ChatController extends Notifier<ChatState> {
     if (request.toolName == dshControlToolName && decision == ApprovalDecision.allowOnce) {
       final control = DshControlRequest.parse(request, _transcript.items);
       if (control != null) {
-        await _executeDshControl(request, control);
+        await _executeDshControl(request, control, browserConfirmed: true);
         return true;
       }
       // Fail closed: an unparseable dsh_control (missing callId, unknown

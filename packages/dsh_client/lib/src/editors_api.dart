@@ -7,9 +7,8 @@
 /// create validators, `dsh-agent-preset-registry` Remote typings,
 /// `dsh-plugin-manager` `listBundles`) and a throwaway `dsh web`.
 ///
-/// The Host has no create Remote for either: a task is made by the model's
-/// `schedule_create` tool in the conversation that will receive it, and a
-/// preset by a bundle the creator mode (`cordis` preset) writes and installs.
+/// Target-based Hosts also support direct schedule creation. Legacy Hosts
+/// use the model's `schedule_create` tool in the receiving conversation.
 library;
 
 import 'features_api.dart';
@@ -156,6 +155,28 @@ const builtInAgentPresets = {'standard', 'ptc', 'minimal', 'cordis'};
 const agentPresetModule = '@deepseek-ai/dsh-agent-preset';
 
 extension EditorsApi on DshClient {
+  /// A failed or misdirected copy must not allow removal of the original task.
+  Future<ScheduleTask> createSchedule({
+    required String title,
+    required String prompt,
+    required ScheduleTiming timing,
+    required String targetSessionId,
+  }) async {
+    final result = await rpc.call('schedule/create', {
+      'request': {
+        'title': title,
+        'prompt': prompt,
+        'timing': timing.toChange(),
+        'target': {'kind': 'session', 'sessionId': targetSessionId},
+      },
+    });
+    final task = ScheduleTask.fromJson(result);
+    if (task == null || task.sessionId != targetSessionId) {
+      throw const FormatException('schedule/create did not return a task for the requested session');
+    }
+    return task;
+  }
+
   /// `schedule/update` with the stored record as `expected`: any of the
   /// name, the instruction and the run time ([timing]; omitted keeps the
   /// committed target). A rule kind may change; the Host recomputes the

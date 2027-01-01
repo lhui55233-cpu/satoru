@@ -1395,17 +1395,28 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final client = ref.read(activeConnectionProvider).value?.client;
     // 登记等它落盘再报已删除:生成中删的,下一步请求组装前登记表里
     // 必须已有这条,上下文插件才滤得掉,不让模型下一步还读到。
-    if (client != null) await client.registerDeletedMessage(widget.sessionId, text);
+    final sessionId = widget.sessionId;
+    Future<bool> sync({bool remove = false}) async {
+      if (client == null || text.isEmpty) return false;
+      try {
+        await client.registerDeletedMessage(sessionId, text, remove: remove);
+        return true;
+      } on Object {
+        return false;
+      }
+    }
+    final synced = await sync();
     if (!mounted) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
-        content: const Text('已删除这条消息'),
+        content: Text(synced ? '已删除这条消息' : '仅在本机隐藏，未能同步到引擎'),
         action: SnackBarAction(
           label: '撤回',
-          onPressed: () {
-            ref.read(hiddenMessagesProvider.notifier).unhide(widget.sessionId, seq);
-            if (client != null) {
-              unawaited(client.registerDeletedMessage(widget.sessionId, text, remove: true));
+          onPressed: () async {
+            if (!mounted) return;
+            ref.read(hiddenMessagesProvider.notifier).unhide(sessionId, seq);
+            if (text.isNotEmpty && !await sync(remove: true) && mounted) {
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('已在本机撤回，未能同步到引擎')));
             }
           },
         ),

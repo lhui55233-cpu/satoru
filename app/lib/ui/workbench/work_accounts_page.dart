@@ -6,6 +6,7 @@ import '../../state/work_account_runtime.dart';
 import '../../state/work_accounts.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
+import 'quota_countdown.dart';
 
 /// 二级:账号额度。搜索/排序/批量刷新 + 紧凑账号卡(双窗口/健康态/切换/入池)
 /// -> 账号详情 / 登记 / 导入。网关、ACP、自动化、MFA 不在本页堆,各有二级页。
@@ -188,7 +189,7 @@ class WorkAccountDetailPage extends ConsumerWidget {
     }
     final now = DateTime.now();
     final notifier = ref.read(workAccountsProvider.notifier);
-    Widget row(String k, String v) => Padding(
+    Widget row(String k, String v, {Widget? value}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
@@ -196,7 +197,7 @@ class WorkAccountDetailPage extends ConsumerWidget {
             width: 96,
             child: Text(k, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
-          Expanded(child: Text(v.isEmpty ? '未登记' : v)),
+          Expanded(child: value ?? Text(v.isEmpty ? '未登记' : v)),
         ],
       ),
     );
@@ -224,9 +225,10 @@ class WorkAccountDetailPage extends ConsumerWidget {
                         row('代理备注', account.proxyNote),
                         row(
                           '5小时剩余',
-                          account.primaryRemainingPercent < 0
-                              ? ''
-                              : '${account.primaryRemainingPercent}% · ${resetCountdown(account.primaryResetAt, now)}',
+                          '',
+                          value: account.primaryRemainingPercent < 0
+                              ? null
+                              : QuotaCountdown(account.primaryResetAt, prefix: '${account.primaryRemainingPercent}% · '),
                         ),
                         row('健康状态', account.health),
                         row('接口地址', account.baseUrl),
@@ -425,8 +427,8 @@ class _AccountCard extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      resetCountdown(account.resetAt, now),
+                    child: QuotaCountdown(
+                      account.resetAt,
                       style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                     ),
                   ),

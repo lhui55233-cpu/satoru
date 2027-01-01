@@ -14,6 +14,20 @@ const sessionDeletionPath = '/dsh-go/v1/sessions/delete';
 const _maxReplyBytes = 8192;
 
 extension SessionDeletionApi on DshClient {
+  /// Keep the Host context filter in sync with a hidden message or its undo.
+  Future<void> registerDeletedMessage(String sessionId, String text, {bool remove = false}) async {
+    final transport = carrier;
+    if (transport is! DshHttpCarrier) throw const DshProtocolException('Message filtering needs an HTTP bridge');
+    final response = await transport.connection.postJson('/dsh-go/v1/deleted-messages', {
+      'sessionId': sessionId,
+      'text': text,
+      'remove': remove,
+    });
+    if (response.statusCode != 200 || asMap(tryDecodeJson(response.text))?['ok'] != true) {
+      throw DshRemoteException('deleted-messages/rejected', 'Message filter HTTP ${response.statusCode}');
+    }
+  }
+
   /// A fresh capability read, not inferred from the release or bridge version.
   ///
   /// It uses the same authenticated GET transport as the rest of the bridge

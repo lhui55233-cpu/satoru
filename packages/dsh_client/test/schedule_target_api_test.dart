@@ -29,6 +29,30 @@ void main() {
     return client;
   }
 
+  test('create sends a typed rule and verifies the returned destination', () async {
+    host.handlers['schedule/create'] = (args) {
+      expect(args['request'], {
+        'title': 'Reminder',
+        'prompt': 'Check',
+        'timing': {'kind': 'every', 'every_seconds': 3600},
+        'target': {'kind': 'session', 'sessionId': 'target-session'},
+      });
+      return ok(task('session'));
+    };
+    final client = await connect();
+    Future<ScheduleTask> create() => client.createSchedule(
+      title: 'Reminder',
+      prompt: 'Check',
+      timing: const EveryTiming(3600),
+      targetSessionId: 'target-session',
+    );
+    expect((await create()).sessionId, 'target-session');
+    host.handlers['schedule/create'] = (_) => ok(task('new'));
+    await expectLater(create(), throwsFormatException);
+    host.handlers['schedule/create'] = (_) => ok({'code': 'invalid_rule'});
+    await expectLater(create(), throwsFormatException);
+  });
+
   test('catalog preserves all targets and paused/ended state without fake session IDs', () async {
     host.handlers['schedule/catalog'] = (_) =>
         ok([task('session'), task('new_once', status: 'paused'), task('new', status: 'ended')]);

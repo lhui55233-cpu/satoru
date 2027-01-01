@@ -291,6 +291,8 @@ class PetSpriteState extends State<PetSprite> with WidgetsBindingObserver, Singl
       return;
     }
     final (nextFrame, delayMs) = _nextStep(anim, _frame, widget.minFrameMs);
+    // A single-frame loop (or a whole loop sampled at once) never changes the image.
+    if (anim.loop && nextFrame == _frame) return;
     _pendingNextFrame = nextFrame;
     _arm(Duration(milliseconds: delayMs), _advance);
   }

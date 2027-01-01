@@ -12,7 +12,7 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    registerBrowserAgentExecutor((action, args) async => 'ran:$action');
+    registerBrowserAgentExecutor((action, args, {required bool confirmed}) async => 'ran:$action');
   });
 
   test('没存过默认开,执行放行', () async {

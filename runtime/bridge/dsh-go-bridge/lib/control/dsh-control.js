@@ -94,16 +94,17 @@ function settingChanges(args, action) {
 // 提交/不可逆类点击:授权卡逐次问,同会话放行不覆盖。壳侧有一份同样的判定。
 const SUBMIT_CLICK = /(提交|发送|发布|发表|确认支付|立即支付|付款|购买|下单|删除|注销|退出登录|保存|submit|send|publish|post|pay|buy|checkout|delete|confirm)/i;
 // 敏感字段:填写逐次问,卡上不回显值。密码框壳侧直接拒绝代填。
-const SENSITIVE_FIELD = /(密码|口令|验证码|校验码|身份证|银行卡|卡号|password|passwd|otp|cvv|secret|token)/i;
+const SENSITIVE_FIELD = /(密钥|私钥|令牌|api[ _-]?key|private[ _-]?key|密码|口令|验证码|校验码|身份证|银行卡|卡号|password|passwd|otp|cvv|secret|token)/i;
 
 export function browserDanger(action, args) {
   if (action === 'browser_click') {
-    const text = str(args?.text, 256);
+    const text = str(args?.text, 256) ?? str(args?.selector, 512);
     return text !== undefined && SUBMIT_CLICK.test(text);
   }
   if (action === 'browser_fill') {
     const field = str(args?.field, 256);
-    return field !== undefined && SENSITIVE_FIELD.test(field);
+    return (field !== undefined && SENSITIVE_FIELD.test(field)) ||
+      (typeof args?.value === 'string' && /\b(?:(?:sk|msk)-|ghp_|github_pat_|AIza|glpat-|npm_|hf_|AKIA|ASIA|xoxb-|sk_live_)[A-Za-z0-9_-]{8,}/.test(args.value));
   }
   return false;
 }
@@ -308,6 +309,7 @@ export function parseDshControl(args) {
           throw new Error(`task 第 ${i + 1} 步含密钥字段，填密钥永远逐次确认，不能进同任务批量`);
         }
         const parsed = parseDshControl(step);
+        if (parsed.danger) throw new Error(`task 第 ${i + 1} 步需要逐次确认，不能进同任务批量`);
         return { ...parsed.params, action: parsed.action, summary: parsed.summary };
       });
       summary = `一次做 ${p.steps.length} 步:${p.steps.map((step) => step.summary).join(';')}`;
@@ -329,9 +331,22 @@ export function parseDshControl(args) {
   return { action, params: p, summary, danger: browserDanger(action, args) };
 }
 
+export const SIDE_CHAT_GUIDE = [
+  'create_session {title?, task?, mode?, agentPreset?, provider?, model?, reasoningEffort?} — open a side chat:',
+  'a real independent conversation that shows in her drawer. With title+task it dispatches the task into the',
+  'side chat; mode=background (default when task is given) runs it in the background and the shell reports',
+  'the conclusion back into the main conversation when done; mode=goto switches her into the side chat.',
+  'No title/task just creates a blank conversation. Unless disabled in Permissions, create_session needs no authorization',
+  'card, the shell opens it and leaves a receipt — one side chat per call, never batch several. Dangerous actions',
+  'inside a side chat still ask every time; a side chat never bypasses authorization, and task must not',
+  'carry secret/key fields. Choosing: use a subagent for short parallel lookups/scans/one-off chores;',
+  'open a side chat for long work, work she should watch, accept, or continue chatting in, or department-style',
+  'division of labor. When unsure, ask her in the main conversation first instead of opening one.',
+].join(' ');
+
 const DESCRIPTION = [
-  'Operate DSH itself, only with the user\'s authorization. Every call pops an authorization card in Satoru',
-  'showing exactly what will change; nothing happens until the user agrees, and dangerous actions',
+  'Operate DSH itself, only with the user\'s authorization. Satoru checks each action against the user\'s grants,',
+  'asking for approval when needed. Dangerous actions',
   '(delete_session, stop_engine) always ask. Use this when the user asks you to change DSH settings,',
   'switch the model, toggle a plugin or a family/switch in the plugin config, restart/stop the engine,',
   'or create/delete a session. Actions:',
@@ -342,16 +357,7 @@ const DESCRIPTION = [
   'set_shell_setting {field, value} — one Satoru shell setting; field must be one of: ' + Object.keys(SHELL_SETTINGS).join(', ') + ';',
   'For several changes in one task, pass changes: [{...}, {...}] (max 20) in ONE call of set_engine_setting / set_plugin_config / set_shell_setting: one authorization card lists every change and one approval executes them all. Do not call once per field within a task;',
   'restart_engine {} / stop_engine {} — restart or stop the local engine;',
-  'create_session {title?, task?, mode?, agentPreset?, provider?, model?, reasoningEffort?} — open a side chat:',
-  'a real independent conversation that shows in her drawer. With title+task it dispatches the task into the',
-  'side chat; mode=background (default when task is given) runs it in the background and the shell reports',
-  'the conclusion back into the main conversation when done; mode=goto switches her into the side chat.',
-  'No title/task just creates a blank conversation. create_session is allowed by default: no authorization',
-  'card, the shell opens it and leaves a receipt — one side chat per call, never batch several. Dangerous actions',
-  'inside a side chat still ask every time; a side chat never bypasses authorization, and task must not',
-  'carry secret/key fields. Choosing: use a subagent for short parallel lookups/scans/one-off chores;',
-  'open a side chat for long work, work she should watch, accept, or continue chatting in, or department-style',
-  'division of labor. When unsure, ask her in the main conversation first instead of opening one.',
+  SIDE_CHAT_GUIDE,
   'delete_session {sessionId} — permanently delete one; always asks.',
   'rename_session {sessionId, title} — rename a conversation; asks each time.',
   'switch_session {sessionId} — switch her view to that conversation; asks each time.',

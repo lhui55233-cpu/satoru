@@ -93,7 +93,7 @@ internal class ManagedSkillRequest private constructor(
         const val MAX_FILES = 64
         const val MAX_FILE_BYTES = 512 * 1024
         const val MAX_BYTES = 1024 * 1024
-        private val names = setOf("dsh-go-ui", "dsh-go-plugin", "dsh-go-guide", "dsh-go-support", "companion-adapt", "pet-theme", "dsh-go-visual")
+        private val names = setOf("dsh-go-ui", "dsh-go-plugin", "dsh-go-guide", "dsh-go-support", "companion-adapt", "pet-theme", "dsh-go-visual", "satoru-side-chat")
         private val path = Regex("^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$")
 
         /** Cheap bounded checks on the main thread; UTF-8 encoding happens on the runtime worker. */
@@ -159,7 +159,10 @@ internal object ManagedSkillInstaller {
                 }
                 bytes[path] = data
             }
-            if (!managed(request.files.getValue("SKILL.md"))) return ManagedSkillOutcome(reason = "invalid")
+            // The side-chat guide is a one-time seed. Existing copies belong to the user.
+            val seed = request.name == "satoru-side-chat"
+            if (seed && request.files.keys != setOf("SKILL.md")) return ManagedSkillOutcome(reason = "invalid")
+            if (!seed && !managed(request.files.getValue("SKILL.md"))) return ManagedSkillOutcome(reason = "invalid")
             checkCurrent()
             val home = File(root, "root/.dsh")
             if (!home.isDirectory) return ManagedSkillOutcome("noHome")
@@ -179,7 +182,7 @@ internal object ManagedSkillInstaller {
             }
             val skill = File(dir, "SKILL.md")
             val existed = Files.exists(skill.toPath(), LinkOption.NOFOLLOW_LINKS)
-            if (existed && readText(root, skill, ManagedSkillRequest.MAX_FILE_BYTES)?.let(::managed) != true) {
+            if (existed && (seed || readText(root, skill, ManagedSkillRequest.MAX_FILE_BYTES)?.let(::managed) != true)) {
                 return ManagedSkillOutcome("userOwned")
             }
             var changed = false

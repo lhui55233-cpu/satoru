@@ -34,6 +34,15 @@ void main() {
     expect(browserActionDangerous('browser_fill', const {'field': '备注', 'value': '你好'}), isFalse);
   });
 
+  test('密钥字段和提交选择器每次确认', () {
+    BrowserSessionGrant.grant();
+    for (final field in ['API Key', '密钥', 'private_key', '令牌']) {
+      expect(BrowserSessionGrant.covers('browser_fill', {'field': field, 'value': 'sample'}), isFalse);
+    }
+    expect(BrowserSessionGrant.covers('browser_click', {'selector': 'button[type=submit]'}), isFalse);
+    expect(BrowserSessionGrant.covers('browser_click', {'selector': '#next'}), isTrue);
+  });
+
   test('浏览器动作不给时长免问,危险级标记正确', () {
     const open = DshControlRequest(action: 'browser_open', args: {'url': 'https://example.com'}, summary: '');
     expect(open.neverGrant, isTrue);
