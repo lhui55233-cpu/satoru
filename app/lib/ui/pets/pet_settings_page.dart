@@ -1,5 +1,6 @@
-// 设置 › 主题 › 宠物 (docs/design/pets.md §2.1): which pet (with live
-// previews), its size, quiet mode, and the out-of-app overlay's group.
+// 设置 › 主题 › 桌宠 (docs/design/pets.md §2.1): the tamagotchi and its
+// cartridge row pick the pet; below are size, quiet mode, and the
+// out-of-app overlay's group.
 // Entry: [PetEntryTile] on the 主题 page.
 
 import 'dart:async';
@@ -9,8 +10,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../desktop/platform.dart';
 import '../../l10n/l10n.dart';
-import '../../pets/pet_library.dart';
-import '../../pets/pet_pack.dart';
 import '../../pets/pet_prefs.dart';
 import '../../pets/pet_signals.dart';
 import '../../pets/pet_state.dart';
@@ -51,7 +50,7 @@ class PetEntryTile extends ConsumerWidget {
   }
 }
 
-/// 宠物设置.
+/// 桌宠设置.
 class PetSettingsPage extends ConsumerWidget {
   const PetSettingsPage({super.key});
 
@@ -70,10 +69,9 @@ class PetSettingsPage extends ConsumerWidget {
     return AppPage.list(
       title: l10n.botsPets,
       children: [
-        SettingsSection(
-          footer: Text(_source(l10n, prefs.packId, ref.watch(petPackProvider(prefs.packId)).value)),
-          children: const [PetPicker(importable: true)],
-        ),
+        // 拓麻歌子本体排第一:机器在上,下面一排厚壳卡带选宠并同步桌宠
+        // (不显示/导入在卡带下方);大小/安静/悬浮窗设置在下面。
+        const Padding(padding: EdgeInsets.symmetric(vertical: 8), child: PetHomeBody()),
         // 自己带来的素材：交给新对话里的 AI，用 pet-theme 技能转成宠物包.
         SettingsSection(
           children: [
@@ -83,21 +81,6 @@ class PetSettingsPage extends ConsumerWidget {
               title: l10n.botsPetMake,
               subtitle: l10n.botsPetMakeSubtitle,
               onTap: () => _makePet(context),
-            ),
-          ],
-        ),
-        // 领养:拓麻歌子宠物机,卡带切换宠物.
-        SettingsSection(
-          children: [
-            SettingsTile(
-              spot: Spots.workshop,
-              icon: AppIcons.workshop,
-              tinted: false,
-              title: l10n.petAdopt,
-              subtitle: l10n.petAdoptSubtitle,
-              onTap: () => unawaited(
-                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PetHomePage())),
-              ),
             ),
           ],
         ),
@@ -152,15 +135,6 @@ class PetSettingsPage extends ConsumerWidget {
     } else {
       container.read(composeInboxProvider.notifier).push(request);
     }
-  }
-
-  /// Who made the chosen pet, as its pack says (docs/design/pets.md §9), and
-  /// how to bring your own.
-  static String _source(L10n l10n, String id, PetPack? pack) {
-    final made = !isUserPet(id)
-        ? l10n.botsPetSource
-        : [?pack?.author, ?pack?.license].where((s) => s.trim().isNotEmpty).join(' · ');
-    return [if (made.isNotEmpty) made, l10n.botsPetImportHint].join('\n');
   }
 
   static String _clock(DateTime t) => '${t.hour}:${t.minute.toString().padLeft(2, '0')}';

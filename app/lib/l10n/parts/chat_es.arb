@@ -275,7 +275,7 @@
     }
   },
   "chatBranchOriginUntitled": "Ramificado del chat original · contexto anterior incluido",
-  "chatEditResendHint": "Edita en el cuadro de texto y envía para añadir una versión. Vuelve a añadir adjuntos.",
+  "chatEditResendHint": "Editar y reenviar en el sitio, sin rama. Vuelve a añadir adjuntos.",
   "chatSaveToPhotos": "Guardar en Fotos",
   "chatCopyAll": "Copiar todo",
   "chatFailureRepeated": "{text} · {count} veces",

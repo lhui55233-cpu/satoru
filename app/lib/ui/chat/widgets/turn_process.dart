@@ -72,7 +72,9 @@ String turnProcessLabel(TurnProcessRow row) {
   if (row.live) {
     final steps = thoughts + row.toolCalls + row.messages;
     return [
-      appL10n.chatTurnProcessLive(steps > 0 ? steps : row.rows.length),
+      // Muse 形态:先说清现在在干什么,再给步数/最新一步,一行折叠可展开。
+      _livePhase(row.rows),
+      if (steps > 0) '$steps 步',
       ?_latestStep(row.rows),
       ...tail,
     ].join(' · ');
@@ -91,6 +93,29 @@ String turnProcessLabel(TurnProcessRow row) {
 int turnProcessFailures(TurnProcessRow row) =>
     summarizeTools(_toolsInRows(row.rows)).failed +
     row.rows.whereType<NoticeRowData>().where((r) => r.item.kind == 'error').length;
+
+/// Live phase, Muse-shaped: 正在思考 / 正在用工具 / 正在生成.
+/// Latest relevant row decides; streaming assistant text is generating,
+/// a running tool is tool use, and 正在思考 only when reasoning is
+/// actually on record — no reasoning (e.g. 不思考档) must not claim it.
+String _livePhase(List<ChatRow> rows) {
+  for (final row in rows.reversed) {
+    switch (row) {
+      case AssistantRow(:final item) when item.text.trim().isNotEmpty:
+        return '正在生成';
+      case ToolCallRow(:final item) when item.status == ToolStatus.running || item.status == ToolStatus.streaming:
+        return '正在用工具';
+      case ToolGroupRow(:final tools)
+          when tools.any((t) => t.status == ToolStatus.running || t.status == ToolStatus.streaming):
+        return '正在用工具';
+      case AssistantRow(:final item) when item.reasoning.trim().isNotEmpty:
+        return '正在思考';
+      default:
+        continue;
+    }
+  }
+  return '正在生成';
+}
 
 /// 生成中摘要露的最新一步:当前思考首行 / 正在执行的命令组 / 最新提示。
 /// 思考与正文首行走 [thinkingPreview] 打码,和思考行同一规则。

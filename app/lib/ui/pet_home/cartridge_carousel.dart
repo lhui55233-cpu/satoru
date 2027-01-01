@@ -2,13 +2,13 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../feel/feel.dart';
 import '../theme/motion.dart';
-import 'pet_home_page.dart' show PetCartridge;
+import 'pet_home_page.dart' show PetCartridge, PetCartridgeSprite;
 
 /// 卡带壳色:低饱和粉彩随宠物走,深色模式下也保持浅色纸感.
 const cartridgePalette = <String, Color>{
   'gojo': Color(0xFFF3DFAC), // 奶油黄
-  'pink-fish': Color(0xFFF6CBD8), // 浅粉
   'whale-girl': Color(0xFFBFD3E6), // 雾蓝
 };
 
@@ -47,7 +47,7 @@ class _CartridgeCarouselState extends State<CartridgeCarousel> with SingleTicker
         final p = _controller.page;
         if (p != null && p != _page) setState(() => _page = p);
       });
-    _insert = AnimationController(vsync: this, duration: const Duration(milliseconds: 360));
+    _insert = AnimationController(vsync: this, duration: const Duration(milliseconds: 950));
   }
 
   @override
@@ -74,6 +74,7 @@ class _CartridgeCarouselState extends State<CartridgeCarousel> with SingleTicker
   }
 
   void _tap(int i) {
+    Feel.thud();
     final reduced = AppMotion.of(context, AppMotion.standard) == Duration.zero;
     if (reduced) {
       _controller.jumpToPage(i);
@@ -89,7 +90,11 @@ class _CartridgeCarouselState extends State<CartridgeCarousel> with SingleTicker
 
   void _onScrollEnd() {
     final center = (_controller.page ?? _page).round().clamp(0, widget.cartridges.length - 1);
-    if (widget.cartridges[center].id != widget.selectedId) widget.onSelect(widget.cartridges[center].id);
+    if (widget.cartridges[center].id != widget.selectedId) {
+      if (!AppMotion.reduced(context)) setState(() => _inserting = center);
+      if (!AppMotion.reduced(context)) _insert.forward(from: 0).whenComplete(() { if (mounted) setState(() => _inserting = -1); });
+      widget.onSelect(widget.cartridges[center].id);
+    }
   }
 
   @override
@@ -102,6 +107,7 @@ class _CartridgeCarouselState extends State<CartridgeCarousel> with SingleTicker
           return false;
         },
         child: PageView.builder(
+          clipBehavior: Clip.none,
           key: const ValueKey('pet_home_cartridges'),
           controller: _controller,
           itemCount: widget.cartridges.length,
@@ -114,15 +120,16 @@ class _CartridgeCarouselState extends State<CartridgeCarousel> with SingleTicker
               child: AnimatedBuilder(
                 animation: _insert,
                 builder: (context, child) {
-                  // 插卡:上浮 20px 并轻倾,半程后落回.
-                  final t = _inserting == i ? math.sin(_insert.value * math.pi) : 0.0;
+                  // 插卡仪式:飞起朝机器去、轻倾对准卡槽、再落回原位.
+                  final raw = _inserting == i ? _insert.value : 0.0;
+                  final t = math.sin(raw * math.pi);
                   return Transform.translate(
-                    offset: Offset(0, drop - 20 * t),
+                    offset: Offset(0, drop - 88 * t),
                     child: Transform.rotate(
-                      angle: -0.065 * t,
+                      angle: -0.1 * t + 0.04 * math.sin(raw * math.pi * 2),
                       child: Transform.scale(
                         key: ValueKey('pet_home_cartridge_scale_${cart.id}'),
-                        scale: scale,
+                        scale: scale * (1 + 0.07 * t),
                         child: child,
                       ),
                     ),
@@ -171,7 +178,21 @@ class _CartridgeShell extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
             child: Column(
               children: [
-                Expanded(child: Image.asset(cart.frames[0], fit: BoxFit.contain)),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: shell,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: _ink.withValues(alpha: 0.5)),
+                  ),
+                  child: Text(
+                    cart.id.toUpperCase(),
+                    style: const TextStyle(fontSize: 8, fontWeight: FontWeight.w800, letterSpacing: 1.2, color: _ink),
+                  ),
+                ),
+                Expanded(
+                  child: PetCartridgeSprite(cart: cart, anim: cart.anims[0], size: 84, still: true),
+                ),
                 const SizedBox(height: 2),
                 Text(
                   cart.name,
@@ -244,11 +265,47 @@ class _CartridgeShellPainter extends CustomPainter {
       canvas.drawLine(Offset(front.left + 8, y), Offset(front.left + 8, y + 6), rib);
       canvas.drawLine(Offset(front.right - 8, y), Offset(front.right - 8, y + 6), rib);
     }
-    // 底部小缺口台阶:左下角一道深色小台阶,强化可插入感.
+    // 底部小缺口台阶 + 金手指触点:插进机器的那一排.
     canvas.drawRect(
       Rect.fromLTWH(front.left + 14, front.bottom - 7, 26, 7),
       Paint()..color = Color.lerp(shell, _ink, 0.30)!,
     );
+    final pin = Paint()..color = const Color(0xFFF7C948);
+    final pinEdge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.8
+      ..color = _ink.withValues(alpha: 0.55);
+    for (var k = 0; k < 8; k++) {
+      final x = front.center.dx - 34 + k * 9.0;
+      final rect = Rect.fromLTWH(x, front.bottom - 11, 6, 9);
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(1.5)), pin);
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(1.5)), pinEdge);
+    }
+    // 四角螺丝.
+    for (final c in [
+      Offset(front.left + 10, front.top + 10),
+      Offset(front.right - 10, front.top + 10),
+      Offset(front.left + 10, front.bottom - 18),
+      Offset(front.right - 10, front.bottom - 18),
+    ]) {
+      canvas.drawCircle(c, 3.2, Paint()..color = Color.lerp(shell, _ink, 0.35)!);
+      canvas.drawLine(
+        c + const Offset(-2, 0),
+        c + const Offset(2, 0),
+        Paint()
+          ..color = _ink.withValues(alpha: 0.6)
+          ..strokeWidth = 1,
+      );
+    }
+    if (selected) {
+      canvas.drawRRect(
+        rrect.inflate(3),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = const Color(0xFFF7C948).withValues(alpha: 0.75),
+      );
+    }
   }
 
   @override

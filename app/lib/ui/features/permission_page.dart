@@ -307,13 +307,64 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
     );
   }
 
-  /// 当前批量授权:同会话同目录同类、1 小时内免问的那些,可逐条/全部撤销。
+  /// AI 授权开关 + 当前批量授权:开关她自己选开,危险操作不进开关。
   Widget _taskGrantsCard(L10n l10n) {
     final grants = ApprovalGrants.instance.activeGrants;
+    final settings = ref.watch(settingsProvider);
+    final controller = ref.read(settingsProvider.notifier);
     String time(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    Widget toggle(String title, String hint, bool value, Future<void> Function(bool) set) => MergeSemantics(
+      child: ListPageRow(
+        title: title,
+        subtitle: hint,
+        subtitleMaxLines: 2,
+        onTap: () {
+          Feel.toggle(!value);
+          unawaited(set(!value));
+        },
+        trailing: Switch.adaptive(value: value, onChanged: feelToggle((v) => unawaited(set(v)))),
+      ),
+    );
     return ListPageCard(
-      title: l10n.featuresTaskGrants,
+      title: l10n.featuresAiGrants,
       children: [
+        toggle(
+          l10n.featuresSideChatAutoAllow,
+          l10n.featuresSideChatAutoAllowHint,
+          settings.sideChatAutoAllow,
+          controller.setSideChatAutoAllow,
+        ),
+        toggle(
+          l10n.featuresBrowserAutoAllow,
+          l10n.featuresBrowserAutoAllowHint,
+          settings.browserAutoAllow,
+          controller.setBrowserAutoAllow,
+        ),
+        toggle(
+          l10n.featuresReadWebAutoAllow,
+          l10n.featuresReadWebAutoAllowHint,
+          settings.readWebAutoAllow,
+          controller.setReadWebAutoAllow,
+        ),
+        toggle(
+          l10n.featuresImageGenerateAutoAllow,
+          l10n.featuresImageGenerateAutoAllowHint,
+          settings.imageGenerateAutoAllow,
+          controller.setImageGenerateAutoAllow,
+        ),
+        toggle(
+          l10n.featuresFileDropAutoAllow,
+          l10n.featuresFileDropAutoAllowHint,
+          settings.fileDropAutoAllow,
+          controller.setFileDropAutoAllow,
+        ),
+        toggle(
+          l10n.featuresSessionManageAutoAllow,
+          l10n.featuresSessionManageAutoAllowHint,
+          settings.sessionManageAutoAllow,
+          controller.setSessionManageAutoAllow,
+        ),
+        toggle(l10n.featuresHiveAcross, l10n.featuresHiveAcrossHint, settings.hiveAcross, controller.setHiveAcross),
         if (grants.isEmpty)
           ListPageRow(title: l10n.featuresTaskGrantsEmpty)
         else ...[

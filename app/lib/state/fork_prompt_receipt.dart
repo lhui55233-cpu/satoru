@@ -30,7 +30,7 @@ int? firstOwnForkPrompt(Iterable<SessionLogEvent> events) => _forkPromptTail(eve
   UserMessageEvent? first;
   for (final event in events) {
     if (previous != null && event.seq <= previous) ordered = false;
-    if (event.type == forkSeedBoundary) {
+    if (event.type == forkSeedBoundary && event.data['inherited'] == true) {
       // Forks copy older boundaries too. Only the latest marker counts.
       sawBoundary = true;
       continuous = event.seq >= 0;

@@ -22,7 +22,13 @@ import '../../../state/attachments.dart' show DraftAttachment, inlineImageType;
 import '../../../state/chat_state.dart';
 import '../../../state/composer_quote.dart' show withQuote;
 import '../../../state/main_session_state.dart';
-import '../../../state/models_state.dart' show currentModelCatalogProvider;
+import '../../../state/models_state.dart'
+    show
+        currentModelCatalogProvider,
+        isStaleModelSelection,
+        modelListViewProvider,
+        newChatModelOverride,
+        pickableModelCatalog;
 import '../../../state/regenerate.dart' show sessionImageBytes;
 import '../../../state/sessions_state.dart';
 import '../../common/app_sheet.dart';
@@ -186,8 +192,14 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet> {
   /// 当前对话),点目标直接转发不加确认步。
   ModelSelection? _picked;
 
+  /// 源对话的模型;外部 Agent 对话(ext:…)不是 DSH 会话,不去读它,
+  /// 沿用目标/目录默认。
+  ModelSelection? get _sourceModel => widget.payload.sourceSessionId.startsWith('ext:')
+      ? null
+      : ref.read(chatProvider(widget.payload.sourceSessionId)).model;
+
   void _pickModel() {
-    final source = ref.read(chatProvider(widget.payload.sourceSessionId)).model;
+    final source = _sourceModel;
     showModelSheet(
       context,
       current: _picked ?? source ?? ref.read(currentModelCatalogProvider)?.defaultSelection,
@@ -242,6 +254,15 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet> {
     void Function()? restoreNow;
     try {
       final drafts = await _drafts();
+      final catalog = pickableModelCatalog(ref.read(modelListViewProvider));
+      final targetModel = ref.read(chatProvider(target.sessionId)).model;
+      if (isStaleModelSelection(catalog, _picked ?? targetModel)) {
+        setState(() {
+          _sendingId = null;
+          _error = '目标对话的模型已被删除，先在目标对话里换一个模型再转发。';
+        });
+        return;
+      }
       final plan = forwardModelPlan(
         picked: _picked,
         targetCurrent: ref.read(chatProvider(target.sessionId)).model,
@@ -315,7 +336,10 @@ class _ForwardSheetState extends ConsumerState<_ForwardSheet> {
     try {
       final drafts = await _drafts();
       final sessionId = await ref.read(sessionsProvider.notifier).create();
-      final selection = _picked ?? ref.read(chatProvider(payload.sourceSessionId)).model;
+      final catalog = pickableModelCatalog(ref.read(modelListViewProvider));
+      final wanted = _picked ?? _sourceModel;
+      // A deleted source/picked model must not poison the new chat.
+      final selection = isStaleModelSelection(catalog, wanted) ? newChatModelOverride(catalog, null) : wanted;
       if (selection != null) {
         await ref.read(chatProvider(sessionId).notifier).setModel(selection);
       }

@@ -18,6 +18,8 @@ class ChatRowsCache {
   bool _compactTools = false;
   bool _cleanChat = false;
   Set<int> _hiddenSeqs = const {};
+  List<(int, int)> _hiddenRanges = const [];
+  Map<int, String> _editedAssistantTexts = const {};
   List<TurnArtifacts> _artifacts = const [];
   List<ChatRow> _rows = const [];
   Map<String, int> _index = const {};
@@ -39,6 +41,8 @@ class ChatRowsCache {
     bool compactTools = false,
     bool cleanChat = false,
     Set<int> hiddenSeqs = const {},
+    List<(int, int)> hiddenRanges = const [],
+    Map<int, String> editedAssistantTexts = const {},
   }) {
     final previous = _state;
     List<ChatRow>? reused;
@@ -47,6 +51,8 @@ class ChatRowsCache {
         compactTools == _compactTools &&
         cleanChat == _cleanChat &&
         setEquals(hiddenSeqs, _hiddenSeqs) &&
+        listEquals(hiddenRanges, _hiddenRanges) &&
+        mapEquals(editedAssistantTexts, _editedAssistantTexts) &&
         listEquals(artifacts, _artifacts) &&
         state.running == previous.running &&
         listEquals(state.approvals, previous.approvals) &&
@@ -65,6 +71,8 @@ class ChatRowsCache {
     _compactTools = compactTools;
     _cleanChat = cleanChat;
     _hiddenSeqs = hiddenSeqs;
+    _hiddenRanges = hiddenRanges;
+    _editedAssistantTexts = editedAssistantTexts;
     _artifacts = artifacts;
     if (reused != null) {
       _rows = reused;
@@ -87,6 +95,8 @@ class ChatRowsCache {
         branchParentId: state.branchParentId,
         visibleAfterSeq: state.forkBoundarySeq,
         hiddenSeqs: hiddenSeqs,
+        hiddenRanges: hiddenRanges,
+        editedAssistantTexts: editedAssistantTexts,
       );
       _index = {for (var i = 0; i < _rows.length; i++) _rows[i].key: i};
     }

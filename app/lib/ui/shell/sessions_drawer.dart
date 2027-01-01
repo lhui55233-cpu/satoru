@@ -25,7 +25,7 @@ import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/hosts_state.dart';
 import '../../state/main_session_state.dart';
-import '../../state/proactive_greetings.dart' show seedBuiltInProactiveGreetings;
+import '../../state/proactive_greetings.dart' show pauseBuiltInProactiveGreetings, seedBuiltInProactiveGreetings;
 import '../../state/time_zones.dart' show detectDeviceTimeZone;
 import '../../state/drawer_view_state.dart';
 import '../../state/new_chat_modes.dart' show pendingNewChatModesProvider;
@@ -39,6 +39,8 @@ import '../../state/sessions_state.dart';
 import '../../state/read_list_cache.dart';
 import '../../state/read_list_identity.dart';
 import '../../state/workspaces_state.dart';
+import '../../state/workbench.dart';
+import '../workbench/workbench_page.dart';
 import '../chat/media/media_format.dart' show chatTitleShown;
 import '../chat/mode_capsule.dart' show ModeCapsule;
 import '../common/app_sheet.dart';
@@ -162,8 +164,8 @@ class SessionsDrawer extends ConsumerWidget {
     final mode = ref.watch(chatModeProvider);
     if (currentId != null && ref.watch(activeAgentBackendProvider) == null) {
       final current = ref.watch(sessionsProvider).value?.where((s) => s.sessionId == currentId).firstOrNull;
-      if (current != null && sessionChatMode(current) != mode) {
-        final actual = sessionChatMode(current);
+      final actual = current == null ? null : knownSessionChatMode(current);
+      if (actual != null && actual != mode) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!context.mounted) return;
           if (ref.read(currentSessionProvider) != currentId) return;
@@ -542,7 +544,7 @@ class DrawerSessionList extends ConsumerWidget {
     // 这边还没有对话(另一边的不算):空状态,不露另一边的文件夹空壳。
     final mode = ref.watch(chatModeProvider);
     final folders = ref.watch(drawerViewProvider).folders;
-    if (!scope.sessions.any((s) => sessionChatMode(s) == mode) && folders.every((f) => f.sessionIds.isNotEmpty)) {
+    if (!scope.sessions.any((s) => sessionShowsInMode(s, mode)) && folders.every((f) => f.sessionIds.isNotEmpty)) {
       if (scope.readOnly) return _Centered(child: Text(readListStatusText(scope.status)));
       return workspace == null ? const _EmptyState() : const _WorkspaceEmptyState();
     }
@@ -658,6 +660,18 @@ class DrawerSessionList extends ConsumerWidget {
                         if (deletionOwner?.isCurrent(ref) == true) Navigator.pop(sheet, 'delete');
                       },
                     ),
+                    if (ref.read(mainSessionProvider) == s.sessionId)
+                      ListTile(
+                        key: const ValueKey('main-chat-delete-reopen'),
+                        enabled: !s.running,
+                        leading: Icon(AppIcons.delete, color: s.running ? null : Theme.of(sheet).colorScheme.error),
+                        title: Text(
+                          '删掉主聊天，干净重开',
+                          style: TextStyle(color: s.running ? null : Theme.of(sheet).colorScheme.error),
+                        ),
+                        subtitle: Text(s.running ? '正在生成，先停下再删' : '只删这一个主聊天，删完新建一个干净的'),
+                        onTap: s.running ? null : () => Navigator.pop(sheet, 'delete-main-reopen'),
+                      ),
                   ],
                 ),
                 _SessionPluginActionGroups(
@@ -713,6 +727,10 @@ class DrawerSessionList extends ConsumerWidget {
       case 'unset-main':
         ref.read(mainSessionProvider.notifier).clearMain();
         messenger?.showBriefNotice('已取消主对话');
+        final conn = ref.read(activeConnectionProvider).value;
+        if (conn != null && conn.hasDsh) {
+          unawaited(pauseBuiltInProactiveGreetings(conn.client, sessionId: s.sessionId).catchError((Object _) {}));
+        }
       case 'pin' || 'unpin':
         try {
           final notifier = ref.read(workspacesProvider.notifier);
@@ -742,6 +760,14 @@ class DrawerSessionList extends ConsumerWidget {
       case 'delete':
         if (deletionOwner != null && deletionOwner.isCurrent(ref)) {
           await deleteSessionsFlow(context, ref, [s.sessionId], owner: deletionOwner);
+        }
+      case 'delete-main-reopen':
+        if (deletionOwner != null && deletionOwner.isCurrent(ref)) {
+          final created = await deleteMainReopenFlow(context, ref, s, owner: deletionOwner);
+          if (created != null && context.mounted) {
+            onClose();
+            messenger?.showBriefNotice('主聊天已干净重开，问候还在');
+          }
         }
       case 'archive':
         unawaited(
@@ -1079,6 +1105,7 @@ class _DrawerTop extends ConsumerStatefulWidget {
 
 class _DrawerTopState extends ConsumerState<_DrawerTop> {
   final _store = SpacesStore();
+  String? _greetingsEnsuredFor;
   List<SpaceEntry> _spaces = const [];
   String? _selected;
 
@@ -1117,15 +1144,35 @@ class _DrawerTopState extends ConsumerState<_DrawerTop> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final name = ref.watch(agentIdentityProvider).name;
-    // 主对话顶部独立一行:筛选/只读/Agent 后端时不在这露面
-    // (筛选与只读时它回列表,见 drawerBlocks)。
-    final mainId = ref.watch(mainSessionProvider);
-    final showMain =
-        widget.mode != null &&
-        mainId != null &&
-        ref.watch(drawerFilterProvider) == DrawerFilter.all &&
-        ref.watch(drawerScopeProvider)?.readOnly != true;
-    final main = showMain ? ref.watch(sessionsProvider).value?.where((s) => s.sessionId == mainId).firstOrNull : null;
+    // 主对话顶部独立一行:筛选/Agent 后端时不在这露面(筛选时它回列表,
+    // 见 drawerBlocks)。引擎重启、列表只读缓存或还没回来时照常露面:
+    // 主对话 id 本机已知,摘要走 mainSessionSummaryProvider 的缓存/保留值,
+    // 不等全量 session/list。
+    final scope = ref.watch(drawerScopeProvider);
+    final readOnly = scope?.readOnly == true;
+    final showMain = widget.mode != null && ref.watch(drawerFilterProvider) == DrawerFilter.all;
+    final main = showMain ? ref.watch(mainSessionSummaryProvider) : null;
+    // 问候只认唯一主对话:实时列表确认它在、连接在就幂等核一遍(缺槽补种、
+    // 别处的旧问候暂停不删)。播种失败曾静默一次就再没人重试,到点
+    // 不发;这里每次新连接/换主对话重试一次。只读缓存不播种,等实时列表。
+    final conn = ref.watch(activeConnectionProvider).value;
+    if (main != null && !readOnly && scope != null && conn != null && conn.hasDsh) {
+      final ensureKey = '${identityHashCode(conn.client)}:${main.sessionId}';
+      if (_greetingsEnsuredFor != ensureKey) {
+        _greetingsEnsuredFor = ensureKey;
+        unawaited(() async {
+          try {
+            await seedBuiltInProactiveGreetings(
+              conn.client,
+              sessionId: main.sessionId,
+              timeZone: await detectDeviceTimeZone(),
+            );
+          } on Object {
+            if (mounted && _greetingsEnsuredFor == ensureKey) _greetingsEnsuredFor = null;
+          }
+        }());
+      }
+    }
     final sideCount = main == null
         ? 0
         : ref.watch(sideChatLinksProvider).values.where((l) => l.parentId == main.sessionId).length;
@@ -1157,19 +1204,24 @@ class _DrawerTopState extends ConsumerState<_DrawerTop> {
               title: sessionTitle(main),
               sideCount: sideCount,
               current: ref.watch(currentSessionProvider) == main.sessionId,
-              running: main.running,
-              pending: ref.watch(pendingInteractionsProvider)[main.sessionId],
-              unread: ref.watch(unreadSessionIdsProvider).contains(main.sessionId),
+              // 只读缓存的运行/待处理/未读是旧状态,不冒充实时。
+              running: !readOnly && main.running,
+              pending: readOnly ? null : ref.watch(pendingInteractionsProvider)[main.sessionId],
+              unread: !readOnly && ref.watch(unreadSessionIdsProvider).contains(main.sessionId),
               onTap: () {
                 ref.read(currentSessionProvider.notifier).select(main.sessionId);
                 widget.onClose();
               },
-              onLongPress: () =>
-                  DrawerSessionList.showDrawerSessionActions(context, ref, main, onClose: widget.onClose),
+              onLongPress: readOnly
+                  ? null
+                  : () => DrawerSessionList.showDrawerSessionActions(context, ref, main, onClose: widget.onClose),
             ),
             const SizedBox(height: 12),
-          ] else
+          ] else ...[
             const SizedBox(height: 14),
+          ],
+          _WorkbenchEntryRow(onClose: widget.onClose),
+          const SizedBox(height: 12),
           DrawerSpacesSection(
             spaces: _spaces,
             selectedId: _selected,
@@ -1294,9 +1346,9 @@ class DrawerMainChatRow extends StatelessWidget {
   }
 }
 
-/// 抽屉空间区:空间书架(每空间一本书,点抽出露封面、再点进空间),
-/// 标题行右侧 + 与排尾虚线新书都是创建入口,原打开/创建逻辑不变。
-class DrawerSpacesSection extends StatelessWidget {
+/// 抽屉空间区:默认收起,只留一行入口(点开才看书架)+标题行加号创建。
+/// 书架展开后每空间一本书,点抽出露封面、再点进空间。
+class DrawerSpacesSection extends StatefulWidget {
   const DrawerSpacesSection({
     super.key,
     required this.spaces,
@@ -1311,6 +1363,26 @@ class DrawerSpacesSection extends StatelessWidget {
   final VoidCallback onCreate;
 
   @override
+  State<DrawerSpacesSection> createState() => _DrawerSpacesSectionState();
+}
+
+class _DrawerSpacesSectionState extends State<DrawerSpacesSection> {
+  bool _expanded = false;
+  bool? _tickerEnabled;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = TickerMode.valuesOf(context).enabled;
+    // Drawer closed (TickerMode off): next open starts collapsed again.
+    // Desktop persistent sidebar keeps TickerMode on, unaffected.
+    if (_tickerEnabled == true && !enabled && _expanded) {
+      _expanded = false;
+    }
+    _tickerEnabled = enabled;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final theme = Theme.of(context);
@@ -1323,16 +1395,39 @@ class DrawerSpacesSection extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(6, 2, 0, 2),
           child: Row(
             children: [
-              Text(
-                l10n.spacesTitle,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontSize: 12,
-                  height: 1.25,
-                  fontWeight: FontWeight.w600,
-                  color: colors.textTertiary,
+              Expanded(
+                child: InkWell(
+                  key: const ValueKey('drawer-spaces-toggle'),
+                  onTap: () => setState(() => _expanded = !_expanded),
+                  child: Row(
+                    children: [
+                      Text(
+                        l10n.spacesTitle,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          fontSize: 12,
+                          height: 1.25,
+                          fontWeight: FontWeight.w600,
+                          color: colors.textTertiary,
+                        ),
+                      ),
+                      if (widget.spaces.isNotEmpty)
+                        Text(
+                          ' ${widget.spaces.length}',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontSize: 12,
+                            height: 1.25,
+                            color: colors.textTertiary,
+                          ),
+                        ),
+                      AnimatedRotation(
+                        turns: _expanded ? 0.25 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: Icon(Icons.chevron_right, size: 16, color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const Spacer(),
               IconButton(
                 key: const ValueKey('drawer-space-create'),
                 tooltip: l10n.spaceCreate,
@@ -1340,20 +1435,39 @@ class DrawerSpacesSection extends StatelessWidget {
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(width: 32, height: 28),
                 icon: Icon(AppIcons.add, size: 18, color: scheme.onSurfaceVariant),
-                onPressed: onCreate,
+                onPressed: widget.onCreate,
               ),
             ],
           ),
         ),
-        SpaceShelf(
-          books: [
-            for (final space in spaces)
-              SpaceBook(id: space.id, name: space.name, subtitle: space.description, colorSeed: space.id.hashCode),
-          ],
-          selectedId: selectedId,
-          createLabel: l10n.spaceCreate,
-          onOpenSpace: (id) => onOpen(spaces.firstWhere((s) => s.id == id)),
-          onCreateSpace: onCreate,
+        SmoothSize(
+          duration: AppMotion.of(context, AppMotion.standard),
+          curve: AppMotion.std,
+          alignment: Alignment.topCenter,
+          child: _expanded
+              ? widget.spaces.isEmpty
+                    ? Padding(
+                        key: const ValueKey('drawer-spaces-empty'),
+                        padding: const EdgeInsets.fromLTRB(6, 4, 6, 10),
+                        child: Text(
+                          l10n.spaceEmpty,
+                          style: theme.textTheme.bodySmall?.copyWith(color: colors.textTertiary),
+                        ),
+                      )
+                    : SpaceShelf(
+                        books: [
+                          for (final space in widget.spaces)
+                            SpaceBook(
+                              id: space.id,
+                              name: space.name,
+                              subtitle: space.description,
+                              colorSeed: space.id.hashCode,
+                            ),
+                        ],
+                        selectedId: widget.selectedId,
+                        onOpenSpace: (id) => widget.onOpen(widget.spaces.firstWhere((s) => s.id == id)),
+                      )
+              : const SizedBox.shrink(),
         ),
       ],
     );
@@ -1618,6 +1732,32 @@ class _RoundButton extends StatelessWidget {
         excludeSemantics: true,
         child: button,
       ),
+    );
+  }
+}
+
+/// 工作台入口:主对话行下,副标题报干活中/等验收数。
+class _WorkbenchEntryRow extends ConsumerWidget {
+  const _WorkbenchEntryRow({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tasks = ref.watch(workbenchProvider).value ?? const <WorkTask>[];
+    final running = workbenchByStatus(tasks, WorkTaskStatus.running).length;
+    final review = workbenchByStatus(tasks, WorkTaskStatus.review).length;
+    return ListTile(
+      key: const ValueKey('drawer-workbench-entry'),
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.dashboard_outlined),
+      title: const Text('工作台'),
+      subtitle: Text(review > 0 ? '等验收 $review · 干活中 $running' : '干活中 $running'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () {
+        onClose();
+        Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const WorkbenchPage()));
+      },
     );
   }
 }

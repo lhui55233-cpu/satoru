@@ -165,3 +165,108 @@ test('browser_* 结果经 store 交回,失败原因不装成没授权', async ()
   store2.deliver({ callId: 'b2', error: '没找到要点的「登录」,没瞎点' });
   await assert.rejects(failing, /没找到要点的「登录」/);
 });
+
+test('create_session 真旁聊:参数透传、卡面人话、拒绝批量与密钥', () => {
+  const bg = parseDshControl({ action: 'create_session', title: '终端与文件', task: '把终端入口挪显眼处' });
+  assert.equal(bg.params.title, '终端与文件');
+  assert.equal(bg.params.task, '把终端入口挪显眼处');
+  assert.match(bg.summary, /开旁聊「终端与文件」/);
+  assert.match(bg.summary, /派活：把终端入口挪显眼处/);
+  assert.match(bg.summary, /后台跑，跑完结论汇总回主对话/);
+  const go = parseDshControl({ action: 'create_session', title: 'UI', task: '看布局', mode: 'goto', provider: 'p', model: 'm', reasoningEffort: 'high', agentPreset: 'standard' });
+  assert.equal(go.params.mode, 'goto');
+  assert.equal(go.params.provider, 'p');
+  assert.match(go.summary, /带你过去/);
+  assert.match(parseDshControl({ action: 'create_session' }).summary, /新建一个对话/);
+  assert.throws(() => parseDshControl({ action: 'create_session', mode: 'later' }), /background 或 goto/);
+  assert.throws(() => parseDshControl({ action: 'create_session', provider: 'p' }), /一起给/);
+  assert.throws(() => parseDshControl({ action: 'create_session', title: 'x'.repeat(121) }), /120 字内/);
+  assert.throws(() => parseDshControl({ action: 'create_session', task: 'x'.repeat(8001) }), /8000 字内/);
+  assert.throws(() => parseDshControl({ action: 'create_session', changes: [{ title: 'a' }] }), /不进批量/);
+  assert.throws(() => parseDshControl({ action: 'create_session', steps: [{ action: 'create_session' }] }), /不进批量/);
+  assert.throws(
+    () => parseDshControl({ action: 'create_session', title: 't', task: '用 api_key=abc123 调接口' }),
+    /不许带密钥字段/,
+  );
+  // 任务里正常提 token 用量不误拒。
+  assert.equal(parseDshControl({ action: 'create_session', title: 't', task: '查 token 用量统计' }).params.task, '查 token 用量统计');
+});
+
+test('install_plugin/task/rename/switch 暴露给 AI,危险与装插件不进批量', () => {
+  const install = parseDshControl({ action: 'install_plugin', plugin: 'satoru-xhs-reader', spec: 'npm:x@1' });
+  assert.match(install.summary, /安装\/升级插件.*她同意才装/);
+  assert.match(install.summary, /来源 npm:x@1/);
+  const upgrade = parseDshControl({
+    action: 'install_plugin',
+    plugin: 'x',
+    spec: 'npm:x@2',
+    replaceInstalled: true,
+    integrity: { version: '2.0.0', integrity: 'sha512-abcDEF123+/=' },
+  });
+  assert.equal(upgrade.params.replaceInstalled, true);
+  assert.deepEqual(upgrade.params.integrity, { version: '2.0.0', integrity: 'sha512-abcDEF123+/=' });
+  assert.match(upgrade.summary, /替换已装版本/);
+  assert.throws(
+    () => parseDshControl({ action: 'install_plugin', plugin: 'x', spec: 'a'.repeat(241) }),
+    /露全来源.*超长拒绝/,
+  );
+  assert.throws(
+    () => parseDshControl({ action: 'install_plugin', plugin: 'x', integrity: { version: '1', integrity: 'md5-x' } }),
+    /integrity/,
+  );
+  assert.throws(() => parseDshControl({ action: 'install_plugin' }), /需要 plugin/);
+  const rename = parseDshControl({ action: 'rename_session', sessionId: 's1', title: '新名' });
+  assert.match(rename.summary, /改名为「新名」/);
+  assert.match(parseDshControl({ action: 'switch_session', sessionId: 's1' }).summary, /切到对话 s1/);
+  const task = parseDshControl({
+    action: 'task',
+    steps: [
+      { action: 'switch_model', provider: 'p', model: 'm' },
+      { action: 'rename_session', sessionId: 's1', title: '新名' },
+    ],
+  });
+  assert.equal(task.params.steps.length, 2);
+  assert.equal(task.params.steps[0].provider, 'p');
+  for (const action of ['delete_session', 'stop_engine', 'create_session', 'install_plugin', 'switch_session']) {
+    assert.throws(
+      () => parseDshControl({ action: 'task', steps: [{ action, sessionId: 's', plugin: 'x' }] }),
+      /永远逐次确认/,
+      action,
+    );
+  }
+  assert.throws(
+    () => parseDshControl({ action: 'task', steps: [{ action: 'set_plugin_config', namespace: 'n', path: ['apiKey'], value: 'x' }] }),
+    /密钥字段/,
+  );
+});
+
+test('create_session 请求带 action+params,执行失败原因交回不装没授权', async () => {
+  const { createBrowserResultStore } = await import('../bridge/dsh-go-bridge/lib/control/dsh-control.js');
+  const store = createBrowserResultStore();
+  const ctx = fakeCtx('rejected');
+  mountDshControl(ctx, { browserResults: store, resultTimeoutMs: 50 });
+  const agent = fakeAgent();
+  ctx.fire(agent);
+  const failing = agent.registered[0].execute(
+    { action: 'create_session', title: '旁聊', task: '干活' },
+    { agent, callId: 'cs1' },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(ctx.seen[0].request.action, 'create_session');
+  assert.equal(ctx.seen[0].request.params.title, '旁聊');
+  store.deliver({ callId: 'cs1', error: '同时在跑的旁聊已达 5 个上限' });
+  await assert.rejects(failing, /5 个上限/);
+
+  const okCtx = fakeCtx('allowed-once');
+  const store2 = createBrowserResultStore();
+  mountDshControl(okCtx, { browserResults: store2, resultTimeoutMs: 50 });
+  const agent2 = fakeAgent();
+  okCtx.fire(agent2);
+  const opening = agent2.registered[0].execute(
+    { action: 'create_session', title: '旁聊', task: '干活' },
+    { agent: agent2, callId: 'cs2' },
+  );
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  store2.deliver({ callId: 'cs2', text: '已开旁聊「旁聊」，后台跑' });
+  assert.match(await opening, /已开旁聊/);
+});

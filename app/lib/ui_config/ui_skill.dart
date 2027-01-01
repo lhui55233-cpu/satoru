@@ -62,6 +62,11 @@ const petThemeSkillName = 'pet-theme';
 /// the AGENTS.md section that points to it (written only while it is on).
 const visualSkillName = 'dsh-go-visual';
 
+/// Satoru's own dispatch skill: when to use a subagent vs open a real side
+/// chat, how to write the task, and how conclusions come back. No managed
+/// line, so an installed copy is never overwritten by an app update.
+const sideChatSkillName = 'satoru-side-chat';
+
 /// The managed line inside SKILL.md's front matter.
 const uiSkillManagedMarker = '# dsh-go:managed';
 
@@ -193,6 +198,7 @@ final extraSkillLoadersProvider = Provider<List<UiSkillBundleLoader>>((ref) {
     () => loadUiSkillBundle(null, visualSkillName),
     () => loadUiSkillBundle(null, companionAdaptSkillName),
     () => loadUiSkillBundle(null, petThemeSkillName),
+    () => loadUiSkillBundle(null, sideChatSkillName),
   ];
 });
 

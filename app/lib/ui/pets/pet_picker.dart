@@ -33,7 +33,6 @@ Map<String, String> get petNames => {
   // No l10n entry: the pack's own name, as in its pack.json.
   'gojo-playful-large-fix': '悟鱼烧',
   'whale-girl': appL10n.botsPetWhaleGirl,
-  'pink-fish': appL10n.botsPetPinkFish,
   noPetId: appL10n.botsPetNone,
 };
 
@@ -114,62 +113,13 @@ class _PetPickerState extends ConsumerState<PetPicker> {
 
   Future<void> _import() async {
     if (_importing) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final l10n = context.l10n;
-    File? zip;
     setState(() => _importing = true);
     try {
-      zip = await ref.read(petPackPickerProvider)();
-      if (zip == null || !mounted) return;
-      final (:pack, :replaced) = await ref.read(userPetsProvider.notifier).import(zip);
-      if (!mounted) return;
-      _pick(pack.id);
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            replaced ? l10n.botsPetImportReplaced(pack.displayName) : l10n.botsPetImportDone(pack.displayName),
-          ),
-        ),
-      );
-      // Brought over from a Codex pet: what doesn't carry over exactly, said once.
-      final warnings = codexImportWarnings(pack);
-      if (warnings.isNotEmpty && mounted) await _showCodexWarnings(pack, warnings);
-    } on PetImportException catch (error) {
-      messenger?.showSnackBar(SnackBar(content: Text(petImportProblemText(l10n, error))));
-    } on Object {
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.botsPetImportStorage)));
+      await importPetPack(context, ref, onPicked: _pick);
     } finally {
-      if (zip != null) unawaited(zip.delete().then((_) {}, onError: (_) {}));
       if (mounted) setState(() => _importing = false);
     }
   }
-
-  Future<void> _showCodexWarnings(PetPack pack, List<String> warnings) => showAppDialog<void>(
-    context: context,
-    builder: (dialog) {
-      final l10n = dialog.l10n;
-      final theme = Theme.of(dialog);
-      return AlertDialog(
-        title: Text(l10n.botsPetCodexTitle(pack.displayName)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(l10n.botsPetCodexBody, style: theme.textTheme.bodyMedium),
-              const SizedBox(height: 12),
-              for (final code in warnings)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text('· ${codexWarningText(l10n, code)}', style: theme.textTheme.bodyMedium),
-                ),
-            ],
-          ),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(l10n.botsPetCodexOk))],
-      );
-    },
-  );
 
   Future<void> _remove(PetPack pack) async {
     final l10n = context.l10n;
@@ -225,6 +175,137 @@ class _PetPickerState extends ConsumerState<PetPicker> {
           ],
         ],
       ),
+    );
+  }
+}
+
+Future<void> _showCodexWarnings(BuildContext context, PetPack pack, List<String> warnings) => showAppDialog<void>(
+  context: context,
+  builder: (dialog) {
+    final l10n = dialog.l10n;
+    final theme = Theme.of(dialog);
+    return AlertDialog(
+      title: Text(l10n.botsPetCodexTitle(pack.displayName)),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.botsPetCodexBody, style: theme.textTheme.bodyMedium),
+            const SizedBox(height: 12),
+            for (final code in warnings)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('· ${codexWarningText(l10n, code)}', style: theme.textTheme.bodyMedium),
+              ),
+          ],
+        ),
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: Text(l10n.botsPetCodexOk))],
+    );
+  },
+);
+
+/// 导入一只宠物包 zip 并选中它:网格与卡带下方的导入入口共用这一条路.
+Future<void> importPetPack(BuildContext context, WidgetRef ref, {required ValueChanged<String> onPicked}) async {
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final l10n = context.l10n;
+  File? zip;
+  try {
+    zip = await ref.read(petPackPickerProvider)();
+    if (zip == null || !context.mounted) return;
+    final (:pack, :replaced) = await ref.read(userPetsProvider.notifier).import(zip);
+    if (!context.mounted) return;
+    onPicked(pack.id);
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          replaced ? l10n.botsPetImportReplaced(pack.displayName) : l10n.botsPetImportDone(pack.displayName),
+        ),
+      ),
+    );
+    // Brought over from a Codex pet: what doesn't carry over exactly, said once.
+    final warnings = codexImportWarnings(pack);
+    if (warnings.isNotEmpty && context.mounted) await _showCodexWarnings(context, pack, warnings);
+  } on PetImportException catch (error) {
+    messenger?.showSnackBar(SnackBar(content: Text(petImportProblemText(l10n, error))));
+  } on Object {
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.botsPetImportStorage)));
+  } finally {
+    if (zip != null) unawaited(zip.delete().then((_) {}, onError: (_) {}));
+  }
+}
+
+/// 卡带轮播下方的等价入口:网格删掉后,不显示与导入不能跟着丢——
+/// 选宠走卡带,这两样留在这里.导入的宠物选中后是桌宠(不在卡带排里),
+/// 长按删除仍在桌宠长按菜单的网格里.
+class PetNoneImportRow extends ConsumerStatefulWidget {
+  const PetNoneImportRow({super.key});
+
+  @override
+  ConsumerState<PetNoneImportRow> createState() => _PetNoneImportRowState();
+}
+
+class _PetNoneImportRowState extends ConsumerState<PetNoneImportRow> {
+  bool _importing = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final hidden = ref.watch(petPrefsProvider.select((p) => p.packId)) == noPetId;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            ChoiceChip(
+              key: const ValueKey('pet_home_none'),
+              label: Text(l10n.botsPetNone),
+              selected: hidden,
+              onSelected: (_) =>
+                  unawaited(ref.read(petPrefsProvider.notifier).setPack(noPetId, name: petNames[noPetId])),
+            ),
+            const SizedBox(width: 12),
+            ActionChip(
+              key: const ValueKey('pet_home_import'),
+              avatar: _importing
+                  ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Icon(AppIcons.add, size: 18, color: theme.colorScheme.onSurfaceVariant),
+              label: Text(l10n.botsPetImport),
+              onPressed: _importing
+                  ? null
+                  : () async {
+                      setState(() => _importing = true);
+                      try {
+                        await importPetPack(
+                          context,
+                          ref,
+                          onPicked: (id) {
+                            final pack = ref.read(petPackProvider(id)).value;
+                            unawaited(
+                              ref.read(petPrefsProvider.notifier).setPack(id, name: pack?.displayName ?? petNames[id]),
+                            );
+                          },
+                        );
+                      } finally {
+                        if (mounted) setState(() => _importing = false);
+                      }
+                    },
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            l10n.botsPetImportHint,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+          ),
+        ),
+      ],
     );
   }
 }

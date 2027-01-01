@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../theme/theme.dart';
 
 import '../../l10n/l10n.dart';
 import '../../state/sticky_todos.dart';
@@ -116,7 +117,7 @@ class StickyTodoNoteCard extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
                               AnimatedDefaultTextStyle(
-                                duration: const Duration(milliseconds: 260),
+                                duration: AppMotion.of(context, AppMotion.emphasized),
                                 curve: Curves.easeOut,
                                 style: TextStyle(
                                   color: StickyTodoPaperColors.ink,
@@ -178,11 +179,11 @@ class StickyTodoNoteCard extends StatelessWidget {
                 child: IgnorePointer(
                   child: AnimatedScale(
                     scale: todo.done ? 1 : 1.45,
-                    duration: const Duration(milliseconds: 280),
+                    duration: AppMotion.of(context, AppMotion.collapse),
                     curve: Curves.easeOutBack,
                     child: AnimatedOpacity(
                       opacity: todo.done ? 1 : 0,
-                      duration: const Duration(milliseconds: 220),
+                      duration: AppMotion.of(context, AppMotion.standard),
                       curve: Curves.easeOut,
                       child: Transform.rotate(
                         angle: 0.16,

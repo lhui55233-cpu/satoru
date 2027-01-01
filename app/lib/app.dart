@@ -16,6 +16,7 @@ import 'remote/remote_background.dart';
 import 'state/app_info.dart';
 import 'state/exec_host_bridge_state.dart' show execHostBridgeStatusProvider;
 import 'state/appearance_state.dart';
+import 'state/dsh_control_state.dart' show sideChatRecoveryProvider;
 import 'state/engine_locale_sync.dart' show engineLocaleSyncProvider;
 import 'state/live_activity_state.dart' show liveActivityProvider;
 import 'state/locale_state.dart';
@@ -255,6 +256,8 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     // The engine writes Timeline task trees in its locale preference's
     // language; seed it from the app's when nobody set one.
     if (widget.home == null) ref.watch(engineLocaleSyncProvider);
+    // 杀 App 后 running 旁聊的结论盯梢恢复,补发不双发。
+    if (widget.home == null) ref.watch(sideChatRecoveryProvider);
     // Only Android's native phone control knows her sessions.
     if (Platform.isAndroid) {
       ref.watch(phoneOperatorBridgeProvider);

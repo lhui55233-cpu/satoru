@@ -495,6 +495,33 @@ typedef _AlertSession = ({String? title, bool isSubagent, String? parentSessionI
 _AlertSession _alertSession(SessionSummary session) =>
     (title: session.title, isSubagent: session.isSubagent, parentSessionId: session.parentSessionId);
 
+/// One row per session id from a `session/list`, for both list consumers
+/// (the drawer in sessions_state.dart and the tracker below). A duplicated
+/// id keeps exactly one copy — never both, never neither: the non-blank
+/// copy wins (a blank copy would hide a conversation that has content),
+/// then the newest, then the first. Order is first appearance; rows with
+/// no id pass through untouched.
+List<SessionSummary> dedupSessionRows(Iterable<SessionSummary> rows) {
+  final kept = <String, SessionSummary>{};
+  final out = <SessionSummary>[];
+  for (final row in rows) {
+    if (row.sessionId.isEmpty) {
+      out.add(row);
+      continue;
+    }
+    final previous = kept[row.sessionId];
+    if (previous == null) {
+      kept[row.sessionId] = row;
+      out.add(row);
+    } else if ((previous.blank && !row.blank) ||
+        (previous.blank == row.blank && row.updatedAt.isAfter(previous.updatedAt))) {
+      kept[row.sessionId] = row;
+      out[out.indexOf(previous)] = row;
+    }
+  }
+  return out;
+}
+
 class HostAlertTracker {
   HostAlertTracker({
     required this.host,
@@ -502,6 +529,7 @@ class HostAlertTracker {
     required this.onAlert,
     required this.onWithdraw,
     required this.onSessionGone,
+    this.onSessionPresent,
     this.skipApproval,
     this.autoApprove,
     this.onReannounce,
@@ -528,7 +556,17 @@ class HostAlertTracker {
 
   /// A request alert is moot: answered, withdrawn, or gone after a reconnect.
   final void Function(HostRef host, String sessionId, String key) onWithdraw;
+
+  /// Explicit deletion evidence only: a `session/removed` edge, or a deletion
+  /// this app confirmed on the Host ([markSessionGone]). Absence from a
+  /// `session/list` is never this — the engine list skips damaged rows,
+  /// drops both copies of a duplicated id, and omits cold sessions without
+  /// a cwd, so a live conversation can simply not be listed.
   final void Function(HostRef host, String sessionId) onSessionGone;
+
+  /// A conversation is provably alive again (added edge, or present in a
+  /// landed list): any explicit-deletion mark for it is stale.
+  final void Function(HostRef host, String sessionId)? onSessionPresent;
 
   /// True when this device answers [sessionId]'s approvals by itself
   /// (「本对话都允许」): no alert for those.
@@ -578,6 +616,10 @@ class HostAlertTracker {
   bool _disposed = false;
 
   final Map<String, _AlertSession> _sessions = {};
+
+  /// Ids with explicit deletion evidence ([onSessionGone]); cleared when the
+  /// conversation is seen alive again. Never inferred from list absence.
+  final Set<String> _explicitlyGone = {};
   final Map<String, bool> _running = {};
   final Map<String, DateTime> _lastUpdatedAt = {};
   bool _seeded = false;
@@ -661,11 +703,30 @@ class HostAlertTracker {
   /// Explicitly reconciles session list state with the host.
   Future<void> resync() => _resync();
 
-  /// A session list has landed at least once: absence from [_sessions] then
-  /// means the conversation is gone, not merely unknown yet.
+  /// A session list has landed at least once. Says nothing about any one
+  /// conversation: absence from that list is not deletion (see
+  /// [onSessionGone]).
   bool get seeded => _seeded;
 
   bool knowsSession(String sessionId) => _sessions.containsKey(sessionId);
+
+  /// Explicit deletion evidence for [sessionId] (removal edge or a deletion
+  /// this app confirmed), not mere absence from a list.
+  bool isExplicitlyGone(String sessionId) => _explicitlyGone.contains(sessionId);
+
+  /// Records explicit deletion evidence learned outside the event stream
+  /// (this app's own confirmed Host deletion) and drops the session, so a
+  /// list read started before the deletion cannot resurrect it.
+  void markSessionGone(String sessionId) {
+    _explicitlyGone.add(sessionId);
+    _forgetSession(sessionId);
+  }
+
+  /// [sessionId] is alive: drop any explicit-deletion mark for it.
+  void _markPresent(String sessionId) {
+    _explicitlyGone.remove(sessionId);
+    onSessionPresent?.call(host, sessionId);
+  }
 
   /// Drops every trace of [sessionId] (deleted on the Host, however learned).
   void _forgetSession(String sessionId) {
@@ -798,8 +859,9 @@ class HostAlertTracker {
       case SessionAddedEvent(:final summary):
         _sessions[summary.sessionId] = _alertSession(summary);
         _lastUpdatedAt[summary.sessionId] = summary.updatedAt;
+        _markPresent(summary.sessionId);
       case SessionRemovedEvent(:final sessionId):
-        _forgetSession(sessionId);
+        markSessionGone(sessionId);
         onSessionGone(host, sessionId);
       default:
         break;
@@ -995,7 +1057,7 @@ class HostAlertTracker {
     try {
       final List<SessionSummary> list;
       try {
-        list = await source.listSessions();
+        list = dedupSessionRows(await source.listSessions());
       } catch (_) {
         return;
       }
@@ -1011,6 +1073,10 @@ class HostAlertTracker {
         final prevUpdatedAt = _lastUpdatedAt[s.sessionId];
         _lastUpdatedAt[s.sessionId] = s.updatedAt;
         _sessions[s.sessionId] = _alertSession(s);
+        // Present in a landed list: alive, whatever was marked before. Rows
+        // a live event touched during the listing are skipped above, so a
+        // pre-deletion snapshot cannot clear a fresh deletion mark.
+        _markPresent(s.sessionId);
         if (!s.running && !s.isSubagent && !s.blank && _isExternalCold(s)) {
           externalCold.add(s);
         }
@@ -1041,17 +1107,11 @@ class HostAlertTracker {
           _awaitingTurn.remove(s.sessionId);
         }
       }
-      // A known conversation missing from a landed list is gone — deleted
-      // while disconnected, by another client, or without a removal edge.
-      // Without this its shade notification outlives it and a tap reopens a
-      // ghost. Rows touched by a live event during the listing are newer
-      // than this snapshot and stay.
-      final present = {for (final s in list) s.sessionId};
-      for (final id in _sessions.keys.where((id) => !present.contains(id)).toList()) {
-        if ((_statusRevision[id] ?? 0) > revision) continue;
-        _forgetSession(id);
-        onSessionGone(host, id);
-      }
+      // A known conversation missing from this list stays known: absence is
+      // not deletion (see onSessionGone — damaged rows are skipped,
+      // duplicated ids dropped, cold sessions without a cwd omitted), so
+      // its notification is not withdrawn and a tap still opens it. Only a
+      // removal edge or a confirmed deletion forgets a session.
       if (externalCold.length > 1) {
         externalCold.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       }
@@ -1102,10 +1162,12 @@ class HostAlertTracker {
     if (known != null) return known;
     _listing ??= () async {
       try {
-        for (final s in await source.listSessions()) {
+        for (final s in dedupSessionRows(await source.listSessions())) {
           _sessions[s.sessionId] = _alertSession(s);
           _lastUpdatedAt.putIfAbsent(s.sessionId, () => s.updatedAt);
           _running.putIfAbsent(s.sessionId, () => s.running);
+          // No _markPresent here: this listing has no live-event revision
+          // guard, so a pre-deletion snapshot must not clear a deletion mark.
         }
       } catch (_) {
         // Unknown stays unknown: treated as a top-level session.

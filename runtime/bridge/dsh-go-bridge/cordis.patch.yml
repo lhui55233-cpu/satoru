@@ -188,3 +188,7 @@
           - id: tool-plugin-market
             name: '@deepseek-ai/dsh-plugin-market/tools'
             disabled: true
+# 历史会话检索首次搜索要建内存索引,大历史 30 秒默认上限不够;给足两分钟。
+- id: optional-tool-session-query
+  config:
+    searchTimeoutMs: 120000

@@ -1137,6 +1137,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                             onDismissQuestion: controller.dismissQuestion,
                             onOpenSubagent: _openLane,
                             onQuote: _quote,
+                            onEditResend: (text) => _controller.send(text),
                             onSecondLook: ref.watch(secondLookProvider(view.backendId)).isEmpty
                                 ? null
                                 : () => unawaited(_secondLook(view.backendId)),
