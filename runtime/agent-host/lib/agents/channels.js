@@ -625,10 +625,14 @@ export class ModelChannels {
       channel = store.channels.find(ch => owned.includes(nativeId(ch, 'acp:pi')));
     } else if (isAcpBound(backendId)) {
       const id = store.bindings[backendId];
-      if (id) channel = store.channels.find(ch => ch.id === id);
+      if (id) {
+        channel = store.channels.find(ch => ch.id === id);
+        if (!channel) throw new AgentError('unknown-channel', 'the selected ACP channel no longer exists');
+      }
     }
     if (!channel) return null;
     const key = this.#key(channel);
+    if (!key && isAcpBound(backendId)) throw new AgentError('missing-key', 'the selected ACP channel has no saved key');
     if (!key) return null;
     return this.#resolvedEntry(channel, key, store.channels);
   }

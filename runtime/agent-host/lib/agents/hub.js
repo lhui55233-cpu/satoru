@@ -444,7 +444,7 @@ export class AgentHub {
       mcpServers,
       // ACP backends receive synthesized cliEnv through their live `spec.env` Proxy
       // so `catalog` keeps observing dynamic API-key and channel switches.
-      ...(isAcp ? { acp: acpPolicy(backendId, this.#dataRoot, this.#dataDir(backendId), required) } : { env }),
+      ...(isAcp ? { acp: acpPolicy(backendId, this.#dataRoot, this.#dataDir(backendId), required, logger) } : { env }),
       ...(envSnapshot?.loginPath !== undefined ? { loginPath: envSnapshot.loginPath } : {}),
       ...(overridePath ? { executableOverride: overridePath } : {}),
       // proot has neither bubblewrap nor Landlock.
@@ -1709,7 +1709,8 @@ export class AgentHub {
     const permissions = this.#capability(key, 'permissions', 'has no permission prompts'), live = this.#require(key);
     if (live.settled.has(requestId)) return { already: live.settled.get(requestId) };
     const request = live.pendingPermissions.get(requestId);
-    if (decision.kind === 'allow-always' && ((!request && kindOf(live.backendId) === 'acp') || (request && approvalAction(request) !== 'tool'))) {
+    const single = request ? approvalAction(request) !== 'tool' : kindOf(live.backendId) === 'acp';
+    if (single && decision.kind === 'allow-always') {
       throw new AgentError('approval-once-required', 'this action requires individual approval');
     }
     permissions.respond(requestId, decision);
@@ -2058,15 +2059,12 @@ export class AgentHub {
     }
   }
 
-  /**
-   * Intercepts auto-approved tool permissions before asks/publish so cards never flicker,
-   * and keeps delayed `session.ready` / native mode chatter from stomping `desiredMode`.
-   */
   #progress(id, state, automatic) {
     try { this.activity.update(id, state, automatic); }
     catch (error) { this.#logger?.warn?.('agents: ' + error.code); }
   }
 
+  // Resolve eligible requests before publishing, so no card flickers.
   #filterModeEvents(live, batch) {
     const out = [];
     for (const event of batch) {
@@ -2080,13 +2078,17 @@ export class AgentHub {
           live.session.capabilities.permissions?.respond(request.requestId, { kind: 'reject' });
           continue;
         }
-        if (live.autoApprove && isAutoApprovablePermission(event.request) && live.session.capabilities.permissions) {
+        if (live.autoApprove && isAutoApprovablePermission(request) && live.session.capabilities.permissions) {
           const { requestId } = event.request;
           live.autoApprovedIds.add(requestId);
           try {
             const result = live.session.capabilities.permissions.respond(requestId, { kind: 'allow-once' });
             Promise.resolve(result).catch(error => {
-              live.autoApprovedIds.delete(requestId);
+              if (live.autoApprovedIds.delete(requestId) && this.#live.get(live.key) === live) {
+                live.pendingPermissions.set(requestId, request);
+                this.#updateAsks(live, [event]);
+                this.#publish(live, [event]);
+              }
               this.#logger?.warn?.(`agents: ${live.key} auto-approve failed (${cleanAgentDiagnostic(error?.message ?? error)})`);
             });
             continue;

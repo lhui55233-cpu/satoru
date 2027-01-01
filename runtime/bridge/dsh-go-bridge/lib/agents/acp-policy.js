@@ -11,7 +11,7 @@ const ownKeys = {
   'acp:dsh': ['DSH_HOME'],
 };
 
-export const secretName = /(?:api[-_ ]?key|token|auth(?:orization)?$|password|passwd|credential|cookie|secret|private[-_ ]?key|密钥|秘钥|令牌)/i;
+export const secretName = /(?:api[-_ ]?key|access[-_ ]?key|token(?!s)|auth(?:orization)?$|password|passwd|credential|cookie|secret|private[-_ ]?key|密钥|秘钥|令牌)/i;
 export const secretValue = /(?:\b(?:sk|msk)-[\w-]{8,}|\bBearer\s+\S+|(?:api[-_ ]?key|password|token|secret)\s*[:=]\s*\S+)/i;
 
 export function requireAcp(required, available) {
@@ -45,11 +45,12 @@ function confined(file, args, cwd, home, dataRoot) {
   return [bwrap, flags];
 }
 
-export function acpPolicy(backendId, dataRoot, dataDir, required = []) {
+export function acpPolicy(backendId, dataRoot, dataDir, required = [], logger) {
   const filesystem = required.includes('filesystem');
   const custom = backendId.startsWith('acp:custom-');
   const home = join(dataDir, 'home');
   return {
+    filesystem,
     // Catalog processes start long after detection. Read current environment
     // bindings at launch, preserving the adapter's snapshot for live sessions.
     get base() {
@@ -85,7 +86,7 @@ export function acpPolicy(backendId, dataRoot, dataDir, required = []) {
       // workers even when the leader exits spontaneously with pipes open.
       if (group && child.pid) child.once('exit', () => {
         try { process.kill(-child.pid, 'SIGKILL'); }
-        catch (error) { if (error.code !== 'ESRCH') options.onError?.(error); }
+        catch (error) { if (error.code !== 'ESRCH') logger?.warn?.('ACP process group cleanup failed: ' + error.code); }
       });
       return child;
     },

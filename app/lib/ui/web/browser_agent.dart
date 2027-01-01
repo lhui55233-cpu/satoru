@@ -375,7 +375,8 @@ abstract final class BrowserAgent {
     const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
   };
-  const labelOf = (el) => (el.getAttribute('aria-label') || el.innerText || el.value || el.title || '')
+  const labelOf = (el) => (el.getAttribute('aria-label') || el.innerText
+    || (['button', 'submit'].includes(el.type) && el.value) || el.title || '')
     .replace(/\\s+/g, ' ').trim();
   let target = null;
   if (wantSelector) {
@@ -397,6 +398,7 @@ abstract final class BrowserAgent {
   const label = labelOf(target) || wantSelector || '';
   const control = target.closest('button,input,[role="button"],label') || target;
   const submit = control.form || control.closest('form') || ['submit', 'image'].includes(control.type)
+    || control.control?.form || control.hasAttribute('formaction')
     || new RegExp(${jsonEncode(submitClickPattern)}, 'i').test(labelOf(control));
   if (!$confirmed && submit) return JSON.stringify({ ok: false, confirm: true });
   target.scrollIntoView({ block: 'center' });

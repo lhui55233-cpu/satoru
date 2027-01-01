@@ -28,5 +28,9 @@ export function acpHooks(source) {
   }
   hook('const withHost = host.env === void 0 ? normalizeEnv(process.env) : normalizeEnv(process.env, host.env);',
     'const withHost = normalizeEnv(host.acp?.base ?? process.env, host.env);');
+  // Version probing launches an executable too. A strict open must not
+  // probe outside the mount namespace before the real child starts.
+  hook('if (detected?.command !== command && spec.versionArgs !== void 0)',
+    'if (!host.acp?.filesystem && detected?.command !== command && spec.versionArgs !== void 0)');
   return Buffer.from(source);
 }

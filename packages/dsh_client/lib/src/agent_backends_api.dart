@@ -611,6 +611,7 @@ class AgentSessionCapabilities {
     Object? effort = _keep,
     List<AgentCommand>? commands,
   }) => AgentSessionCapabilities(
+    acp: acp,
     permissions: permissions,
     questions: questions,
     imageLimits: imageLimits,
@@ -875,7 +876,8 @@ class AgentChannel {
     if (requiredFeatures.isNotEmpty) {
       // Older hosts ignore unknown fields. Never open there under a false
       // promise of confinement.
-      await request('acp-policy', const {});
+      final policy = asMapOrEmpty(await request('acp-policy', const {}));
+      if (policy['version'] != 1) throw const FormatException('Unsupported ACP policy version');
       args['requireAcp'] = requiredFeatures;
     }
     return _attachment('open', args);
@@ -883,7 +885,12 @@ class AgentChannel {
 
   Future<List<JsonMap>> activity({String? key}) async {
     final result = asMapOrEmpty(await request('agent-activity', {'key': ?key}));
-    return asListOrEmpty(result['entries']).map(asMapOrEmpty).toList(growable: false);
+    return [
+      for (final entry in asListOrEmpty(result['entries']).map(asMapOrEmpty))
+        if (entry['session'] case final String id when id.length >= 8 && entry['source'] is String &&
+            entry['updatedAt'] is int && asEpochMs(entry['updatedAt']) != null)
+          entry,
+    ];
   }
 
   Future<AgentAttachment> attach(String key) => _attachment('attach', {'key': key});

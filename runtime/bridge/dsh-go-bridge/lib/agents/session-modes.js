@@ -80,7 +80,8 @@ function parse(raw) {
 // localized title with the actual action nested in rawInput.
 export function approvalAction(request) {
   const input = request.input ?? request.params;
-  const names = [request.action, input?.action, input?.params?.action, request.toolName, request.displayName];
+  const names = [request.action, input?.action, input?.params?.action, input?.arguments?.action,
+    input?.tool, input?.name, request.toolName, request.displayName];
   for (const name of names) {
     if (typeof name !== 'string') continue;
     const id = name.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().replace(/[ .:/-]+/g, '_');

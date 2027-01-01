@@ -29292,7 +29292,7 @@ function createAcpBackend(spec, hostId) {
       const located = resolveAcpExecutable(spec.command, cwd, env, host.executableOverride);
       const command = located?.executablePath ?? cleanOverride(host.executableOverride) ?? spec.command;
       let version = detected?.command === command ? detected.version : void 0;
-      if (detected?.command !== command && spec.versionArgs !== void 0) {
+      if (!host.acp?.filesystem && detected?.command !== command && spec.versionArgs !== void 0) {
         const fastVersion = located === void 0 ? void 0 : fastPackageVersion(located, spec.versionArgs);
         if (fastVersion !== void 0) {
           version = fastVersion;

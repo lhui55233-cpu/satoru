@@ -27,6 +27,8 @@
     "lib/native/*.js",
     "lib/exec-hosts/*.js",
     "lib/agents/*.js",
+    "lib/control/*.js",
+    "lib/cockpit/*.js",
     "lib/hive/*.js",
     "lib/terminals/*.js",
     "lib/vendor/agent-backends",

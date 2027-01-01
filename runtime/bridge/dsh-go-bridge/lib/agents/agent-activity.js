@@ -79,10 +79,10 @@ export class AgentActivity {
     this.#store([next, ...rows.filter(item => item !== row)]);
   }
 
-  interrupt(key, tasksOnly = false) {
+  interrupt(key) {
     const session = digest(key);
     const rows = this.#read();
-    const affected = row => row.session === session && active.has(row.state) && (!tasksOnly || row.type === 'task');
+    const affected = row => row.session === session && active.has(row.state);
     if (rows.some(affected)) this.#store(rows.map(row => affected(row) ? { ...row, state: 'interrupted', updatedAt: Date.now() } : row));
   }
 }
