@@ -1,7 +1,24 @@
-// 旧陪聊通道的遗留识别:生成中她的新话已改回原文 steer 进主回合
-// (见 chat_state.send),不再分流隐藏会话、不再注入结论注记——注记
-// 回合结束后 queue 投递会新开一轮,迟到注记还会盖过她的话。这里只留
-// 两件事:明确叫停的识别,以及旧日志里陪聊提示词/注记的隐藏与还原。
+// 原话仍走 steer。回复通知只用于展示和主回合去重，没收到就由主模型回复。
+import 'dart:convert';
+
+import 'package:dsh_client/dsh_client.dart';
+
+const companionReplySource = 'satoru-companion-reply';
+const companionReplyPrefix = 'companion-lane:rpc:';
+
+AssistantChatItem? companionReply(Message message, {int? seq, DateTime? time}) {
+  if (message.source.kind != companionReplySource) return null;
+  try {
+    final data = jsonDecode(message.text);
+    if (data case {'requestId': final String id, 'reply': final String reply}
+        when id.isNotEmpty && reply.trim().isNotEmpty) {
+      return AssistantChatItem(id: '$companionReplyPrefix$id', seq: seq, time: time, text: reply, reasoning: '');
+    }
+  } on FormatException {
+    // A broken notice must never expose its internal instructions.
+  }
+  return null;
+}
 
 /// 陪聊结论注记的标记:旧日志里主对话隐藏,问答靠它还原显示。
 const companionInjectMarker = '[satoru-companion]';

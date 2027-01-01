@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../../state/artifacts.dart';
 import '../../state/chat_state.dart';
 import '../../state/companion_lane.dart'
-    show isCompanionInject, isCompanionInternalText, isCompanionPrompt, parseCompanionInject;
+    show companionReplyPrefix, isCompanionInject, isCompanionInternalText, isCompanionPrompt, parseCompanionInject;
 import '../../state/proactive_greetings.dart' show isBuiltInSetupMessage;
 import '../../state/turn_failure_text.dart';
 import 'tool_view.dart';
@@ -561,18 +561,24 @@ List<ChatRow> deriveRows({
   )) {
     // 陪聊注记还原成问答气泡(重启后本地气泡没了也不丢记录);
     // 本地气泡还在时同文注记跳过,免重复。引擎注记照旧隐藏。
-    final localCompanionTexts = {
-      for (final item in items)
-        if (item is UserChatItem && item.sourceKind == 'companion-lane') item.text,
-    };
+    // 一条已显示的本地气泡只抵消随后的一条同文注记，不能吃掉历史问答。
+    final unmatched = <String, int>{};
     final expanded = <ChatItem>[];
     for (final item in items) {
+      if (item is UserChatItem && item.sourceKind == 'companion-lane') {
+        unmatched.update(item.text, (n) => n + 1, ifAbsent: () => 1);
+      }
       if (item is UserChatItem && engineNoteSources.contains(item.sourceKind)) continue;
       // 陪聊提示词整条不进消息流(它的回复照常显示);注记走下面的还原。
       if (item is UserChatItem && isCompanionPrompt(item.text)) continue;
       if (item is UserChatItem && isCompanionInject(item.text)) {
         final parsed = parseCompanionInject(item.text);
-        if (parsed == null || localCompanionTexts.contains(parsed.userText)) continue;
+        if (parsed == null) continue;
+        final count = unmatched[parsed.userText] ?? 0;
+        if (count > 0) {
+          unmatched[parsed.userText] = count - 1;
+          continue;
+        }
         expanded.add(
           UserChatItem(
             seq: item.seq,
@@ -978,8 +984,13 @@ List<ChatRow> deriveRows({
     NoticeChatItem(:final seq) => seq,
   };
 
+  final replies = <String, AssistantChatItem>{};
   for (var i = 0; i < items.length; i++) {
     final item = items[i];
+    if (item is AssistantChatItem && item.id.startsWith(companionReplyPrefix)) {
+      replies[item.id.substring(companionReplyPrefix.length)] = item;
+      continue;
+    }
     // 陪聊气泡:本地合并的即时问答,不属于主回合——不切轮、不进折叠,
     // 原样成行排在它发送的位置,后台过程照常在它前后展开/收起。
     if (item is UserChatItem && item.sourceKind == 'companion-lane') {
@@ -988,7 +999,8 @@ List<ChatRow> deriveRows({
       pieceEnd = rows.length;
       continue;
     }
-    if (item is AssistantChatItem && item.id.startsWith('companion-lane:')) {
+    if (item is AssistantChatItem &&
+        (item.id.startsWith('companion-lane:') || item.id.startsWith('companion-restored:'))) {
       flushTools();
       rows.add(AssistantRow(item));
       pieceEnd = rows.length;
@@ -1119,6 +1131,22 @@ List<ChatRow> deriveRows({
       );
     } else {
       settled.add(row);
+    }
+  }
+  // 先完成主回合折叠和脚注，再按 requestId 把回复贴到对应插话。
+  // 同一通知从 inbox 过渡到日志只渲染一次，撤回或隐藏后不留孤儿回复。
+  if (replies.isNotEmpty) {
+    for (var i = settled.length - 1; i >= 0; i--) {
+      final id = switch (settled[i]) {
+        UserRow(:final item) => item.requestId,
+        PendingRow(:final prompt) when !prompt.failed && !prompt.queued => prompt.requestId,
+        _ => null,
+      };
+      final reply = replies.remove(id);
+      if (reply != null) {
+        if (settled[i] case UserRow(:final item)) settled[i] = UserRow(item);
+        settled.insert(i + 1, AssistantRow(reply));
+      }
     }
   }
   final merged = _mergeConsecutiveProcessRows(_mergeRepeatedFailures(settled));

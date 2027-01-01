@@ -3,9 +3,9 @@
 // 「会打断」)。这里在真人插话进 next-step 时,紧跟注入一条合成提醒:
 // 先回她一句,再继续原任务;她明确改方向/叫停时以她为准。
 // 合成消息 source.kind=steer-reply,壳侧按 engine note 隐藏,不上屏。
-// 注意:这仍是步间生效——长工具执行中没有步边界,回话要等工具回来;
-// 真正的并行回话需要独立陪聊通道,不在这里假装。
+// 闲聊可先由无工具的短回复接住；失败仍由主回合回复。
 
+import { mountCompanionReplies } from "./companion/instant-reply.js";
 import { randomUUID } from "node:crypto";
 
 export const STEER_REPLY_TEXT =
@@ -26,21 +26,23 @@ export function steerReplyMessage() {
 
 /**
  * Mount on the bridge ctx. A human message landing in next-step while a
- * turn is open is an interjection; the first one per turn gets the
+ * turn is open is an interjection; each gets a
  * reply-then-continue reminder injected right behind it.
  * `skips(agent)` excludes companion sessions.
  */
 export function mountSteerReply(ctx, { skips = () => false } = {}) {
+  const companion = mountCompanionReplies(ctx);
   const openTurns = new Map(); // session -> turn
   ctx.on("session/event", (session, event) => {
     if (event?.type === "turn/start") openTurns.set(session, event.data?.turn ?? null);
     if (event?.type === "turn/end") {
+      companion.stop(session);
       openTurns.delete(session);
     }
   });
   ctx.on("session/disposed", (session) => {
     openTurns.delete(session);
-    reminded.delete(session);
+    companion.stop(session);
   });
   ctx.on("agent/inbox/inserted", ({ agent, message }) => {
     if (!agent || message?.source?.kind !== "user") return;
@@ -56,6 +58,8 @@ export function mountSteerReply(ctx, { skips = () => false } = {}) {
     if (!Array.isArray(nextStep) || !nextStep.some((m) => m.id === message.id)) return;
     // 连发每条插话都先回:每条都注入提醒,不再一轮只提醒一次。
     agent.inject(steerReplyMessage());
+    // A provider failure must not consume the steer or interrupt the main turn.
+    void companion.reply(agent, message, text).catch(() => {});
   });
   return { openTurns };
 }

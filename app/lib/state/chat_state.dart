@@ -80,6 +80,7 @@ const engineNoteSources = {
   // 「先回一句再继续原活」提醒,都是给模型的合成话,不上屏。
   'turn-continuation',
   'steer-reply',
+  companionReplySource,
   // dsh-user-approval: 「权限」 switched (ApprovalService.setPolicy).
   'user-approval',
   // dsh-plan-mode: plan mode switched on or off (form `notice`).
@@ -572,7 +573,9 @@ class ChatController extends Notifier<ChatState> {
   ChatController(this.sessionId);
 
   final String sessionId;
-  final ChatTranscript _transcript = ChatTranscript();
+  final ChatTranscript _transcript = ChatTranscript(
+    projectNotice: (event) => companionReply(event.message, seq: event.seq, time: event.time),
+  );
   Map<String, ApprovalRequest>? _approvalsMap;
   List<ApprovalRequest> _approvalsList = const [];
   Map<String, UserQuestionRequest>? _questionsMap;
@@ -924,7 +927,13 @@ class ChatController extends Notifier<ChatState> {
     if (client != null) _listen(client, ref.read(runPulseProvider(sessionId)));
   }
 
-  List<ChatItem> _mergedItems() => _transcript.items;
+  List<ChatItem> _mergedItems() {
+    final replies = [
+      for (final queued in _transcript.inbox)
+        if (queued.steering) ?companionReply(queued.message),
+    ];
+    return replies.isEmpty ? _transcript.items : [..._transcript.items, ...replies];
+  }
 
   /// The loaded conversation without its live parts (running, approvals,
   /// questions), across a new or a lost connection.
