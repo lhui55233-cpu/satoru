@@ -4,7 +4,7 @@ function clone(value) {
 
 function taskDue(task, nowMs) {
   if (task.enabled !== true) return false;
-  if (task.status === 'running') return false;
+  if (task.status === 'running' || task.status === 'cancelled' || task.cancelRequested) return false;
   if (task.nextRunAt && Date.parse(task.nextRunAt) <= nowMs) return true;
   if (task.trigger?.kind === 'startup') return task.lastRunAt == null;
   return false;
@@ -35,13 +35,15 @@ export function createWakeupScheduler({ now = Date.now, runTask } = {}) {
   }
 
   function dueTasks(at = now()) {
-    return state.enabled ? state.tasks.filter(task => taskDue(task, at)) : [];
+    return state.enabled ? state.tasks.filter(task => taskDue(task, at)
+      && !completed.has(`${task.id}:${task.nextRunAt}`)) : [];
   }
 
   async function run(id, credential) {
     const task = state.tasks.find(item => item.id === id);
     if (!task) throw Object.assign(new Error('wakeup task not found'), { code: 'task-not-found' });
     if (!state.enabled || task.enabled !== true) throw Object.assign(new Error('wakeup task disabled'), { code: 'task-disabled' });
+    if (task.status === 'cancelled' || task.cancelRequested) throw Object.assign(new Error('wakeup task cancelled'), { code: 'task-cancelled' });
     if (leases.has(id)) throw Object.assign(new Error('wakeup task already running'), { code: 'lease-held' });
     const scheduledAt = task.nextRunAt ?? new Date(now()).toISOString();
     const runKey = `${id}:${scheduledAt}`;

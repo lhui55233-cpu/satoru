@@ -23,6 +23,7 @@ export 'src/gateway_api.dart';
 export 'src/agent_team_api.dart';
 export 'src/agent_transcript.dart';
 export 'src/carrier.dart';
+export 'src/cockpit_api.dart';
 export 'src/client_inventory_api.dart';
 export 'src/companion_api.dart';
 export 'src/companion_auxiliary_api.dart';

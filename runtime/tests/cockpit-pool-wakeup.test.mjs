@@ -70,3 +70,18 @@ test('unknown quota does not pass a positive floor', () => {
   assert.equal(selected.account.id, 'b');
   assert.deepEqual(selected.candidates.map(item => item.id), ['b']);
 });
+
+test('only new occurrences are due, and cancelled requests cannot be replayed', async () => {
+  let calls = 0;
+  const scheduler = createWakeupScheduler({now: () => 3000, runTask: async () => { calls++; }});
+  const schedule = time => scheduler.setState({tasks:[{id: 'a', enabled: true, nextRunAt: new Date(time).toISOString()}]});
+  schedule(1000);
+  await scheduler.run('a');
+  assert.deepEqual(scheduler.dueTasks(), []);
+  schedule(2000);
+  assert.equal(scheduler.dueTasks().length, 1);
+  scheduler.cancel('a');
+  assert.deepEqual(scheduler.dueTasks(), []);
+  await assert.rejects(scheduler.run('a'), {code:'task-cancelled'});
+  assert.equal(calls, 1);
+});
