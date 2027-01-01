@@ -27,12 +27,12 @@ enum DshAppPhase {
   /// Drawn.
   ready,
 
-  /// The renderer died (every WebView of the app shares it): reopen.
+  /// The renderer stopped or the main document failed. Reopen to retry.
   gone,
 }
 
 abstract final class DshAppTiming {
-  /// Reveal anyway this long after load (a CDN that never answers).
+  /// A document that never finished or painted can be retried.
   static const revealAtMost = Duration(seconds: 8);
 
   /// Reveal this long after the page finished loading, where no console
@@ -98,6 +98,9 @@ class DshAppSession extends ChangeNotifier {
   WebViewGuard? _guard;
   WebFileChooser? _files;
 
+  bool get loadFailed => _loadFailed;
+  bool _loadFailed = false;
+
   DshAppPhase get phase => _phase;
   DshAppPhase _phase = DshAppPhase.loading;
 
@@ -159,7 +162,11 @@ class DshAppSession extends ChangeNotifier {
 
   Future<void> _open() async {
     final controller = _controller = WebViewController(onPermissionRequest: (r) => unawaited(r.deny()));
-    final guard = _guard = WebViewGuard(onGone: _onGone);
+    final guard = _guard = WebViewGuard(
+      onGone: (crashed) {
+        if (_current(controller)) _onGone(crashed);
+      },
+    );
     final files = _files = WebFileChooser(canChoose: () => _phase == DshAppPhase.ready && shown);
     await Future.wait([
       _quiet(() => controller.setJavaScriptMode(JavaScriptMode.unrestricted)),
@@ -167,8 +174,10 @@ class DshAppSession extends ChangeNotifier {
       _quiet(() => controller.enableZoom(false)),
       _quiet(() => controller.setOverScrollMode(WebViewOverScrollMode.never)),
       _quiet(() async {
-        await controller.setOnConsoleMessage(_onConsole);
-        _measures = true;
+        await controller.setOnConsoleMessage((message) {
+          if (_current(controller)) _onConsole(message);
+        });
+        if (_current(controller)) _measures = true;
       }),
       _quiet(() => controller.setOnJavaScriptAlertDialog(_alert)),
       _quiet(() => controller.setOnJavaScriptConfirmDialog(_confirm)),
@@ -177,7 +186,11 @@ class DshAppSession extends ChangeNotifier {
       _quiet(
         () => controller.setNavigationDelegate(
           NavigationDelegate(
-            onNavigationRequest: _onNavigation,
+            onNavigationRequest: (request) =>
+                _current(controller) ? _onNavigation(request) : NavigationDecision.prevent,
+            onWebResourceError: (error) {
+              if (error.isForMainFrame == true) _failLoad(controller);
+            },
             onPageStarted: (url) {
               files.invalidate();
               _onPageStarted(controller, url);
@@ -202,7 +215,7 @@ class DshAppSession extends ChangeNotifier {
     _load();
   }
 
-  bool _current(WebViewController controller) => !_disposed && controller == _controller;
+  bool _current(WebViewController controller) => !_disposed && controller == _controller && _phase != DshAppPhase.gone;
 
   static Future<void> _quiet(Future<void> Function() call) async {
     try {
@@ -220,15 +233,27 @@ class DshAppSession extends ChangeNotifier {
     _linksMuted = false;
     _revealTimer?.cancel();
     _loadedTimer?.cancel();
-    _revealTimer = Timer(DshAppTiming.revealAtMost, _reveal);
+    final current = controller;
+    final nonce = _nonce;
+    _revealTimer = Timer(DshAppTiming.revealAtMost, () => _failLoad(current));
     final html = dshAppDocument(source, look: _look, nonce: _nonce, hidden: _hidden);
-    unawaited(_quiet(() => controller.loadHtmlString(html, baseUrl: origin.toString())));
+    unawaited(
+      Future.sync(() => current.loadHtmlString(html, baseUrl: origin.toString())).catchError((Object error) {
+        if (nonce == _nonce) _failLoad(current);
+      }),
+    );
     notifyListeners();
   }
 
   /// A main-frame document that isn't the app's (Android starts a POST
   /// navigation without asking): the app comes back, under its policy. Twice
   /// in a row, it stops on a blank page instead.
+  void _failLoad(WebViewController controller) {
+    if (!_current(controller) || _phase != DshAppPhase.loading) return;
+    _loadFailed = true;
+    _onGone(false);
+  }
+
   void _onPageStarted(WebViewController controller, String url) {
     if (!_current(controller) || !dshAppLeftOrigin(origin, url)) return;
     final now = DateTime.now();
@@ -249,6 +274,7 @@ class DshAppSession extends ChangeNotifier {
     if (_current(controller)) unawaited(_quiet(() => controller.runJavaScript(dshAppQuietScript(_hidden))));
     if (!_current(controller) || _phase != DshAppPhase.loading) return;
     _loadedTimer?.cancel();
+    _revealTimer?.cancel();
     _loadedTimer = Timer(DshAppTiming.revealAfterLoad, _reveal);
   }
 
@@ -396,10 +422,12 @@ class DshAppSession extends ChangeNotifier {
   void reload() {
     if (_disposed) return;
     if (_phase == DshAppPhase.gone) {
+      _loadFailed = false;
+      _measures = false;
       _phase = DshAppPhase.loading;
       _errors.clear();
-      notifyListeners();
       start();
+      notifyListeners();
       return;
     }
     _load();

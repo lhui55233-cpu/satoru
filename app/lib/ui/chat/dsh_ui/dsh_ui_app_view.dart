@@ -478,7 +478,10 @@ class _DshAppLiveState extends State<DshAppLive> {
     } else if (session.phase == DshAppPhase.gone) {
       body = SizedBox(
         height: _height,
-        child: RendererGone(label: l10n.viewAppClosed, onReopen: session.reload),
+        child: RendererGone(
+          label: session.loadFailed ? l10n.featuresLoadFailed : l10n.viewAppClosed,
+          onReopen: session.reload,
+        ),
       );
     } else {
       body = _live(session);

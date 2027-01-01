@@ -228,7 +228,10 @@ class _DshAppPageState extends State<DshAppPage> {
               ),
               Expanded(
                 child: session.phase == DshAppPhase.gone
-                    ? RendererGone(label: l10n.viewAppClosed, onReopen: session.reload)
+                    ? RendererGone(
+                        label: session.loadFailed ? l10n.featuresLoadFailed : l10n.viewAppClosed,
+                        onReopen: session.reload,
+                      )
                     : Stack(
                         fit: StackFit.expand,
                         children: [

@@ -23,6 +23,7 @@ class _SpaceForm<T> extends StatefulWidget {
 }
 
 class _SpaceFormState<T> extends State<_SpaceForm<T>> {
+  final _form = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _content = TextEditingController();
   bool _saving = false;
@@ -36,7 +37,7 @@ class _SpaceFormState<T> extends State<_SpaceForm<T>> {
   }
 
   Future<void> _save() async {
-    if (_saving || _title.text.trim().isEmpty) return;
+    if (_saving || !_form.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
       final id = widget.spaceId;
@@ -63,25 +64,29 @@ class _SpaceFormState<T> extends State<_SpaceForm<T>> {
       child: AlertDialog(
         title: Text(space ? l10n.spaceCreate : l10n.spaceAddDoc),
         scrollable: true,
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: space ? const ValueKey('space-create-name') : null,
-              controller: _title,
-              autofocus: true,
-              enabled: !_saving,
-              decoration: InputDecoration(labelText: space ? l10n.spaceName : l10n.spaceDocTitle),
-            ),
-            TextField(
-              key: space ? const ValueKey('space-create-description') : null,
-              controller: _content,
-              enabled: !_saving,
-              maxLines: space ? 1 : 5,
-              decoration: InputDecoration(labelText: space ? l10n.spaceDescription : l10n.spaceDocBody),
-            ),
-            if (_failed) Text(l10n.commonSaveFailedRetry),
-          ],
+        content: Form(
+          key: _form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                validator: (v) => (v ?? '').trim().isEmpty ? l10n.engineFieldRequired : null,
+                key: space ? const ValueKey('space-create-name') : null,
+                controller: _title,
+                autofocus: true,
+                enabled: !_saving,
+                decoration: InputDecoration(labelText: space ? l10n.spaceName : l10n.spaceDocTitle),
+              ),
+              TextField(
+                key: space ? const ValueKey('space-create-description') : null,
+                controller: _content,
+                enabled: !_saving,
+                maxLines: space ? 1 : 5,
+                decoration: InputDecoration(labelText: space ? l10n.spaceDescription : l10n.spaceDocBody),
+              ),
+              if (_failed) Text(l10n.commonSaveFailedRetry),
+            ],
+          ),
         ),
         actions: [
           TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: Text(l10n.commonCancel)),
@@ -177,6 +182,8 @@ class SpacePage extends StatefulWidget {
 class _SpacePageState extends State<SpacePage> {
   final _store = SpacesStore();
   List<SpaceItem>? _items;
+  int _loadId = 0;
+  bool _readFailed = false;
 
   @override
   void initState() {
@@ -185,8 +192,18 @@ class _SpacePageState extends State<SpacePage> {
   }
 
   Future<void> _reload() async {
-    final items = await _store.loadItems(widget.space.id);
-    if (mounted) setState(() => _items = items);
+    final id = ++_loadId;
+    if (_readFailed) setState(() => _readFailed = false);
+    try {
+      final items = await _store.loadItems(widget.space.id);
+      if (mounted && id == _loadId) setState(() => _items = items);
+    } catch (_) {
+      if (!mounted || id != _loadId) return;
+      setState(() {
+        _items = null;
+        _readFailed = true;
+      });
+    }
   }
 
   Future<void> _addDoc() async {
@@ -257,7 +274,17 @@ class _SpacePageState extends State<SpacePage> {
           ),
         ],
       ),
-      body: items == null
+      body: _readFailed
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l10n.featuresLoadFailed),
+                  TextButton(onPressed: _reload, child: Text(l10n.commonRetry)),
+                ],
+              ),
+            )
+          : items == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

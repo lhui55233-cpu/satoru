@@ -21,7 +21,34 @@ import 'sessions_state.dart';
 final proactiveProvider = NotifierProvider<ProactiveController, ProactiveStatus>(ProactiveController.new);
 
 class ProactiveStatus {
-  const ProactiveStatus(this.values, {this.ready = false, this.note = ''});
+  factory ProactiveStatus(Map<String, dynamic> raw, {bool ready = false, String note = ''}) {
+    final values = Map<String, dynamic>.of(raw);
+    var invalid = false;
+    void reject(String key) {
+      invalid = true;
+      values.remove(key);
+    }
+
+    for (final key in ['limit', 'from', 'until', 'unread', 'sent', 'checks', 'last', 'due']) {
+      if (!values.containsKey(key)) continue;
+      final n = values[key];
+      if (n is! int || n < 0 || (key == 'limit' && (n < 1 || n > 6)) || ((key == 'from' || key == 'until') && n > 23)) {
+        reject(key);
+      }
+    }
+    for (final key in ['session', 'pending', 'style', 'day']) {
+      final value = values[key];
+      if (value != null && (value is! String || (key == 'session' && value.trim().isEmpty))) reject(key);
+    }
+    if (invalid) {
+      values.remove('session');
+      values.remove('pending');
+      note = '本机偏好异常，主动消息已暂停。请重新设置并确认绑定。';
+    }
+    return ProactiveStatus._(Map.unmodifiable(values), ready, note);
+  }
+
+  ProactiveStatus._(this.values, this.ready, this.note);
   final Map<String, dynamic> values;
   final bool ready;
   final String note;
@@ -67,7 +94,7 @@ class ProactiveController extends Notifier<ProactiveStatus> {
       });
       unawaited(_load());
     }
-    return const ProactiveStatus({});
+    return ProactiveStatus({});
   }
 
   Future<void> _load() async {
@@ -79,7 +106,7 @@ class ProactiveController extends Notifier<ProactiveStatus> {
       _readIfViewed();
       _arm();
     } catch (_) {
-      if (ref.mounted) state = const ProactiveStatus({}, note: '读取设置失败，主动消息已停用');
+      if (ref.mounted) state = ProactiveStatus({}, note: '读取设置失败，主动消息已停用');
     }
   }
 
@@ -99,11 +126,12 @@ class ProactiveController extends Notifier<ProactiveStatus> {
 
   Future<bool> _save(Map<String, dynamic> edits) async {
     final merged = {...state.values, ...edits};
-    state = ProactiveStatus(merged, ready: true, note: state.note);
+    state = ProactiveStatus(merged, ready: true, note: edits.containsKey('session') ? '' : state.note);
+    final validated = state.values;
     var ok = false;
     _writes = _writes.then((_) async {
       try {
-        ok = await _prefs.setString(_key, jsonEncode(merged));
+        ok = await _prefs.setString(_key, jsonEncode(validated));
       } catch (_) {
         ok = false;
       }
@@ -111,7 +139,7 @@ class ProactiveController extends Notifier<ProactiveStatus> {
     await _writes;
     if (!ok && ref.mounted) {
       _timer?.cancel();
-      state = const ProactiveStatus({}, note: '本机保存失败，本次运行已暂停，请重启后检查设置');
+      state = ProactiveStatus({}, note: '本机保存失败，本次运行已暂停，请重启后检查设置');
     }
     return ok;
   }
