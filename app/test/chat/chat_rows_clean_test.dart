@@ -61,6 +61,21 @@ void main() {
     expect(_texts(rows), ['问题', '中间一句', '最终回答']);
   });
 
+  test('clean Chat carries no Work action row, Work keeps it on the last reply', () {
+    final items = [_user(1, '老公'), _assistant(2, '在呢')];
+    final chat = deriveRows(
+      items: items,
+      turns: [_turn(1, 2, 'completed')],
+      foldTurns: true,
+      compactTools: true,
+      cleanChat: true,
+    );
+    expect(chat.whereType<AssistantRow>().every((row) => !row.showActions), isTrue, reason: 'Chat 只落小三点');
+
+    final work = deriveRows(items: items, turns: [_turn(1, 2, 'completed')], foldTurns: true, compactTools: true);
+    expect(work.whereType<AssistantRow>().single.showActions, isTrue);
+  });
+
   test('Work still folds the process into one row', () {
     final rows = deriveRows(
       items: [_user(1, '问题'), _assistant(2, '中间一句'), _tool(3), _assistant(4, '最终回答')],

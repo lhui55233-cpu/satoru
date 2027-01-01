@@ -275,7 +275,7 @@
     }
   },
   "chatBranchOriginUntitled": "원래 채팅에서 분기 · 이전 맥락 포함됨",
-  "chatEditResendHint": "입력창에서 수정해 다시 보내면 새 버전이 추가돼요. 첨부 파일은 다시 추가해 주세요.",
+  "chatEditResendHint": "그 자리에서 수정해 다시 보내기, 분기 없음. 첨부는 다시 추가해 주세요.",
   "chatSaveToPhotos": "앨범에 저장",
   "chatCopyAll": "모두 복사",
   "chatFailureRepeated": "{text} · {count}회",

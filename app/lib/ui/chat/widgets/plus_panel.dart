@@ -16,6 +16,7 @@
 
 import 'dart:async';
 
+import 'package:dsh_client/dsh_client.dart' show FeaturesApi, SettingsOp;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -492,6 +493,24 @@ class _SessionPermissionPageState extends ConsumerState<SessionPermissionPage> {
     if (problem != null) _toast(problem);
   }
 
+  /// 失效的默认权限(旧版把 auto 存成默认)让目录读不出来、选项为空:
+  /// 和设置 › 权限同一条恢复路,清掉默认后目录回来、选项照常可改。
+  Future<void> _resetDefault(int revision) async {
+    final client = ref.read(activeConnectionProvider).value?.client;
+    if (client == null || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await client.mutateSettings('permission', const [
+        SettingsOp.unset(['defaultPreset']),
+      ], expectedRevision: revision);
+    } catch (_) {
+      if (mounted) _toast(context.l10n.featuresSwitchFailed);
+    } finally {
+      ref.invalidate(permissionStateProvider(widget.sessionId));
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -515,6 +534,44 @@ class _SessionPermissionPageState extends ConsumerState<SessionPermissionPage> {
                 )
               : const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
         ),
+      );
+    } else if (state.options.isEmpty) {
+      // 目录为空(失效默认)时不留空白页:当前权限照常显示,恢复默认后
+      // 选项回来;没有可恢复的修订号就给重试。
+      final revision = state.defaultRevision;
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (current != null)
+            SheetGroup(
+              children: [
+                ListPageRow(
+                  title: permissionName(current),
+                  subtitle: permissionHint(current),
+                  chevron: false,
+                  trailing: Icon(AppIcons.selected, size: 22, color: theme.colorScheme.primary),
+                ),
+              ],
+            ),
+          const SizedBox(height: 12),
+          Text(
+            l10n.featuresPermissionResetHint,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: dsh.textTertiary),
+          ),
+          Center(
+            child: TextButton(
+              key: const ValueKey('permission-reset-default'),
+              onPressed: _busy
+                  ? null
+                  : () => revision == null
+                        ? ref.invalidate(permissionStateProvider(widget.sessionId))
+                        : unawaited(_resetDefault(revision)),
+              child: Text(revision == null ? l10n.commonRetry : l10n.featuresPermissionResetDefault),
+            ),
+          ),
+        ],
       );
     } else {
       final effectiveDefault = effectiveNewChatPermission(

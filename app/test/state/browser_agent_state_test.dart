@@ -38,6 +38,9 @@ void main() {
     const open = DshControlRequest(action: 'browser_open', args: {'url': 'https://example.com'}, summary: '');
     expect(open.neverGrant, isTrue);
     expect(open.dangerous, isFalse);
+    const envs = DshControlRequest(action: 'browser_list_environments', args: {}, summary: '');
+    expect(envs.autoAllowed, isTrue);
+    expect(open.autoAllowed, isFalse);
     const submit = DshControlRequest(action: 'browser_click', args: {'text': '确认支付'}, summary: '');
     expect(submit.dangerous, isTrue);
     expect(submit.neverGrant, isTrue);

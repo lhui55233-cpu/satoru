@@ -1,12 +1,11 @@
 // 空间书架:每个空间一本书,书脊竖立一排(纸感家族:奶油纸色、低饱和
 // 粉彩、粗描边、胶带贴片)。点一本抽出露封面,邻书挤窄让位;再点封面
-// 打开空间,点空白或返回收回。排尾虚线新书是创建入口。抽屉只有 320 宽,
-// 书脊尺寸按抽屉适配(高 96–122),不照搬大屏书架的 142–178。
+// 打开空间,点空白或返回收回。创建走标题行加号,书架内不放创建书脊。
+// 抽屉只有 320 宽,书脊尺寸按抽屉适配(高 96–122)。
 
 import 'package:flutter/material.dart';
 
 import '../../../feel/feel.dart';
-import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 
 /// 书架上的一本书:一个空间。colorSeed 决定粉彩色与高宽,同空间恒定。
@@ -40,21 +39,10 @@ int _seedHash(int seed) {
 }
 
 class SpaceShelf extends StatefulWidget {
-  const SpaceShelf({
-    super.key,
-    required this.books,
-    required this.createLabel,
-    required this.onOpenSpace,
-    required this.onCreateSpace,
-    this.selectedId,
-  });
+  const SpaceShelf({super.key, required this.books, required this.onOpenSpace, this.selectedId});
 
   final List<SpaceBook> books;
-
-  /// 虚线新书上的文案,调用方走 l10n 传入,不硬编码。
-  final String createLabel;
   final ValueChanged<String> onOpenSpace;
-  final VoidCallback onCreateSpace;
 
   /// 当前选中空间:书脊描边加粗、基座下加圆点。
   final String? selectedId;
@@ -115,7 +103,6 @@ class _SpaceShelfState extends State<SpaceShelf> {
                           squeezed: openIndex >= 0 && (i - openIndex).abs() == 1,
                           duration: duration,
                         ),
-                      _newBook(context, duration),
                     ],
                   ),
                 ),
@@ -204,20 +191,17 @@ class _SpaceShelfState extends State<SpaceShelf> {
             child: Container(height: 9, color: Colors.white.withValues(alpha: 0.55)),
           ),
         ),
-        Positioned.fill(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(2, 20, 2, 18),
-            child: Center(
-              child: RotatedBox(
-                quarterTurns: 1,
-                child: Text(
-                  book.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: _ink, height: 1.1),
-                ),
-              ),
-            ),
+        // 书脊名横排小字手账标签:两字一行自然折,不旋转竖读。
+        Positioned(
+          top: 24,
+          left: 3,
+          right: 3,
+          child: Text(
+            book.name,
+            textAlign: TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: _ink, height: 1.35),
           ),
         ),
         Positioned(
@@ -279,80 +263,4 @@ class _SpaceShelfState extends State<SpaceShelf> {
       ],
     );
   }
-
-  Widget _newBook(BuildContext context, Duration duration) {
-    final colors = DshColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(right: 2),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          Semantics(
-            button: true,
-            label: widget.createLabel,
-            child: GestureDetector(
-              key: const ValueKey('drawer-space-new-book'),
-              behavior: HitTestBehavior.opaque,
-              onTap: feelTap(widget.onCreateSpace),
-              child: CustomPaint(
-                painter: _DashedBorderPainter(color: colors.textTertiary),
-                child: SizedBox(
-                  width: 38,
-                  height: 104,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(AppIcons.add, size: 17, color: colors.textTertiary),
-                      const SizedBox(height: 6),
-                      RotatedBox(
-                        quarterTurns: 1,
-                        child: Text(
-                          widget.createLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: colors.textTertiary),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 7),
-        ],
-      ),
-    );
-  }
-}
-
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    final rect = RRect.fromRectAndCorners(
-      Offset.zero & size,
-      topLeft: const Radius.circular(4),
-      topRight: const Radius.circular(4),
-    );
-    final path = Path()..addRRect(rect);
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        final end = (distance + 5).clamp(0, metric.length).toDouble();
-        canvas.drawPath(metric.extractPath(distance, end), paint);
-        distance += 9;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorderPainter oldDelegate) => oldDelegate.color != color;
 }

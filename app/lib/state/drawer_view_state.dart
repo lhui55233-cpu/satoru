@@ -695,6 +695,48 @@ final drawerScopeProvider = Provider<DrawerScope?>((ref) {
   return result;
 });
 
+/// 主对话顶部行的数据:主对话 id 本机已知,不等全量 `session/list` 回来
+/// 才露面。引擎重启期间列表是只读缓存或还没回来,用缓存/上次摘要先顶上;
+/// 实时列表确认它不在了(删了/归档了)才消失,不拿旧摘要冒充还存在。
+class MainSessionSummaryController extends Notifier<SessionSummary?> {
+  SessionSummary? _last;
+
+  @override
+  SessionSummary? build() {
+    final mainId = ref.watch(mainSessionProvider);
+    if (mainId == null) {
+      _last = null;
+      return null;
+    }
+    final scope = ref.watch(drawerScopeProvider);
+    final listed =
+        scope?.sessions.where((s) => s.sessionId == mainId).firstOrNull ??
+        ref.watch(sessionsProvider).value?.where((s) => s.sessionId == mainId).firstOrNull;
+    if (listed != null) {
+      _last = listed;
+      return listed;
+    }
+    // 实时列表已回来且没有它:确认不存在,清掉保留摘要。
+    if (scope != null && !scope.readOnly) {
+      _last = null;
+      return null;
+    }
+    if (_last?.sessionId == mainId) return _last;
+    // 还没见过它的摘要(冷启动就重启):先露行,标题等列表回来补。
+    return SessionSummary(
+      sessionId: mainId,
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(0),
+      running: false,
+      blank: false,
+      agentAvailable: false,
+    );
+  }
+}
+
+final mainSessionSummaryProvider = NotifierProvider<MainSessionSummaryController, SessionSummary?>(
+  MainSessionSummaryController.new,
+);
+
 /// The reply-version index is local to the current host.
 final drawerReplyVersionsProvider = Provider<ReplyVersionsState?>((ref) {
   final versions = ref.watch(replyVersionsProvider).value;
@@ -781,18 +823,38 @@ final class FilteredBlock extends DrawerBlock {
   final DrawerFilter filter;
 }
 
-/// 一个对话属于哪边:预设 chat 是 Chat,其余(含无预设信息的老对话)
-/// 归 Work,别丢。
-ChatMode sessionChatMode(SessionSummary s) => ChatMode.fromPreset(s.projections.agentPreset);
+/// 一个对话能定死属于哪边:预设 chat 是 Chat、standard 是 Work;
+/// 预设缺失/未知(冷会话投影降级)是 null,不知道,不能默认判 Work
+/// 把整批会话藏进 Work 那边。
+ChatMode? knownSessionChatMode(SessionSummary s) => ChatMode.knownFromPreset(s.projections.agentPreset);
+
+/// 兼容旧调用的非空判断:未知按 Work。列表过滤不要用它,用
+/// [sessionShowsInMode]——未知两边都露。
+ChatMode sessionChatMode(SessionSummary s) => knownSessionChatMode(s) ?? ChatMode.work;
+
+/// [s] 在 [mode] 那边的列表里露不露面:已知模式只露自己那边,
+/// 未知两边都露,等投影回来再归位。
+bool sessionShowsInMode(SessionSummary s, ChatMode mode) {
+  final known = knownSessionChatMode(s);
+  return known == null || known == mode;
+}
 
 /// [mode] 那边最近的一个对话;没有就 null(停在新建空状态)。
+/// 已知属于这边的优先;只有未知预设的会话时选最近的未知会话
+/// (它两边都露面),别停在空状态把它们藏起来。
 String? latestSessionIdForMode(List<SessionSummary> sessions, ChatMode mode) {
-  SessionSummary? latest;
+  SessionSummary? latestKnown;
+  SessionSummary? latestUnknown;
   for (final s in sessions) {
-    if (s.blank || s.isSubagent || sessionChatMode(s) != mode) continue;
-    if (latest == null || s.updatedAt.isAfter(latest.updatedAt)) latest = s;
+    if (s.blank || s.isSubagent) continue;
+    final known = knownSessionChatMode(s);
+    if (known == mode) {
+      if (latestKnown == null || s.updatedAt.isAfter(latestKnown.updatedAt)) latestKnown = s;
+    } else if (known == null) {
+      if (latestUnknown == null || s.updatedAt.isAfter(latestUnknown.updatedAt)) latestUnknown = s;
+    }
   }
-  return latest?.sessionId;
+  return (latestKnown ?? latestUnknown)?.sessionId;
 }
 
 /// Chat | Work 切换的唯一实现(入口只在抽屉顶部胶囊):
@@ -807,8 +869,9 @@ void switchChatMode(WidgetRef ref, ChatMode mode) {
 }
 
 /// The drawer list as blocks. Every conversation shows once: in its folder
-/// if it has one, else under 置顶 if pinned, else under its day. Only the
-/// current [mode]'s conversations show; the other side's wait in their mode.
+/// if it has one, else under 置顶 if pinned, else under its day. Known
+/// conversations show only on their own side; unknown-preset ones show on
+/// both rather than being hidden by a guessed mode.
 List<DrawerBlock> drawerBlocks({
   required List<SessionSummary> sessions,
   required List<String> pinnedIds,
@@ -823,18 +886,26 @@ List<DrawerBlock> drawerBlocks({
   ChatMode mode = ChatMode.work,
   String? mainSessionId,
 
-  /// 主对话已在抽屉顶部独立一行露面:列表里抽掉不重复。多选/只读时
-  /// 传 false,主对话回列表最前照常可选可长按。
+  /// 主对话已在抽屉顶部独立一行露面:列表里抽掉不重复。多选时
+  /// 传 false,主对话回列表最前照常可选可长按。只读缓存时顶部行照常
+  /// 露面(引擎重启不等列表),这里仍抽掉不重复。
   bool mainAtDrawerTop = true,
 }) {
+  // 已知在另一边的才算另一边;未知预设两边都露,不进这个集合,
+  // 装着未知会话的文件夹也不会被当另一边的空壳藏掉。
   final otherModeIds = {
     for (final s in sessions)
-      if (sessionChatMode(s) != mode) s.sessionId,
+      if (knownSessionChatMode(s) case final known? when known != mode) s.sessionId,
   };
-  // 主对话全局只有一个,不分 Chat/Work:哪边都置顶露面。
+  // 主对话全局只有一个,不分 Chat/Work:哪边都置顶露面。主对话被
+  // 编辑/重答 fork 过时,版本组代表行是另一个 session id——整组都算
+  // 主对话,不然顶部一行加列表代表行就是两个主入口。
+  final mainGroupIds = mainSessionId == null
+      ? const <String>{}
+      : (versions?.sessionIdsFor(mainSessionId) ?? {mainSessionId});
   sessions = [
     for (final s in sessions)
-      if (sessionChatMode(s) == mode || s.sessionId == mainSessionId) s,
+      if (sessionShowsInMode(s, mode) || mainGroupIds.contains(s.sessionId)) s,
   ];
   DateTime keyOf(SessionSummary s) =>
       view.sort == DrawerSort.created ? (createdAt[s.sessionId] ?? s.updatedAt) : s.updatedAt;
@@ -853,16 +924,36 @@ List<DrawerBlock> drawerBlocks({
       return byKey != 0 ? byKey : a.sessionId.compareTo(b.sessionId);
     });
   if (filter != DrawerFilter.all) {
-    // 筛选时主对话符合条件也排第一;不符合就不露面。
-    final mainAt = sorted.indexWhere((s) => s.sessionId == mainSessionId);
+    // 筛选时主对话符合条件也排第一;不符合就不露面。版本组只留代表行
+    // (孤儿分支另露一行回收,不冒充主对话)。
+    sorted.removeWhere(
+      (s) =>
+          mainGroupIds.contains(s.sessionId) &&
+          s.sessionId != mainSessionId &&
+          (versions?.isOrphaned(s.sessionId) ?? false) == false &&
+          sorted.any((r) => r.sessionId == mainSessionId),
+    );
+    final mainAt = sorted.indexWhere(
+      (s) => mainGroupIds.contains(s.sessionId) && !(versions?.isOrphaned(s.sessionId) ?? false),
+    );
     if (mainAt > 0) sorted.insert(0, sorted.removeAt(mainAt));
     return [FilteredBlock(filter, sorted)];
   }
-  // 主对话从置顶/文件夹/日期组里抽出来单独置顶,只出现一次。
+  // 主对话从置顶/文件夹/日期组里抽出来单独置顶,只出现一次:整组抽掉,
+  // 只留孤儿分支行(标「分支」回收,不算第二个主入口)。多选/只读回
+  // 列表时用组代表行当唯一主行。
   SessionSummary? main;
   if (mainSessionId != null) {
-    final mainAt = sorted.indexWhere((s) => s.sessionId == mainSessionId);
-    if (mainAt >= 0) main = sorted.removeAt(mainAt);
+    final groupRows = [
+      for (final s in sorted)
+        if (mainGroupIds.contains(s.sessionId) && !(versions?.isOrphaned(s.sessionId) ?? false)) s,
+    ];
+    // 精确主行不在折叠前清单时不抽整组:兄弟版本留在列表里露面,
+    // 不整组消失。代表行可能是子版本,MainBlock 用代表行。
+    if (groupRows.isNotEmpty && eligible.any((s) => s.sessionId == mainSessionId)) {
+      main = groupRows.first;
+      sorted.removeWhere((s) => groupRows.contains(s));
+    }
   }
   final organization = DrawerOrganization(view, pinnedIds, versions);
   final byGroup = {for (final s in sorted) organization.groupId(s.sessionId): s};
@@ -887,7 +978,7 @@ List<DrawerBlock> drawerBlocks({
     // 成员全在另一边的文件夹不在这边露空壳;真空/成员已删的照常显示。
     if (members.isEmpty && folder.sessionIds.any(otherModeIds.contains)) continue;
     // 只装着主对话的文件夹:主对话已抽去置顶,不留空壳。
-    if (members.isEmpty && folder.sessionIds.isNotEmpty && folder.sessionIds.every((id) => id == mainSessionId)) {
+    if (members.isEmpty && folder.sessionIds.isNotEmpty && folder.sessionIds.every(mainGroupIds.contains)) {
       continue;
     }
     final pinned = {
@@ -943,7 +1034,7 @@ List<DrawerBlock>? watchDrawerBlocks(WidgetRef ref, {DateTime? now}) {
     versions: ref.watch(drawerReplyVersionsProvider),
     mode: ref.watch(chatModeProvider),
     mainSessionId: ref.watch(mainSessionProvider),
-    // 顶部独立行只在平时露面;多选/只读时主对话回列表最前。
-    mainAtDrawerTop: !scope.readOnly && ref.watch(drawerSelectionProvider.select((s) => s == null)),
+    // 顶部独立行平时和只读缓存时都露面;只有多选时主对话回列表最前。
+    mainAtDrawerTop: ref.watch(drawerSelectionProvider.select((s) => s == null)),
   );
 }

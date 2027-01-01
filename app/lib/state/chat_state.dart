@@ -15,17 +15,23 @@ import 'attachments.dart';
 import 'branch_origin_state.dart';
 import 'browser_agent_state.dart';
 import 'chat_error_text.dart';
+import 'companion_lane.dart';
 import 'connection_state.dart';
 import 'dsh_control_state.dart';
 import 'hosts_state.dart';
+import 'main_session_state.dart';
 import 'memory_goals.dart';
 import 'models_state.dart';
 import 'notify_state.dart' show appForegroundProvider, callChatProvider, chatAlertsProvider;
 import 'read_web_state.dart';
+import 'reply_versions_state.dart';
+import 'proactive_greetings.dart' show seedBuiltInProactiveGreetings;
 import 'run_pulse.dart';
 import 'turn_failure_text.dart' show isDisconnectedFailure;
 import 'session_detail_state.dart';
+import 'settings_state.dart' show settingsProvider;
 import 'talk_days_state.dart';
+import 'time_zones.dart' show detectDeviceTimeZone;
 import 'vision_describe.dart';
 
 part 'chat_compaction.dart';
@@ -70,6 +76,10 @@ const engineNoteSources = {
   // interrupted work. It stays in the model context and the session log;
   // only the chat rendering hides it.
   'session-auto-resume',
+  // dsh-go-bridge: turn-continuation 自动续跑、steer-reply 干活时插话
+  // 「先回一句再继续原活」提醒,都是给模型的合成话,不上屏。
+  'turn-continuation',
+  'steer-reply',
   // dsh-user-approval: 「权限」 switched (ApprovalService.setPolicy).
   'user-approval',
   // dsh-plan-mode: plan mode switched on or off (form `notice`).
@@ -469,6 +479,7 @@ class ChatState {
   };
 
   ChatState copyWith({
+    bool? running,
     bool? streamLost,
     bool? syncing,
     bool? resyncing,
@@ -492,7 +503,7 @@ class ChatState {
     bool clearConversationContinuation = false,
   }) => ChatState(
     items: items,
-    running: running,
+    running: running ?? this.running,
     streamLost: streamLost ?? this.streamLost,
     syncing: syncing ?? this.syncing,
     resyncing: resyncing ?? this.resyncing,
@@ -574,6 +585,8 @@ class ChatController extends Notifier<ChatState> {
   bool _dirty = false;
   ModelSelection? _model;
   Object? _modelChange;
+  int _modelSeq = -1;
+  ModelSelection? _pendingLocalModel;
   bool _defaultModelSaveFailed = false;
   int? _conversationContinuation;
   Object? _historyRead;
@@ -740,6 +753,9 @@ class ChatController extends Notifier<ChatState> {
       // The loaded log is the previous Host's conversation, even under the
       // same session id: the next snapshot replaces it, never merges.
       _transcript.expectReplacement('host changed');
+      _model = null;
+      _modelSeq = -1;
+      _pendingLocalModel = null;
       _defaultModelSaveFailed = false;
       _approvalScope = Object();
       _autoApprove = false;
@@ -805,6 +821,20 @@ class ChatController extends Notifier<ChatState> {
         state = state.copyWith(commands: _commandList());
       });
     }
+    // 设置里打开任一 AI 授权开关后,挂着的对应请求立即放行,不用重发。
+    ref.listen(
+      settingsProvider.select(
+        (s) => (
+          s.sideChatAutoAllow,
+          s.browserAutoAllow,
+          s.readWebAutoAllow,
+          s.imageGenerateAutoAllow,
+          s.fileDropAutoAllow,
+          s.sessionManageAutoAllow,
+        ),
+      ),
+      (_, _) => _retryPendingApprovals(),
+    );
     _localBranchParentId = ref.read(branchOriginLinksProvider)[sessionId];
     ref.listen(branchOriginLinksProvider.select((links) => links[sessionId]), (_, parentId) {
       if (_localBranchParentId == parentId) return;
@@ -894,10 +924,12 @@ class ChatController extends Notifier<ChatState> {
     if (client != null) _listen(client, ref.read(runPulseProvider(sessionId)));
   }
 
+  List<ChatItem> _mergedItems() => _transcript.items;
+
   /// The loaded conversation without its live parts (running, approvals,
   /// questions), across a new or a lost connection.
   ChatState _retained({required bool loading}) => ChatState(
-    items: _transcript.items,
+    items: _mergedItems(),
     title: _transcript.title,
     turns: _transcript.turns,
     todos: _transcript.todos,
@@ -987,7 +1019,7 @@ class ChatController extends Notifier<ChatState> {
                   _markSyncing();
                   if (!_syncReady.isCompleted) _syncReady.complete(false);
                   unawaited(_sub?.cancel());
-                  state = state.copyWith(streamLost: true, loading: false);
+                  state = state.copyWith(running: false, streamLost: true, loading: false);
                 }
                 return false;
               },
@@ -1119,6 +1151,7 @@ class ChatController extends Notifier<ChatState> {
             // the raw code, and a second failure reads 刚才断了，再发一次.
             if (event is TurnEndedEvent) {
               final end = event;
+              if (end.reason.kind != 'error') _gatewayAutoRetryUsed = false;
               scheduleMicrotask(() => unawaited(_autoRetryDisconnected(end)));
             }
             if (event is UserMessageEvent) {
@@ -1130,6 +1163,9 @@ class ChatController extends Notifier<ChatState> {
             // starts the next one at once (running never reads false).
             if (event is TurnEndedEvent && state.stopping) _endStopping();
             _trackApprovals(event);
+            // pending 审批可能在快照/工具条目之前到达,那时 parse 落空、
+            // 默认允许没生效;条目到齐后重扫一遍 pending,不让卡挂死。
+            if (event is SessionSnapshotEvent || changed) _retryGrantedDshControl();
             if (event is SessionSnapshotEvent) {
               _notFoundRetried = false;
               _notFoundRetry?.cancel();
@@ -1172,19 +1208,19 @@ class ChatController extends Notifier<ChatState> {
               }
               appErrorLog.record(AppErrorSource.session, e, stack);
               final message = '${appL10n.stateChatMissing}。记录可能还在引擎里，打开左侧抽屉看看能不能找回；先别新建，免得覆盖。';
-              state = state.copyWith(error: message, syncError: message, streamLost: true, loading: false);
+              state = state.copyWith(running: false, error: message, syncError: message, streamLost: true, loading: false);
               return;
             }
             appErrorLog.record(AppErrorSource.session, e, stack);
             final message = chatErrorText(e, action: appL10n.stateChatSyncInterrupted);
-            state = state.copyWith(error: message, syncError: message, streamLost: true, loading: false);
+            state = state.copyWith(running: false, error: message, syncError: message, streamLost: true, loading: false);
           },
           onDone: () {
             if (!current()) return;
             _watchEnded = true;
             _markSyncing();
             if (!_syncReady.isCompleted) _syncReady.complete(false);
-            state = state.copyWith(streamLost: true, loading: false);
+            state = state.copyWith(running: false, streamLost: true, loading: false);
           },
         );
   }
@@ -1275,9 +1311,14 @@ class ChatController extends Notifier<ChatState> {
       // dsh_control 不吃通用自动批准:有同类免问授权才免卡执行,危险操作永远弹卡。
       case ApprovalRequestedEvent(:final request) when request.toolName == dshControlToolName:
         unawaited(_maybeGrantedDshControl(request));
-      // read_web 逐次问:当前页可能是她登录着的页面,自动批准和批量都不覆盖。
+      // read_web:当前页可能是她登录着的页面,默认逐次问;她在权限页
+      // 打开「读当前页授权」才免卡,自动批准和批量都不覆盖。
       case ApprovalRequestedEvent(:final request) when request.toolName == readWebToolName:
-        break;
+        if (ref.read(settingsProvider).readWebAutoAllow) unawaited(_executeReadWeb(request));
+      // 生成图片/素材箱:权限页常驻开关打开才免卡,默认逐次问。
+      case ApprovalRequestedEvent(:final request)
+          when ref.read(settingsProvider).aiToolAutoAllowed(request.toolName):
+        unawaited(_autoAllow(request));
       case ApprovalRequestedEvent(:final request) when _autoApprove:
         unawaited(_maybeAutoAllow(request));
       // 只读默认免问;本任务已批量授权的同目录/同类步骤也不再弹卡。
@@ -1373,13 +1414,45 @@ class ChatController extends Notifier<ChatState> {
     final control = DshControlRequest.parse(request, _transcript.items);
     if (control == null) return;
     final granted =
-        ref.read(dshControlGrantsProvider.notifier).isGranted(control) ||
-        BrowserSessionGrant.covers(control.action, control.args);
+        ref
+                .read(dshControlGrantsProvider.notifier)
+                .isGranted(
+                  control,
+                  sideChatAutoAllow: ref.read(settingsProvider).sideChatAutoAllow,
+                  browserAutoAllow: ref.read(settingsProvider).browserAutoAllow,
+                  sessionManageAutoAllow: ref.read(settingsProvider).sessionManageAutoAllow,
+                ) ||
+        BrowserSessionGrant.covers(control.action, control.args) ||
+        // 永不询问审批(_autoApprove):浏览器非危险动作默认已授权;
+        // 提交类点击/敏感填密钥 dangerous,永远逐次留卡。
+        (_autoApprove && isBrowserAction(control.action) && !control.dangerous);
     if (!granted) return;
     if (_autoAnswered.contains(request.eventId)) return;
     _autoAnswered = Set.unmodifiable({..._autoAnswered, request.eventId});
     state = state.copyWith(autoAnswered: _autoAnswered);
     await _executeDshControl(request, control);
+  }
+
+  void _retryGrantedDshControl() {
+    for (final pending in _transcript.pendingApprovals.values) {
+      if (pending.toolName != dshControlToolName) continue;
+      if (_autoAnswered.contains(pending.eventId)) continue;
+      unawaited(_maybeGrantedDshControl(pending));
+    }
+  }
+
+  /// 授权开关刚打开:挂着的请求按新开关重新判定,不用 AI 重发。
+  void _retryPendingApprovals() {
+    _retryGrantedDshControl();
+    final settings = ref.read(settingsProvider);
+    for (final pending in _transcript.pendingApprovals.values) {
+      if (_autoAnswered.contains(pending.eventId)) continue;
+      if (pending.toolName == readWebToolName) {
+        if (settings.readWebAutoAllow) unawaited(_executeReadWeb(pending));
+      } else if (settings.aiToolAutoAllowed(pending.toolName)) {
+        unawaited(_autoAllow(pending));
+      }
+    }
   }
 
   /// 执行已授权的 dsh_control 并答复审批:成功答 allowed-once 并留回执,
@@ -1407,9 +1480,9 @@ class ChatController extends Notifier<ChatState> {
         return;
       }
       final receipt = await run();
-      if (isBrowserAction(control.action)) {
-        await deliverBrowserResult(client, request, text: receipt);
-      }
+      // 回执交桥给 AI:create_session 等默认允许动作的成功/失败原因
+      // 都要让模型知道,不装成弹卡被拒。
+      await deliverBrowserResult(client, request, text: receipt);
       await client.respondApproval(request, ApprovalDecision.allowOnce);
       if (ref.mounted) {
         state = state.copyWith(
@@ -1419,14 +1492,12 @@ class ChatController extends Notifier<ChatState> {
         );
       }
     } catch (e) {
-      // 浏览器失败原因交桥给 AI(没找到元素/密码框拒绝/已叫停),不装成没授权。
-      if (isBrowserAction(control.action)) {
-        await deliverBrowserResult(
-          client,
-          request,
-          error: e is StateError ? e.message : '浏览器操作没执行成:${control.summary}',
-        );
-      }
+      // 失败原因交桥给 AI(没找到元素/上限/主机不可用等),不装成没授权。
+      await deliverBrowserResult(
+        client,
+        request,
+        error: e is StateError ? e.message : 'AI 操作没执行成:${control.summary}',
+      );
       try {
         await client.respondApproval(request, ApprovalDecision.reject);
       } catch (_) {
@@ -1448,7 +1519,11 @@ class ChatController extends Notifier<ChatState> {
     state = state.copyWith(autoApprove: enabled);
     if (!enabled) return;
     for (final pending in _transcript.pendingApprovals.values) {
-      if (pending.toolName == dshControlToolName || pending.toolName == readWebToolName) continue;
+      if (pending.toolName == readWebToolName) continue;
+      if (pending.toolName == dshControlToolName) {
+        unawaited(_maybeGrantedDshControl(pending));
+        continue;
+      }
       unawaited(_maybeAutoAllow(pending));
     }
   }
@@ -1541,16 +1616,37 @@ class ChatController extends Notifier<ChatState> {
 
   void _trackModel(DshEvent event) {
     switch (event) {
-      case ModelSelectedEvent(:final selection?):
+      case ModelSelectedEvent(:final seq, :final selection?):
+        if (seq < _modelSeq) return;
+        _modelSeq = seq;
         _model = selection;
-      case SessionSnapshotEvent(:final events, :final projections, :final isResync):
+        // A live event is host order: it either confirms the local pick or
+        // supersedes it, so the snapshot guard below can stand down.
+        _pendingLocalModel = null;
+      case SessionSnapshotEvent(:final events, :final projections, :final isResync, :final cursor):
         ModelSelection? latest;
+        var latestSeq = -1;
         for (final e in events) {
-          if (e is ModelSelectedEvent && e.selection != null) {
+          if (e is ModelSelectedEvent && e.selection != null && e.seq >= latestSeq) {
             latest = e.selection;
+            latestSeq = e.seq;
           }
         }
-        _model = latest ?? (isResync ? _model : null) ?? projections.nextModel ?? _model;
+        final candidate = latest ?? projections.nextModel;
+        final evidenceSeq = latest != null ? latestSeq : projections.asOfSeq;
+        if (candidate != null) {
+          // Late snapshot: its model evidence predates what we already
+          // applied, or it predates a local pick not yet confirmed by a
+          // live model/selection event. Never let it resurrect a deleted
+          // model (e.g. a removed 1017) over the pick she just made.
+          if (evidenceSeq < _modelSeq) return;
+          if (_pendingLocalModel != null && !sameModelSelection(candidate, _pendingLocalModel)) return;
+          _model = candidate;
+          if (evidenceSeq > _modelSeq) _modelSeq = evidenceSeq;
+          if (sameModelSelection(candidate, _pendingLocalModel)) _pendingLocalModel = null;
+        } else if (!isResync && _pendingLocalModel == null && cursor >= _modelSeq) {
+          _model = null;
+        }
       default:
         break;
     }
@@ -1568,8 +1664,10 @@ class ChatController extends Notifier<ChatState> {
   void _publish({bool freshSnapshot = false}) {
     _dirty = false;
     _moving.removeWhere((_, operation) => !_currentOperation(operation));
-    final items = _transcript.items;
-    final running = _transcript.running;
+    final items = _mergedItems();
+    // A lost stream leaves no turn/end behind: the transcript still reads
+    // running, but nothing is generating for her until a fresh snapshot.
+    final running = _transcript.running && (freshSnapshot || !state.streamLost);
     if (!running) {
       _stopTimeout?.cancel();
       _stoppingOperation = null;
@@ -1694,7 +1792,7 @@ class ChatController extends Notifier<ChatState> {
             },
           ),
     ];
-    return List.unmodifiable(placed.where((p) => !p.isEngineNote));
+    return List.unmodifiable(placed.where((p) => !p.isEngineNote && !isCompanionInternalText(p.text)));
   }
 
   /// What waits in the inbox, in the order the agent takes it: every
@@ -1739,6 +1837,7 @@ class ChatController extends Notifier<ChatState> {
     Future<bool> Function(String requestId)? beforeDeliver,
     bool Function()? deliveryAllowed,
   }) async {
+    if (!_gatewayAutoRetryInFlight) _gatewayAutoRetryUsed = false;
     final client = _client;
     final trimmed = text.trim();
     if (client == null || (trimmed.isEmpty && attachments.isEmpty)) {
@@ -1768,11 +1867,27 @@ class ChatController extends Notifier<ChatState> {
     }
 
     final running = state.running;
-    // An ordinary send joins the running turn at its next step: the work
-    // goes on uninterrupted and the agent reads it between steps. Waiting
-    // for the turn to end (queue) or stopping first are the explicit
-    // long-press choices.
-    final effective = running ? (mode == SendMode.now ? SendMode.steer : mode) : SendMode.now;
+    // 回合中普通发送一律进主回合:她的新话原文 steer 进 next-step,
+    // 主模型步间读到并在同一上下文里回,不再分流陪聊——分流后主模型
+    // 看不到她的话,迟到的陪聊注记还会盖过她、回合结束更会新开一轮。
+    // 只有明确叫停走取消。长按选的模式、带附件、斜杠指令、回答提问照旧。
+    var routed = mode;
+    if (running &&
+        mode == SendMode.now &&
+        attachments.isEmpty &&
+        !verbatim &&
+        originalRequestId == null &&
+        beforeDeliver == null &&
+        deliveryAllowed == null &&
+        state.singleQuestion == null &&
+        !body.startsWith('/') &&
+        !isCompanionInternalText(body) &&
+        isCancelInterjection(body)) {
+      routed = SendMode.interrupt;
+    }
+    // Waiting for the turn to end (queue) or stopping first are the
+    // explicit long-press choices.
+    final effective = running ? (routed == SendMode.now ? SendMode.steer : routed) : SendMode.now;
     _pending = List.unmodifiable([
       ..._pending,
       PendingPrompt(
@@ -1905,6 +2020,7 @@ class ChatController extends Notifier<ChatState> {
   /// refused; the turn stays as it was and the error says why. A second press
   /// while the first is on its way does nothing.
   Future<bool> continueFailedTurn() async {
+    if (!_gatewayAutoRetryInFlight) _gatewayAutoRetryUsed = false;
     final client = _client;
     if (client == null || state.conversationContinuation == null || _continuing) return false;
     _continuing = true;
@@ -1923,9 +2039,11 @@ class ChatController extends Notifier<ChatState> {
 
   bool _continuing = false;
 
-  /// Prompt seqs already auto-retried after a disconnect: once each, so a
-  /// flapping link cannot loop (or bill) forever.
-  final _autoRetriedPrompts = <int>{};
+  /// One automatic gateway retry per failure streak: the resent prompt gets
+  /// a new seq, so keying by prompt seq would loop forever. A manual send
+  /// or a successful turn resets the streak; after that she retries by hand.
+  bool _gatewayAutoRetryUsed = false;
+  bool _gatewayAutoRetryInFlight = false;
 
   Future<void> _autoRetryDisconnected(TurnEndedEvent end) async {
     final failure = end.reason.error;
@@ -1959,11 +2077,17 @@ class ChatController extends Notifier<ChatState> {
     // Anything already produced (text or tool work) may have billed:
     // never auto-retry over it. Attachments likewise stay manual.
     if (prompt == null || worked || prompt.images.isNotEmpty || prompt.files.isNotEmpty) return;
-    if (!_autoRetriedPrompts.add(prompt.seq)) return;
-    if (state.conversationContinuation == end.seq) {
-      if (await continueFailedTurn()) return;
+    if (_gatewayAutoRetryUsed) return;
+    _gatewayAutoRetryUsed = true;
+    _gatewayAutoRetryInFlight = true;
+    try {
+      if (state.conversationContinuation == end.seq) {
+        if (await continueFailedTurn()) return;
+      }
+      if (prompt.text.trim().isNotEmpty) await send(prompt.text);
+    } finally {
+      _gatewayAutoRetryInFlight = false;
     }
-    if (prompt.text.trim().isNotEmpty) await send(prompt.text);
   }
 
   /// Explicit recovery for an older Host that lost a claimed input. It never
@@ -2615,6 +2739,15 @@ class ChatController extends Notifier<ChatState> {
         await _executeDshControl(request, control);
         return true;
       }
+      // Fail closed: an unparseable dsh_control (missing callId, unknown
+      // args) must never fall through to a generic allow-once.
+      try {
+        await _client?.respondApproval(request, ApprovalDecision.reject);
+      } catch (_) {}
+      if (ref.mounted) {
+        state = state.copyWith(error: '这次 AI 操作读不到具体内容，已拒绝，没有执行。');
+      }
+      return false;
     }
     final scope = _approvalScope;
     try {
@@ -2679,6 +2812,7 @@ class ChatController extends Notifier<ChatState> {
         identical(client.mux.generation, generation) &&
         identical(_modelChange, attempt);
     final previous = _model;
+    _pendingLocalModel = selection;
     _model = selection;
     state = state.copyWith(model: selection);
     try {
@@ -2691,6 +2825,7 @@ class ChatController extends Notifier<ChatState> {
       );
       if (!current()) return false;
       _model = result.selected;
+      _pendingLocalModel = result.selected;
       switch (result.defaultSave?.status) {
         case ModelDefaultSaveStatus.failed:
           _defaultModelSaveFailed = true;
@@ -2706,6 +2841,7 @@ class ChatController extends Notifier<ChatState> {
       return current();
     } catch (e) {
       if (!current()) return false;
+      _pendingLocalModel = null;
       _model = previous;
       final failure = chatError(e, action: appL10n.stateChatModelSwitchFailed);
       state = ChatState(
@@ -2912,58 +3048,135 @@ class ChatController extends Notifier<ChatState> {
     });
   }
 
+  /// The one fork this conversation is making, by request key. A repeat of
+  /// the same request (double tap, a second list showing the same message)
+  /// joins it instead of forking a second same-name child; a different
+  /// fork while one is in flight is refused, as the message actions
+  /// already refuse it in the UI. Cleared when the fork settles.
+  (String, Future<ForkOutcome?>)? _forkFlight;
+
+  Future<ForkOutcome?> _joinFork(String key, Future<ForkOutcome?> Function() start) {
+    final flight = _forkFlight;
+    if (flight != null) return flight.$1 == key ? flight.$2 : Future.value(null);
+    final future = start();
+    _forkFlight = (key, future);
+    unawaited(
+      future.then<void>(
+        (_) {
+          if (identical(_forkFlight?.$2, future)) _forkFlight = null;
+        },
+        onError: (_) {
+          if (identical(_forkFlight?.$2, future)) _forkFlight = null;
+        },
+      ),
+    );
+    return future;
+  }
+
   /// "从这里分叉": a new conversation with everything through [item]'s turn.
   /// Null on failure (the reason is in [ChatState.error]).
-  Future<ForkOutcome?> branchAfter(AssistantChatItem item) async {
+  Future<ForkOutcome?> branchAfter(AssistantChatItem item) {
     final cut = branchPointAfter(item);
     if (cut == null) {
       state = state.copyWith(error: appL10n.stateChatBranchLastReply);
-      return null;
+      return Future.value(null);
     }
-    return _forkAt(cut);
+    return _joinFork('branch:$cut', () => _forkAt(cut));
   }
 
   /// "编辑后重发": a new conversation with everything before [item], so the
   /// prompt can be rewritten and sent again there (「重新回答」 sends it
   /// again as it was). Null on failure; [action] names what failed in the
-  /// error banner.
-  Future<ForkOutcome?> forkBeforePrompt(UserChatItem item, {String? action}) async {
-    final client = _client;
-    if (client == null) return null;
-    final operation = _ChatOperation(ref, client, _syncScope);
-    if (!_currentOperation(operation)) return null;
-    var cut = forkPointBeforePrompt(_transcript.events, item.seq);
-    if (cut == null && item.seq > 0) {
-      // The prompt opens the loaded window: read what came right before it.
-      try {
-        final page = await client.history(sessionId, throughSeq: item.seq - 1, turnWindow: const TurnWindow(4, 2));
+  /// error banner. [edited] distinguishes the two in the version index.
+  ///
+  /// The version record is written here, inside the fork transaction, not
+  /// by the caller after checking it is still current: once the engine has
+  /// made the child it exists whatever happens to this action, and a child
+  /// with no version record is a same-name naked branch in the drawer. If
+  /// the action went stale meanwhile the record is marked orphaned, so the
+  /// child stays identifiable and recoverable by hand instead of hidden.
+  Future<ForkOutcome?> forkBeforePrompt(UserChatItem item, {String? action, bool edited = false}) =>
+      _joinFork('prompt:${item.seq}:${edited ? 'edit' : 'regen'}', () async {
+        final client = _client;
+        if (client == null) return null;
+        final host = ref.read(activeHostProvider);
+        final operation = _ChatOperation(ref, client, _syncScope);
         if (!_currentOperation(operation)) return null;
-        cut = forkPointBeforePrompt(page.events, item.seq);
-      } catch (e) {
-        if (!_currentOperation(operation)) return null;
-        _showError(chatError(e, action: appL10n.stateChatEarlierHistoryFailed));
-        return null;
-      }
-    }
-    if (cut == null) {
-      state = state.copyWith(error: appL10n.stateChatNoEarlierHistory);
-      return null;
-    }
-    return _forkAt(cut, action: action, operation: operation, bumpTitle: false);
-  }
+        var cut = forkPointBeforePrompt(_transcript.events, item.seq);
+        if (cut == null && item.seq > 0) {
+          // The prompt opens the loaded window: read what came right before it.
+          try {
+            final page = await client.history(sessionId, throughSeq: item.seq - 1, turnWindow: const TurnWindow(4, 2));
+            if (!_currentOperation(operation)) return null;
+            cut = forkPointBeforePrompt(page.events, item.seq);
+          } catch (e) {
+            if (!_currentOperation(operation)) return null;
+            _showError(chatError(e, action: appL10n.stateChatEarlierHistoryFailed));
+            return null;
+          }
+        }
+        if (cut == null) {
+          state = state.copyWith(error: appL10n.stateChatNoEarlierHistory);
+          return null;
+        }
+        return _forkAt(
+          cut,
+          action: action,
+          operation: operation,
+          bumpTitle: false,
+          version: (host: host, promptSeq: item.seq, edited: edited),
+        );
+      });
 
-  Future<ForkOutcome?> _forkAt(int cut, {String? action, _ChatOperation? operation, bool bumpTitle = true}) async {
+  Future<ForkOutcome?> _forkAt(
+    int cut, {
+    String? action,
+    _ChatOperation? operation,
+    bool bumpTitle = true,
+    ({HostRef host, int promptSeq, bool edited})? version,
+  }) async {
     final client = operation?.client ?? _client;
     if (client == null) return null;
     final owner = operation ?? _ChatOperation(ref, client, _syncScope);
     if (!_currentOperation(owner)) return null;
+    // Captured before the fork: recording the child must not depend on
+    // this conversation still being the current one when it lands.
+    final branchOrigins = ref.read(branchOriginLinksProvider.notifier);
+    final versions = version == null ? null : ref.read(replyVersionsProvider.notifier);
     try {
       final outcome = await client.forkAt(sessionId, cut, sourceTitle: state.title, bumpTitle: bumpTitle);
       // 普通分支引擎不记 parentSession,本地记 child→parent,分支顶部
       // 提示行靠它点回原对话(分支/编辑重发/重新回答都汇到这里)。
       // fork 已存在,即使本次操作已过期也照记。
-      ref.read(branchOriginLinksProvider.notifier).record(childId: outcome.sessionId, parentId: sessionId);
-      return _currentOperation(owner) ? outcome : null;
+      branchOrigins.record(childId: outcome.sessionId, parentId: sessionId);
+      final current = _currentOperation(owner);
+      if (version != null) {
+        await versions!.recordFork(
+          version.host,
+          parentSessionId: sessionId,
+          parentPromptSeq: version.promptSeq,
+          childSessionId: outcome.sessionId,
+          edited: version.edited,
+          orphaned: !current,
+        );
+      }
+      if (current && ref.read(mainSessionProvider) == sessionId) {
+        // Forking the main chat moves the pointer (and greetings) to the
+        // child she is about to open; ensure pauses the old set as strays.
+        ref.read(mainSessionProvider.notifier).setMain(outcome.sessionId);
+        unawaited(() async {
+          try {
+            await seedBuiltInProactiveGreetings(
+              client,
+              sessionId: outcome.sessionId,
+              timeZone: await detectDeviceTimeZone(),
+            );
+          } on Object {
+            // Greeting seed retries on next drawer ensure.
+          }
+        }());
+      }
+      return current ? outcome : null;
     } catch (e) {
       if (!_currentOperation(owner)) return null;
       _showError(chatError(e, action: action ?? appL10n.stateChatBranchFailed));

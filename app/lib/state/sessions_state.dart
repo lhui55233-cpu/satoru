@@ -8,10 +8,12 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'character_session_state.dart';
+import '../notify/chat_alerts.dart' show dedupSessionRows;
 import '../runtime/runtime_state.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
 import 'main_session_state.dart';
+import 'proactive_greetings.dart' show pauseBuiltInProactiveGreetings;
 import '../runtime/local_paths.dart';
 import 'read_list_cache.dart';
 import 'read_list_identity.dart';
@@ -329,8 +331,10 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     if (seq == _loadSeq) {
       // A list already in flight when deletion completed may still contain
       // the old row. Only a server-confirmed deletion adds this host's fence.
+      // A duplicated id keeps one copy (dedupSessionRows): both copies in
+      // the drawer would collide, and dropping both would hide a live chat.
       final rows = filter == null ? sessions : _mergePartition(sessions, filter);
-      _all = rows.where((s) => !_deleted.contains(s.sessionId)).toList();
+      _all = dedupSessionRows(rows.where((s) => !_deleted.contains(s.sessionId)));
       if (filter != SessionArchiveFilter.archived) {
         final cache = r.read(readListCacheProvider);
         cache.stamp(_all, identity, client);
@@ -840,6 +844,13 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
       }
       _archives.remove(pending);
       if (pending.owned) {
+        // Archived main chat: clear pointer + pause greetings. Undo never
+        // reaches commit, so undo keeps main/greetings untouched.
+        if (archived.contains(ref.read(mainSessionProvider))) {
+          final mainId = ref.read(mainSessionProvider)!;
+          ref.read(mainSessionProvider.notifier).clearMain();
+          unawaited(pauseBuiltInProactiveGreetings(conn.client, sessionId: mainId).catchError((Object _) {}));
+        }
         if (restoreSelection != null && failed.contains(restoreSelection)) restoreCurrent();
         _showArchiveRows();
         unawaited(refresh());
@@ -930,6 +941,10 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     final conn = ref.read(activeConnectionProvider).value;
     if (conn == null || !conn.hasDsh) throw const DshClosedException('not connected');
     await conn.client.archiveSession(sessionId, stopActivity: true);
+    if (ref.read(mainSessionProvider) == sessionId) {
+      ref.read(mainSessionProvider.notifier).clearMain();
+      unawaited(pauseBuiltInProactiveGreetings(conn.client, sessionId: sessionId).catchError((Object _) {}));
+    }
     await refresh();
   }
 

@@ -212,7 +212,7 @@ export function mountImageGenerate(ctx, { skips = () => false, generate = genera
               reason: summary,
               displayReason: { en: summary, zh: summary },
               signal: exec.signal,
-            }, () => 'unavailable');
+            }, () => Promise.resolve('unavailable'));
             if (decision !== 'allowed-once') throw new Error('用户没有授权,没生成图片');
             const result = await generate(args, { config, cwd: agent.session.header.cwd });
             return JSON.stringify({ ...result, note: '图片已显示在对话里,回复时不用再贴路径' });

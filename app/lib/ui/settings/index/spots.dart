@@ -784,6 +784,15 @@ abstract final class Spots {
     title: (l) => l.controlPermTitle,
     keywords: (l) => '${l.searchKwPermission},${l.controlPermTitle}',
   );
+  static final aiGrants = SettingSpot(
+    'ai-grants',
+    page: SettingsPageId.permission,
+    title: (l) => l.featuresAiGrants,
+    keywords: (l) =>
+        '${l.searchKwPermission},${l.featuresSideChatAutoAllow},${l.featuresBrowserAutoAllow},${l.featuresReadWebAutoAllow},${l.featuresImageGenerateAutoAllow}',
+    freq: Freq.medium,
+    link: 'ai-grants',
+  );
   static final permissionPhoneConfirm = SettingSpot(
     'permission-phone-confirm',
     page: SettingsPageId.permission,
@@ -1329,6 +1338,7 @@ final _rows = <SettingSpot>[
   Spots.addProvider,
   Spots.permissionCurrent,
   Spots.permissionDefault,
+  Spots.aiGrants,
   Spots.phoneFiles,
   Spots.permissionPhoneConfirm,
   Spots.dshControlGrants,

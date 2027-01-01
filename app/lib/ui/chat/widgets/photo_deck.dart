@@ -22,12 +22,14 @@ import '../../common/pressable.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 
-/// Below this width/height a picture is a long image (a tall screenshot,
-/// more than twice as tall as wide): shown whole it either shrinks to an
-/// unreadable strip or eats half the screen, so in a message it folds —
-/// a lone one into the paper-plane card, a deck card into the same small
-/// footprint. Ordinary portrait photos (3:4, 9:16 ≈ 0.56) stay unfolded.
-const longImageAspect = 0.5;
+/// Below this width/height a picture is a particularly long image (more
+/// than three times as tall as wide, e.g. a stitched scrolling
+/// screenshot): shown whole it either shrinks to an unreadable strip or
+/// eats half the screen, so in a message it folds — a lone one into the
+/// paper-plane card, a deck card into the same small footprint. Ordinary
+/// pictures stay unfolded, including portrait photos (9:16 ≈ 0.56) and
+/// normal phone screenshots (9:19.5 ≈ 0.46).
+const longImageAspect = 1 / 3;
 
 /// The folded long image's footprint in a message.
 const longImageFoldSize = Size(202, 112);
