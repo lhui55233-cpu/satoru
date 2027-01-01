@@ -26,7 +26,7 @@ export function steerReplyMessage() {
 
 /**
  * Mount on the bridge ctx. A human message landing in next-step while a
- * turn is open is an interjection; each gets a
+ * turn is open is an interjection; each one gets the
  * reply-then-continue reminder injected right behind it.
  * `skips(agent)` excludes companion sessions.
  */
@@ -41,8 +41,8 @@ export function mountSteerReply(ctx, { skips = () => false } = {}) {
     }
   });
   ctx.on("session/disposed", (session) => {
-    openTurns.delete(session);
     companion.stop(session);
+    openTurns.delete(session);
   });
   ctx.on("agent/inbox/inserted", ({ agent, message }) => {
     if (!agent || message?.source?.kind !== "user") return;
