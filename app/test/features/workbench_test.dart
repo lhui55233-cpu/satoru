@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:dsh_app/state/work_account_runtime.dart';
@@ -11,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   accountTests();
   runtimeTests();
   cockpitMergeTests();
@@ -27,6 +29,31 @@ void main() {
     final reloaded = await WorkbenchRepository().load();
     expect(reloaded.single.title, '改书架');
     expect(reloaded.single.route, DispatchRoute.web);
+  });
+
+  test('all five dispatch states persist across failure, reopening and acceptance', () async {
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await container.read(workbenchProvider.future);
+    final board = container.read(workbenchProvider.notifier);
+    final task = await board.dispatch(title: '任务', detail: '', lane: WorkLane.feature, route: DispatchRoute.api, repo: 'r');
+    final seen = {task.status};
+    for (final status in [
+      WorkTaskStatus.running,
+      WorkTaskStatus.failed,
+      WorkTaskStatus.queued,
+      WorkTaskStatus.running,
+      WorkTaskStatus.review,
+      WorkTaskStatus.done,
+    ]) {
+      expect(await board.move(task.id, status, reviewNote: status == WorkTaskStatus.failed ? '退回' : null), isTrue);
+      final saved = (await WorkbenchRepository().load()).single;
+      expect(saved.status, status);
+      seen.add(saved.status);
+      if (status == WorkTaskStatus.done) expect(saved.failureReason, isEmpty);
+    }
+    expect(seen, unorderedEquals(WorkTaskStatus.values));
   });
 
   test('same repo queues: second running refused', () async {

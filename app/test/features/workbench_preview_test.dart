@@ -1,6 +1,7 @@
 // 工作台账号卡预览:照 cockpit 信息密度出图验收。
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/state/work_accounts.dart';
 import 'package:dsh_app/state/workbench.dart';
@@ -14,7 +15,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   setUpAll(() async {
-    final dir = Platform.environment['DSH_TEST_FONT_DIR'] ?? '';
+    final dir = Platform.environment['DSH_TEST_FONT_DIR'] ?? '/usr/share/fonts/opentype/noto';
+    for (final (family, path) in [
+      ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
+      ('DshIcons', 'assets/fonts/DshIcons.ttf'),
+    ]) {
+      final loader = FontLoader(family)..addFont(rootBundle.load(path));
+      await loader.load();
+    }
     final loaders = [FontLoader('Roboto'), FontLoader('Noto Sans CJK SC')];
     for (final name in ['NotoSansCJK-Regular.ttc', 'NotoSansCJK-Bold.ttc']) {
       final file = File('$dir/$name');
@@ -34,7 +42,7 @@ void main() {
     tester.view.physicalSize = const Size(780, 1688);
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
-    final now = DateTime.now();
+    final now = DateTime(2027, 1, 1, 12);
     final accounts = [
       WorkAccount(
         id: '1',
@@ -43,6 +51,8 @@ void main() {
         plan: 'BUSINESS',
         workspace: '11-28',
         weeklyRemainingPercent: 95,
+        primaryRemainingPercent: 62,
+        primaryResetAt: now.add(const Duration(hours: 2, minutes: 30)),
         resetAt: now.add(const Duration(days: 6, hours: 14)),
         subscriptionEndsAt: now.add(const Duration(days: 29)),
         isActive: true,
@@ -152,12 +162,15 @@ void main() {
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('账号额度'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await withClock(Clock.fixed(now), () async {
+      await tester.tap(find.text('账号额度'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+    expect(find.text('5小时 · 2小时30分后重置'), findsOneWidget);
     expect(find.text('95%'), findsOneWidget);
     expect(find.text('切换'), findsWidgets);
-    await expectLater(find.byType(WorkbenchPage), matchesGoldenFile('workbench_preview.png'));
+    await expectLater(find.byType(WorkAccountsPage), matchesGoldenFile('workbench_preview.png'));
     // 账号卡 -> 详情(三级);返回后首页 -> 网关/自动化二级页均真跳转。
     await tester.tap(find.text('95%'));
     await tester.pump();
@@ -228,10 +241,10 @@ void main() {
 }
 
 class _FakeAccounts extends WorkAccountsNotifier {
-  _FakeAccounts(this.accounts);
-  final List<WorkAccount> accounts;
+  _FakeAccounts(this.initial);
+  final List<WorkAccount> initial;
   @override
-  Future<List<WorkAccount>> build() async => accounts;
+  Future<List<WorkAccount>> build() async => initial;
 }
 
 class _FakeTasks extends WorkbenchNotifier {

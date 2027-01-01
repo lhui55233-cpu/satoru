@@ -21,14 +21,14 @@ String effectiveBaseUrl(WorkAccount a) {
   };
 }
 
-bool isCodexAccount(WorkAccount a) =>
-    a.provider.toLowerCase().contains('chatgpt') || a.provider.toLowerCase().contains('codex');
+bool isCodexAccount(WorkAccount a) => const {'chatgpt', 'codex'}.contains(a.provider.toLowerCase());
 
 class WorkAccountRuntime {
   WorkAccountRuntime([http.Client? client]) : _client = client ?? http.Client();
   final http.Client _client;
-  static final _quotaFlights = <String, Future<WorkAccount>>{};
-  static final _tokenFlights = <String, Future<Map<String, String>>>{};
+  void close() => _client.close();
+  final _quotaFlights = <String, (WorkAccount, Future<WorkAccount>)>{};
+  static final _tokenFlights = <String, (WorkAccount, Future<CockpitTokens>)>{};
 
   /// 刷额度唯一入口:连着 bridge 且是 Codex 账号走 bridge(cockpit 路由,
   /// 401 时 refresh token 单飞刷新重试一次);没连 bridge 走本机直连。
@@ -37,14 +37,14 @@ class WorkAccountRuntime {
     WorkAccount a, {
     DshClient? bridge,
     List<WorkAccount> all = const [],
-    void Function(String access, String refresh)? onTokens,
+    Future<void> Function(WorkAccount)? onTokens,
   }) {
     final flight = _quotaFlights[a.id];
-    if (flight != null) return flight;
+    if (flight != null && a.sameLogin(flight.$1)) return flight.$2;
     final operation = _refreshQuota(a, bridge: bridge, all: all, onTokens: onTokens);
-    _quotaFlights[a.id] = operation;
+    _quotaFlights[a.id] = (a, operation);
     return operation.whenComplete(() {
-      if (identical(_quotaFlights[a.id], operation)) _quotaFlights.remove(a.id);
+      if (identical(_quotaFlights[a.id]?.$2, operation)) _quotaFlights.remove(a.id);
     });
   }
 
@@ -52,16 +52,14 @@ class WorkAccountRuntime {
     WorkAccount a, {
     DshClient? bridge,
     List<WorkAccount> all = const [],
-    void Function(String access, String refresh)? onTokens,
+    Future<void> Function(WorkAccount)? onTokens,
   }) async {
     if (bridge != null && isCodexAccount(a) && a.apiKey.trim().isNotEmpty) {
       try {
         return await refreshQuotaViaBridge(bridge, a, all.isEmpty ? [a] : all, onTokens: onTokens);
       } on DshRemoteException catch (e) {
         // 旧引擎没有 cockpit 路由才回退直连;其余错误如实抛,不掩盖。
-        if (!e.code.contains('404') && !e.code.contains('route-not-found')) rethrow;
-      } on DshProtocolException {
-        // 非 HTTP 载体(远程隧道)到不了 bridge,走直连。
+        if (!const {'cockpit/http-404', 'cockpit/route-not-found', 'cockpit/unavailable'}.contains(e.code)) rethrow;
       }
     }
     if (a.apiKey.trim().isEmpty) throw StateError('没填密钥/登录令牌,刷不了');
@@ -73,7 +71,7 @@ class WorkAccountRuntime {
           .get(Uri.parse('$base/models'), headers: {'Authorization': 'Bearer ${a.apiKey.trim()}'})
           .timeout(const Duration(seconds: 20));
       if (r.statusCode != 200) throw StateError('接口返回 ${r.statusCode}');
-      return a.copyWith(lastStatus: '接口连通 · 该服务商无统一额度接口,百分比仍手动登记');
+      return a.copyWith(health: 'available', lastStatus: '接口连通 · 该服务商无统一额度接口,百分比仍手动登记');
     }
     final r = await _client
         .get(
@@ -92,15 +90,22 @@ class WorkAccountRuntime {
   /// 唤醒唯一入口:连着 bridge 走 bridge 调度(真执行,凭据随请求);
   /// 没连走本机直连最小请求。Codex 账号 bridge 用 wham/usage 真唤醒,
   /// 不要求填接口地址/模型。
-  Future<WorkAccount> wakeup(WorkAccount a, {DshClient? bridge, List<WorkAccount> all = const []}) async {
+  Future<WorkAccount> wakeup(
+    WorkAccount a, {
+    DshClient? bridge,
+    List<WorkAccount> all = const [],
+    DateTime? scheduledAt,
+  }) async {
     if (bridge != null) {
       try {
-        return await wakeupViaBridge(bridge, a, all.isEmpty ? [a] : all);
+        return await wakeupViaBridge(bridge, a, all.isEmpty ? [a] : all, scheduledAt ?? DateTime.now());
       } on DshRemoteException catch (e) {
-        if (!e.code.contains('404') && !e.code.contains('route-not-found')) rethrow;
-      } on DshProtocolException {
-        // 远程隧道到不了 bridge,走直连。
+        if (!const {'cockpit/http-404', 'cockpit/route-not-found', 'cockpit/unavailable'}.contains(e.code)) rethrow;
       }
+    }
+    if (isCodexAccount(a)) {
+      final refreshed = await refreshQuota(a);
+      return refreshed.copyWith(lastStatus: '已通过额度查询唤醒');
     }
     final base = effectiveBaseUrl(a);
     if (base.isEmpty || a.apiKey.trim().isEmpty) {
@@ -141,12 +146,13 @@ WorkAccount applyCodexUsage(WorkAccount a, Object? raw) {
   }
 
   final primary = window(rate['primary_window']);
-  final secondary = window(rate['secondary_window']) ?? primary;
-  if (secondary == null) throw StateError('响应里没有额度窗口');
+  final secondary = window(rate['secondary_window']);
+  if (primary == null && secondary == null) throw StateError('响应里没有额度窗口');
   return a.copyWith(
-    weeklyRemainingPercent: secondary.$1,
-    resetAt: secondary.$2,
-    primaryRemainingPercent: primary?.$1,
+    replaceQuotaWindows: true,
+    weeklyRemainingPercent: secondary?.$1 ?? -1,
+    resetAt: secondary?.$2,
+    primaryRemainingPercent: primary?.$1 ?? -1,
     primaryResetAt: primary?.$2,
     plan: raw['plan_type'] is String && (raw['plan_type'] as String).isNotEmpty
         ? (raw['plan_type'] as String).toUpperCase()
@@ -159,23 +165,38 @@ WorkAccount applyCodexUsage(WorkAccount a, Object? raw) {
 /// bridge 归一化额度(cockpit quota)落回工作台账号,双窗口+健康态。
 WorkAccount applyCockpitQuota(WorkAccount a, CockpitAccount remote) {
   final quota = remote.quota;
+  if (quota == null || (quota.primaryWindow == null && quota.secondaryWindow == null)) {
+    throw StateError('响应里没有额度窗口');
+  }
   DateTime? at(int? seconds) => seconds == null ? null : DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
   return a.copyWith(
-    weeklyRemainingPercent: quota?.secondaryWindow?.remainingPercent ?? quota?.primaryWindow?.remainingPercent,
-    resetAt: at(quota?.secondaryWindow?.resetAt ?? quota?.primaryWindow?.resetAt),
-    primaryRemainingPercent: quota?.primaryWindow?.remainingPercent,
-    primaryResetAt: at(quota?.primaryWindow?.resetAt),
-    plan: quota?.planType == null || quota!.planType!.isEmpty ? null : quota.planType!.toUpperCase(),
+    replaceQuotaWindows: true,
+    weeklyRemainingPercent: quota.secondaryWindow?.remainingPercent ?? -1,
+    resetAt: at(quota.secondaryWindow?.resetAt),
+    primaryRemainingPercent: quota.primaryWindow?.remainingPercent ?? -1,
+    primaryResetAt: at(quota.primaryWindow?.resetAt),
+    plan: quota.planType == null || quota.planType!.isEmpty ? null : quota.planType!.toUpperCase(),
     health: remote.health,
     lastStatus: '额度已真刷新(bridge)',
   );
 }
+
+String workInstancePath(WorkAccount account) => Uri(
+  pathSegments: ['', 'instances', account.provider, if (account.instanceLabel.isNotEmpty) account.instanceLabel, 'v1'],
+).path;
+
+String workInstanceUrl(WorkAccount account) => 'http://127.0.0.1:8317${workInstancePath(account)}';
+
+bool canForward(WorkAccount a) =>
+    a.inApiPool && !isCodexAccount(a) && a.apiKey.trim().isNotEmpty && effectiveBaseUrl(a).isNotEmpty;
 
 /// 本机回环网关:池内账号轮询转发 /v1/chat/completions,流式透传。
 /// 前台运行;锁屏杀后台不保证常驻,界面明说。
 class WorkGateway {
   HttpServer? _server;
   int _cursor = 0;
+  String _key = '';
+  void updateKey(String value) => _key = value;
   bool get running => _server != null;
   int? get port => _server?.port;
 
@@ -187,16 +208,17 @@ class WorkGateway {
   }) async {
     if (_server != null) return;
     _server = await HttpServer.bind(InternetAddress.loopbackIPv4, port);
-    _server!.listen((req) => _handle(req, pool(), gatewayKey, config?.call() ?? const WorkPoolConfig()));
+    _key = gatewayKey;
+    _server!.listen((req) => _handle(req, pool(), _key, config?.call() ?? const WorkPoolConfig()));
   }
 
   Future<void> stop() async {
     await _server?.close(force: true);
     _server = null;
+    _key = '';
   }
 
   Future<void> _handle(HttpRequest req, List<WorkAccount> accounts, String gatewayKey, WorkPoolConfig config) async {
-    final pool = accounts.where((a) => a.inApiPool && a.apiKey.isNotEmpty && effectiveBaseUrl(a).isNotEmpty).toList();
     Future<void> json(int code, Object body) async {
       req.response.statusCode = code;
       req.response.headers.contentType = ContentType.json;
@@ -209,8 +231,27 @@ class WorkGateway {
         'error': {'message': '网关密钥不对'},
       });
     }
-    if (req.uri.path == '/health') return json(200, {'ok': true, 'pool': pool.length});
-    if (req.uri.path == '/v1/models') {
+    var path = req.uri.path;
+    var pool = accounts.where(canForward).toList();
+    // Named routes are pinned to the active account. Never fail over to another instance.
+    if (path.startsWith('/instances/')) {
+      final suffix = path.lastIndexOf('/v1/');
+      if (suffix < 0) {
+        return json(404, {
+          'error': {'message': '实例路径无效'},
+        });
+      }
+      final prefix = path.substring(0, suffix + 3);
+      pool = pool.where((a) => a.isActive && workInstancePath(a) == prefix).toList();
+      if (pool.length != 1) {
+        return json(503, {
+          'error': {'message': '实例没有唯一启用的入池账号'},
+        });
+      }
+      path = path.substring(suffix);
+    }
+    if (path == '/health') return json(200, {'ok': true, 'pool': pool.length});
+    if (path == '/v1/models') {
       return json(200, {
         'object': 'list',
         'data': [
@@ -218,23 +259,27 @@ class WorkGateway {
         ],
       });
     }
-    if (req.uri.path != '/v1/chat/completions' || req.method != 'POST')
+    if (path != '/v1/chat/completions' || req.method != 'POST') {
       return json(404, {
         'error': {'message': 'not found'},
       });
+    }
     final candidates = selectPoolCandidates(pool, config, cursor: _cursor);
-    if (candidates.isEmpty)
+    if (candidates.isEmpty) {
       return json(503, {
         'error': {'message': 'API 池为空、没填接口地址/密钥,或额度低于下限'},
       });
+    }
     _cursor++;
     final body = await req.fold<List<int>>([], (b, c) => b..addAll(c));
     // 故障转移:上游 5xx/网络失败换下一个候选,4xx 是请求本身的问题直接透传。
     for (var i = 0; i < candidates.length; i++) {
       final account = candidates[i];
       final client = HttpClient();
+      var forwarding = false;
       try {
         final upstream = await client.postUrl(Uri.parse('${effectiveBaseUrl(account)}/chat/completions'));
+        upstream.followRedirects = false;
         upstream.headers.contentType = ContentType.json;
         upstream.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${account.apiKey.trim()}');
         upstream.add(body);
@@ -243,6 +288,7 @@ class WorkGateway {
           await resp.drain<void>();
           continue;
         }
+        forwarding = true;
         req.response.statusCode = resp.statusCode;
         resp.headers.forEach((name, values) {
           if (name != 'content-length' && name != 'transfer-encoding') req.response.headers.set(name, values);
@@ -250,11 +296,17 @@ class WorkGateway {
         await req.response.addStream(resp);
         await req.response.close();
         return;
-      } catch (e) {
-        if (i + 1 >= candidates.length)
+      } catch (_) {
+        if (forwarding) {
+          // Once output has started, replay could bill a second upstream.
+          await req.response.close().catchError((Object _) {});
+          return;
+        }
+        if (i + 1 >= candidates.length) {
           await json(502, {
             'error': {'message': '上游转发失败'},
           });
+        }
       } finally {
         client.close(force: true);
       }
@@ -263,10 +315,7 @@ class WorkGateway {
 }
 
 /// 账号可用剩余:双窗口取小;都没登记为 null(未知不算 100%,同 bridge pool.js)。
-int? accountRemaining(WorkAccount a) {
-  final values = [a.primaryRemainingPercent, a.weeklyRemainingPercent].where((v) => v >= 0).toList();
-  return values.isEmpty ? null : values.reduce(min);
-}
+int? accountRemaining(WorkAccount a) => a.remaining;
 
 bool _poolEnabled(WorkAccount a) =>
     a.health != 'cooldown' && a.health != 'error' && a.health != 'forbidden' && a.health != 'auth-required';
@@ -354,7 +403,7 @@ Future<WorkAccount> refreshQuotaViaBridge(
   DshClient bridge,
   WorkAccount a,
   List<WorkAccount> all, {
-  void Function(String access, String refresh)? onTokens,
+  Future<void> Function(WorkAccount)? onTokens,
 }) async {
   await syncCockpitSnapshot(bridge, all);
   try {
@@ -365,6 +414,7 @@ Future<WorkAccount> refreshQuotaViaBridge(
     );
     return applyCockpitQuota(a, remote);
   } on DshRemoteException catch (e) {
+    if (const {'cockpit/http-404', 'cockpit/route-not-found', 'cockpit/unavailable'}.contains(e.code)) rethrow;
     if (e.code != 'cockpit/auth-required' || a.refreshToken.trim().isEmpty) {
       throw StateError(switch (e.code) {
         'cockpit/auth-required' => '登录令牌过期,没填 refresh token 刷不了',
@@ -373,27 +423,43 @@ Future<WorkAccount> refreshQuotaViaBridge(
         _ => 'bridge 刷额度失败:${e.message}',
       });
     }
-    final tokens = await _refreshTokensSingleFlight(bridge, a);
-    onTokens?.call(tokens['accessToken']!, tokens['refreshToken']!);
+    final renewed = await _renew(bridge, a);
+    // Save rotated credentials even if the following quota request fails.
+    await onTokens?.call(renewed);
     final remote = await bridge.refreshCodexQuota(
       accountId: a.id,
-      accessToken: tokens['accessToken']!,
+      accessToken: renewed.apiKey,
       chatgptAccountId: a.accountId,
     );
-    return applyCockpitQuota(
-      a.copyWith(apiKey: tokens['accessToken'], refreshToken: tokens['refreshToken']),
-      remote,
-    ).copyWith(lastStatus: '令牌已刷新,额度已真刷新(bridge)');
+    return applyCockpitQuota(renewed, remote).copyWith(lastStatus: '令牌已刷新,额度已真刷新(bridge)');
   }
 }
 
-Future<Map<String, String>> _refreshTokensSingleFlight(DshClient bridge, WorkAccount a) {
+Future<WorkAccount> renewWorkLogin(DshClient? bridge, WorkAccount a, List<WorkAccount> all) async {
+  if (!isCodexAccount(a) || a.refreshToken.trim().isEmpty) throw StateError('请导入 Codex 或 ChatGPT 刷新令牌');
+  if (bridge == null) throw StateError('续期需要连接本机引擎');
+  await syncCockpitSnapshot(bridge, all);
+  return _renew(bridge, a);
+}
+
+Future<WorkAccount> _renew(DshClient bridge, WorkAccount a) async {
+  final tokens = await _refreshTokensSingleFlight(bridge, a);
+  return a.copyWith(
+    apiKey: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    loginExpiresAt: tokens.expiresAt,
+    replaceLoginExpiry: true,
+    lastStatus: tokens.expiresAt == null ? '令牌已刷新，服务端未报告到期时间' : '令牌已刷新',
+  );
+}
+
+Future<CockpitTokens> _refreshTokensSingleFlight(DshClient bridge, WorkAccount a) {
   final existing = WorkAccountRuntime._tokenFlights[a.id];
-  if (existing != null) return existing;
+  if (existing != null && a.sameLogin(existing.$1)) return existing.$2;
   final operation = bridge.refreshCodexTokens(accountId: a.id, refreshToken: a.refreshToken.trim());
-  WorkAccountRuntime._tokenFlights[a.id] = operation;
+  WorkAccountRuntime._tokenFlights[a.id] = (a, operation);
   return operation.whenComplete(() {
-    if (identical(WorkAccountRuntime._tokenFlights[a.id], operation)) WorkAccountRuntime._tokenFlights.remove(a.id);
+    if (identical(WorkAccountRuntime._tokenFlights[a.id]?.$2, operation)) WorkAccountRuntime._tokenFlights.remove(a.id);
   });
 }
 
@@ -401,19 +467,11 @@ Future<Map<String, String>> _refreshTokensSingleFlight(DshClient bridge, WorkAcc
 Future<void> switchViaBridge(DshClient bridge, WorkAccount a, List<WorkAccount> all) async {
   var snapshot = await syncCockpitSnapshot(bridge, all);
   try {
-    await bridge.switchCockpitAccount(
-      accountId: a.id,
-      target: cockpitProviderOf(a),
-      expectedRevision: snapshot.revision,
-    );
+    await bridge.switchCockpitAccount(accountId: a.id, target: a.switchTarget, expectedRevision: snapshot.revision);
   } on DshRemoteException catch (e) {
     if (e.code != 'cockpit/revision-conflict') rethrow;
     snapshot = await bridge.cockpitAccounts();
-    await bridge.switchCockpitAccount(
-      accountId: a.id,
-      target: cockpitProviderOf(a),
-      expectedRevision: snapshot.revision,
-    );
+    await bridge.switchCockpitAccount(accountId: a.id, target: a.switchTarget, expectedRevision: snapshot.revision);
   }
 }
 
@@ -422,24 +480,20 @@ const String kWorkPoolId = 'workbench-pool';
 Future<void> syncPoolViaBridge(DshClient bridge, List<WorkAccount> accounts, WorkPoolConfig config) async {
   await syncCockpitSnapshot(bridge, accounts);
   await bridge.saveCockpitPool(
-    CockpitPool(
-      id: kWorkPoolId,
-      label: '工作台号池',
-      accountIds: [
-        for (final a in accounts)
-          if (a.inApiPool) a.id,
-      ],
-      priorityAccountIds: config.priorityAccountIds,
-      routingStrategy: config.routingStrategy == 'round_robin' ? 'auto' : config.routingStrategy,
-      quotaFloor: config.quotaFloor,
-    ),
+    id: kWorkPoolId,
+    accountIds: [
+      for (final a in accounts)
+        if (canForward(a)) a.id,
+    ],
+    priorityAccountIds: config.priorityAccountIds,
+    routingStrategy: config.routingStrategy == 'round_robin' ? 'auto' : config.routingStrategy,
+    quotaFloor: config.quotaFloor,
   );
 }
 
 Future<String> routeViaBridge(DshClient bridge, List<WorkAccount> accounts, WorkPoolConfig config) async {
   await syncPoolViaBridge(bridge, accounts, config);
-  final route = await bridge.routeCockpitGateway(kWorkPoolId);
-  final id = route['accountId'];
+  final id = await bridge.routeCockpitGateway(kWorkPoolId);
   final account = accounts.where((a) => a.id == id).firstOrNull;
   return account == null ? 'bridge 选中 $id' : 'bridge 选中 ${account.provider} · ${account.label}';
 }
@@ -447,7 +501,12 @@ Future<String> routeViaBridge(DshClient bridge, List<WorkAccount> accounts, Work
 String wakeupTaskId(WorkAccount a) => 'wake-${a.id}';
 
 /// 自动唤醒账号 -> bridge wakeup 任务(保留已有任务状态/nextRunAt)。
-Future<CockpitWakeupState> syncWakeupViaBridge(DshClient bridge, List<WorkAccount> accounts) async {
+Future<CockpitWakeupState> syncWakeupViaBridge(
+  DshClient bridge,
+  List<WorkAccount> accounts, {
+  String? runId,
+  DateTime? scheduledAt,
+}) async {
   final current = await bridge.cockpitWakeupState();
   final existing = {
     for (final task in current.tasks)
@@ -457,31 +516,47 @@ Future<CockpitWakeupState> syncWakeupViaBridge(DshClient bridge, List<WorkAccoun
     for (final a in accounts)
       if (a.autoWakeup)
         {
-          ...?existing[wakeupTaskId(a)],
+          if (a.id != runId) ...?existing[wakeupTaskId(a)],
           'id': wakeupTaskId(a),
           'provider': cockpitProviderOf(a),
           'accountId': a.id,
           'title': '${a.provider} · ${a.label}',
           'enabled': true,
-          'nextRunAt': existing[wakeupTaskId(a)]?['nextRunAt'] ?? DateTime.now().toIso8601String(),
+          'nextRunAt':
+              (a.id == runId ? scheduledAt : a.nextAutomationAt)?.toUtc().toIso8601String() ??
+              existing[wakeupTaskId(a)]?['nextRunAt'] ??
+              DateTime.now().toUtc().toIso8601String(),
         },
   ];
   return bridge.saveCockpitWakeupState(CockpitWakeupState(enabled: true, revision: current.revision, tasks: tasks));
 }
 
-Future<WorkAccount> wakeupViaBridge(DshClient bridge, WorkAccount a, List<WorkAccount> all) async {
-  await syncWakeupViaBridge(bridge, [for (final x in all) x.id == a.id ? a.copyWith(autoWakeup: true) : x]);
+Future<WorkAccount> wakeupViaBridge(
+  DshClient bridge,
+  WorkAccount a,
+  List<WorkAccount> all,
+  DateTime scheduledAt,
+) async {
+  await syncWakeupViaBridge(
+    bridge,
+    [for (final x in all) x.id == a.id ? a.copyWith(autoWakeup: true) : x],
+    runId: a.id,
+    scheduledAt: scheduledAt,
+  );
   final result = await bridge.runCockpitWakeupTask(
     wakeupTaskId(a),
     credential: {
       if (isCodexAccount(a)) ...{'accessToken': a.apiKey.trim(), if (a.accountId.isNotEmpty) 'accountId': a.accountId},
-      if (effectiveBaseUrl(a).isNotEmpty) 'baseUrl': effectiveBaseUrl(a),
-      if (a.apiKey.trim().isNotEmpty) 'apiKey': a.apiKey.trim(),
+      if (!isCodexAccount(a) && effectiveBaseUrl(a).isNotEmpty) 'baseUrl': effectiveBaseUrl(a),
+      if (!isCodexAccount(a) && a.apiKey.trim().isNotEmpty) 'apiKey': a.apiKey.trim(),
       if (a.model.trim().isNotEmpty) 'model': a.model.trim(),
     },
   );
-  if (result['status'] == 'failed') {
-    throw StateError('bridge 唤醒失败:${result['error'] ?? '执行器未配置'}');
+  if (result['status'] == 'already-completed') {
+    return a.copyWith(lastStatus: '本次唤醒已执行，未重复请求');
+  }
+  if (result['status'] != 'succeeded') {
+    throw StateError('唤醒未成功，请检查账号配置或稍后重试');
   }
   return a.copyWith(
     health: 'available',
