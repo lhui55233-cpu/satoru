@@ -4,15 +4,14 @@
 // 不编造出图。图落盘到会话工作区 generated/,结果带路径,壳按工具图
 // 卡摞/长图折叠同源回显。视频不做(无可用协议证据)。
 //
-// 协议只实现 OpenAI 兼容 images/generations(openai-compatible /
-// openai-gpt-image,自定义 API 多数是这一档);其它 profile 明说不支持,
-// 让用户用生成模式(媒体插件本体)出图。
+// PixAI 复用媒体插件的 generate_image，由它统一处理凭据、费用确认、
+// 预算及下载。OpenAI 兼容的自定义 API 仍使用原有 images/generations。
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const IMAGE_PROFILES = ['openai-compatible', 'openai-gpt-image'];
-const MEDIA_PLUGIN_NAMES = ['@dsh-go/media', '@ccchimneyyy/dsh-media', 'dsh-media'];
+export const IMAGE_PROFILES = ['openai-compatible', 'openai-gpt-image', 'pixai-image'];
+const MEDIA_PLUGIN_NAMES = ['@dsh-go/media', '@ccch1mneyyy/dsh-media', 'dsh-media'];
 const ASPECT_SIZE = {
   '1:1': '1024x1024',
   '3:4': '1024x1365',
@@ -40,10 +39,17 @@ export function mediaConfigOf(ctx) {
   return null;
 }
 
+function readSetting(ref) {
+  return typeof ref?.get === 'function' ? ref.get() : ref?.value ?? ref;
+}
+
 function servicesOf(config) {
-  const root = config?.value && typeof config.value === 'object' ? config.value : config;
-  const services = Array.isArray(root?.services) ? root.services : [];
-  return { root: root ?? {}, services: services.filter((s) => s && typeof s === 'object') };
+  const root = readSetting(config);
+  const services = readSetting(root?.services);
+  return {
+    defaults: readSetting(root?.defaults) ?? {},
+    services: Array.isArray(services) ? services.filter(s => s && typeof s === 'object') : [],
+  };
 }
 
 function modelsOf(service) {
@@ -54,32 +60,31 @@ function modelsOf(service) {
 
 /**
  * 选服务与模型:args.service/model 指定优先,其次设置里的图片默认,
- * 再第一个启用的 OpenAI 兼容图片服务。选不到抛给人看的错。
+ * 再第一个启用的可用图片服务。选不到抛给人看的错。
  */
 export function pickImageService(config, args = {}) {
-  const { root, services } = servicesOf(config);
+  const { defaults, services } = servicesOf(config);
   if (!services.length) {
     throw new Error('还没配图片生成服务:去设置「图像与视频」添加服务并填密钥,再让我生成');
   }
-  const defaults = root.defaults && typeof root.defaults === 'object' ? root.defaults : {};
-  const wantedService = str(args.service, 128) ?? str(defaults.imageServiceId, 128) ?? str(defaults.serviceId, 128);
-  const wantedModel = str(args.model, 256) ?? str(defaults.imageModelId, 256) ?? str(defaults.modelId, 256);
-  const enabled = services.filter((s) => s.enabled === true);
-  const pool = enabled.length ? enabled : services;
-  const ordered = [...pool].sort((a, b) => {
-    const rank = (s) => (wantedService && s.id === wantedService ? 0 : 1);
-    return rank(a) - rank(b);
-  });
+  const explicitService = str(args.service, 128);
+  const explicitModel = str(args.model, 256);
+  if ((args.service != null && !explicitService) || (args.model != null && !explicitModel)) {
+    throw new Error('请检查图片服务和模型名称');
+  }
+  const wantedService = explicitService ?? str(defaults.imageServiceId, 128) ?? str(defaults.serviceId, 128);
+  const defaultModel = str(defaults.imageModelId, 256) ?? str(defaults.modelId, 256);
   let unsupported = null;
-  for (const service of ordered) {
+  for (const service of services) {
+    // Never silently charge another service when the selected one is disabled.
+    if (service.enabled !== true || (wantedService && service.id !== wantedService)) continue;
     const models = modelsOf(service);
-    if (!models.length) continue;
-    if (wantedService && service.id !== wantedService && ordered[0].id === wantedService) continue;
+    if (!models.length || (explicitModel && !models.includes(explicitModel))) continue;
     if (!IMAGE_PROFILES.includes(service.profile)) {
       unsupported ??= service;
       continue;
     }
-    const model = wantedModel && models.includes(wantedModel) ? wantedModel : models[0];
+    const model = explicitModel ?? (models.includes(defaultModel) ? defaultModel : models[0]);
     return { service, model };
   }
   if (unsupported) {
@@ -113,12 +118,23 @@ function extOf(bytes) {
  * 真生成:调服务、落盘、返回 {paths, service, model}。
  * fetchImpl/env/now 可注入给测试;密钥只进请求头,不进结果与日志。
  */
-export async function generateImages(args, { config, env = process.env, fetchImpl = fetch, cwd, now = Date.now } = {}) {
+export async function generateImages(args, { config, env = process.env, fetchImpl = fetch, cwd, now = Date.now, mediaTool, exec } = {}) {
   const prompt = str(args?.prompt, 4000);
   if (!prompt) throw new Error('image_generate 需要 prompt(画面描述)');
   const count = Math.min(4, Math.max(1, Math.round(Number(args?.count) || 1)));
   const aspect = str(args?.aspect, 16);
   const { service, model } = pickImageService(config, args ?? {});
+  if (service.profile === 'pixai-image') {
+    if (!mediaTool?.execute) throw new Error('请启用新版图像与视频插件，并在设置「图像与视频」配置 PixAI 密钥');
+    const result = await mediaTool.execute({
+      serviceId: service.id, modelId: model, prompt, n: count, ...(aspect ? { aspect } : {}),
+    }, exec);
+    const paths = result?.meta?.items?.map(item => item.path);
+    if (result?.meta?.status !== 'done' || paths?.length !== count || paths.some(path => !path)) {
+      throw new Error('PixAI 未返回完整图片，请先核对服务端记录，避免重复扣费');
+    }
+    return { paths, service: service.label || service.id, model, prompt };
+  }
   const baseUrl = str(service.baseUrl, 2048)?.replace(/\/+$/, '');
   if (!baseUrl || !/^https?:\/\//.test(baseUrl)) {
     throw new Error(`图片服务「${service.label || service.id}」的地址不对:去设置「图像与视频」检查`);
@@ -166,11 +182,12 @@ export async function generateImages(args, { config, env = process.env, fetchImp
 
 const DESCRIPTION = [
   'Generate images with the image service the user configured in Settings (图像与视频),',
-  'including their custom OpenAI-compatible API. Every call pops an authorization card',
-  'showing the prompt, service and model because generation costs money. The images are',
+  'including PixAI and custom OpenAI-compatible APIs. By default, ask for authorization',
+  'with the prompt, service and model because generation costs money. The images are',
   'saved under generated/ in the workspace and shown in the conversation. If no service',
   'or key is configured the call fails and says so — tell the user to configure it in',
-  'Settings instead of retrying. Video is not supported by this tool.',
+  'Settings instead of retrying. Never resubmit an uncertain paid request automatically.',
+  'Video is not supported by this tool.',
 ].join(' ');
 
 /** 与 dsh_control 同一注册缝:普通会话才有,子代理/伙伴会话不注册。 */
@@ -204,6 +221,14 @@ export function mountImageGenerate(ctx, { skips = () => false, generate = genera
             const config = mediaConfigOf(ctx);
             // 先选服务再弹卡:没配好直接明说,不让她白点一次授权。
             const { service, model } = pickImageService(config, args ?? {});
+            // Never re-read volatile settings after asking for a particular model.
+            const selected = { services: [{ ...service }], defaults: { imageModelId: model } };
+            if (service.profile === 'pixai-image') {
+              // Use the same session/abort signal and approval call ID as the outer tool.
+              const mediaTool = scope.tools.get('generate_image', exec.agent);
+              const result = await generate(args, { config: selected, mediaTool, exec });
+              return JSON.stringify({ ...result, note: '图片已显示在对话里,回复时不用再贴路径' });
+            }
             const summary = `生成图片:${prompt.slice(0, 80)}(${service.label || service.id} / ${model},会产生费用)`;
             const decision = await ctx.waterfall('approval/request', {
               agent: exec.agent,
@@ -214,7 +239,7 @@ export function mountImageGenerate(ctx, { skips = () => false, generate = genera
               signal: exec.signal,
             }, () => Promise.resolve('unavailable'));
             if (decision !== 'allowed-once') throw new Error('用户没有授权,没生成图片');
-            const result = await generate(args, { config, cwd: agent.session.header.cwd });
+            const result = await generate(args, { config: selected, cwd: agent.session.header.cwd });
             return JSON.stringify({ ...result, note: '图片已显示在对话里,回复时不用再贴路径' });
           },
         });

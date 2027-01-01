@@ -1,7 +1,7 @@
 {
   "v": 1,
-  "revision": "2026-11-01.0.3.0",
-  "asOf": "2026-11-01",
+  "revision": "2027-01-01.pixai.1",
+  "asOf": "2027-01-01",
   "contract": "dsh-go/media/catalog",
   "capabilities": {
     "tools": [
@@ -120,6 +120,13 @@
       "verifiedAt": "2026-10-31",
       "level": "official-page-read",
       "verification": "Lite stops new purchases; use documented Pro replacement; no paid request"
+    },
+    {
+      "id": "pixai-client-js",
+      "url": "https://www.npmjs.com/package/@pixai-art/client/v/0.4.0",
+      "verifiedAt": "2027-01-01",
+      "level": "official-sdk-read",
+      "verification": "SDK 0.4.0 README example model, parameters.types.ts, client.ts and generated/graphql.ts. No paid request."
     }
   ],
   "models": [
@@ -489,6 +496,50 @@
         "1:1": "960x960"
       },
       "defaultSize": "1280x720"
+    },
+    {
+      "id": "1648918127446573124",
+      "label": "PixAI",
+      "kind": "image",
+      "profile": "pixai-image",
+      "ratios": [
+        "1:1",
+        "3:4",
+        "4:3",
+        "2:3",
+        "3:2",
+        "9:16",
+        "16:9"
+      ],
+      "sizes": [
+        "512x512",
+        "576x768",
+        "768x576",
+        "512x768",
+        "768x512",
+        "576x1024",
+        "1024x576"
+      ],
+      "aspectSizes": {
+        "1:1": "512x512",
+        "3:4": "576x768",
+        "4:3": "768x576",
+        "2:3": "512x768",
+        "3:2": "768x512",
+        "9:16": "576x1024",
+        "16:9": "1024x576"
+      },
+      "qualities": [],
+      "durations": [],
+      "resolutions": [],
+      "maxN": 4,
+      "maxRefs": 0,
+      "edit": false,
+      "extend": false,
+      "upscale": false,
+      "sources": [
+        "pixai-client-js"
+      ]
     }
   ],
   "presets": [
@@ -608,6 +659,20 @@
       ],
       "kind": "image",
       "keyGroup": "gemini"
+    },
+    {
+      "id": "pixai-image",
+      "label": "PixAI · 图片",
+      "labelEn": "PixAI · Image",
+      "provider": "pixai",
+      "profile": "pixai-image",
+      "baseUrl": "https://api.pixai.art",
+      "responseFormat": "",
+      "models": [
+        "1648918127446573124"
+      ],
+      "kind": "image",
+      "keyGroup": "pixai"
     }
   ],
   "profiles": {
@@ -663,6 +728,14 @@
         "api.siliconflow.cn"
       ],
       "cancel": "unsupported"
+    },
+    "pixai-image": {
+      "origin": "https://api.pixai.art",
+      "path": "/graphql",
+      "hosts": [
+        "api.pixai.art"
+      ],
+      "cancel": "none"
     }
   }
 }

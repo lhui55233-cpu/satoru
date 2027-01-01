@@ -171,6 +171,7 @@ ApprovalClass classifyApproval(String toolName, Map<String, Object?>? args) {
       // 有自己的授权与免问逻辑,不进通用批量。
       return const ApprovalClass(risk: ApprovalRisk.danger, category: 'danger', summary: '操作 DSH');
     case 'image_generate':
+    case 'generate_image':
       // 生成要花钱:逐次问,不免问、不批量。
       return const ApprovalClass(risk: ApprovalRisk.danger, category: 'image-generate', summary: '生成图片');
     case 'read_web':

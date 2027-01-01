@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, realpath, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, realpath, readdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -614,4 +614,64 @@ test('registered video tool follows the per-kind video default over the legacy i
   assert.equal(captured.length, 1);
   assert.equal(captured[0].service.id, 'video');
   assert.equal(captured[0].model.id, 'doubao-seedance-2-5-260628');
+});
+
+const pixaiKey = 'DSH_MEDIA_PIXAI_API_KEY';
+const pixaiModel = '1648918127446573124';
+const pixai = service({ id: 'pixai_image', label: 'PixAI', provider: 'pixai', profile: 'pixai-image',
+  keyRef: pixaiKey, baseUrl: 'https://api.pixai.art', models: pixaiModel });
+
+test('PixAI resolves the configured host credential once, approves once, retries only reads and stores originals', async t => {
+  const calls = [], approvals = [];
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ6sAAAAASUVORK5CYII=', 'base64');
+  const task = { id: '2048000000000000001', status: 'queued' };
+  const transport = async (url, { method, headers, body }) => {
+    if (method === 'GET') {
+      assert.equal(headers.authorization, undefined);
+      assert.match(url, /^https:\/\/result.example\/(a|b)$/);
+      return { status: 200, body: png };
+    }
+    assert.equal(url, 'https://api.pixai.art/graphql');
+    assert.equal(headers.authorization, 'Bearer unit-test-key');
+    const { query, variables } = JSON.parse(body);
+    const ok = data => ({ status: 200, body: Buffer.from(JSON.stringify({ data })) });
+    calls.push(query.split('(')[0]);
+    if (query.startsWith('mutation')) {
+      assert.deepEqual(variables.parameters, { prompts: '猫', modelId: pixaiModel, batchSize: 2, width: 576, height: 768 });
+      return ok({ createGenerationTask: task });
+    }
+    if (query.includes('getTaskById')) {
+      assert.equal(variables.id, task.id);
+      if (calls.length === 2) return { status: 503, body: Buffer.alloc(0) };
+      return ok({ task: { ...task, status: 'completed', outputs: { batch: [{ mediaId: 'a' }, { mediaId: 'b' }] } } });
+    }
+    return ok({ media: { id: variables.id, urls: [{ variant: 'THUMBNAIL', url: 'ignored' },
+      { variant: 'PUBLIC', url: 'https://result.example/' + variables.id }] } });
+  };
+  const f = await fixture(t, { raw: { services: [pixai] }, configured: [pixaiKey], engineOptions: { transport },
+    approve: async approval => { approvals.push(approval); return 'allowed-once'; } });
+  await f.installed.ready;
+  const result = await f.registered.get('generate_image').execute({ prompt: '猫', aspect: '3:4', n: 2 }, f.exec());
+  assert.deepEqual(f.resolveRefs, [pixaiKey]);
+  assert.equal(approvals.length, 1);
+  assert.match(approvals[0].reason, /PixAI.*\n.*2 张.*猫.*\n.*预留/);
+  assert.deepEqual(calls, ['mutation createGenerationTask', 'query getTaskById', 'query getTaskById',
+    'query getMediaById', 'query getMediaById']);
+  assert.equal(result.meta.items.length, 2);
+  for (const item of result.meta.items) assert.deepEqual(await readFile(item.path), png);
+  assert.doesNotMatch(JSON.stringify(result), /unit-test-key|result\.example/);
+});
+
+test('PixAI cannot submit without a credential or when the charge is declined', async t => {
+  let sent = 0;
+  const f = await fixture(t, { raw: { services: [pixai] }, approve: async () => 'denied',
+    engineOptions: { transport: async () => { sent++; } } });
+  await f.installed.ready;
+  assert.equal(f.registered.has('generate_image'), false);
+  f.present.add(pixaiKey);
+  f.emit('credentials/reference-updated', pixaiKey);
+  await f.installed.settled();
+  await assert.rejects(f.registered.get('generate_image').execute({ prompt: '猫' }, f.exec()), { code: 'approval_required' });
+  assert.equal(sent, 0);
+  assert.deepEqual(f.resolveRefs, []);
 });

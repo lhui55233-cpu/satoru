@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { generateImages, imageRequestBody, pickImageService } from '../bridge/dsh-go-bridge/lib/control/image-generate.js';
+import { generateImages, imageRequestBody, mountImageGenerate, pickImageService } from '../bridge/dsh-go-bridge/lib/control/image-generate.js';
 
 const config = {
   services: [
@@ -69,4 +69,52 @@ test('服务报错带原因,不编造', async () => {
     () => generateImages({ prompt: '猫' }, { config, env: { CUSTOM_KEY: 'x' }, fetchImpl, cwd: tmpdir() }),
     /生成失败.*invalid key/,
   );
+});
+
+const pixai = { id: 'pixai_image', enabled: true, profile: 'pixai-image', label: 'PixAI',
+  models: '1648918127446573124', keyRef: 'DSH_MEDIA_PIXAI_API_KEY', baseUrl: 'https://api.pixai.art' };
+
+test('AI 主动生图通过当前会话的媒体工具执行，保留原调用 id 且不重复确认', async () => {
+  const settings = { services: { get: () => [...config.services, pixai] }, defaults: { get: () => ({ imageServiceId: pixai.id }) } };
+  let created, tool, calls = 0;
+  const ctx = {
+    on(event, listener) { if (event === 'agent/created') created = listener; },
+    get(name) {
+      assert.equal(name, 'loader');
+      return { entries: () => [{ options: { name: '@ccch1mneyyy/dsh-media' }, fiber: { effectiveConfig: settings } }] };
+    },
+    waterfall() { assert.fail('already approved by generate_image'); },
+  };
+  const tools = {
+    register(definition) { tool = definition; },
+    get(name, viewer) {
+      assert.equal(viewer, agent);
+      assert.equal(name, 'generate_image');
+      return { async execute(args, exec) {
+        calls++;
+        assert.equal(exec, outer);
+        assert.deepEqual(args, { prompt: '猫', n: 2, aspect: '3:4', serviceId: pixai.id, modelId: pixai.models });
+        return { meta: { status: 'done', items: [{ path: '/a.png' }, { path: '/b.png' }] } };
+      } };
+    },
+  };
+  const agent = { session: { header: {} }, ctx: { plugin: plugin => plugin.apply({ tools }) } };
+  const outer = { agent, callId: 'abc', signal: new AbortController().signal };
+  mountImageGenerate(ctx);
+  created({ agent });
+  const output = JSON.parse(await tool.execute({ prompt: '猫', aspect: '3:4', count: 2 }, outer));
+  assert.deepEqual(output.paths, ['/a.png', '/b.png']);
+  assert.equal(calls, 1);
+  assert.equal(output.service, 'PixAI');
+  assert.equal(JSON.stringify(output).includes(pixai.keyRef), false);
+});
+
+test('PixAI 未就绪、选择停用服务或未知模型时不会向其他服务收费', async () => {
+  const services = [pixai, ...config.services];
+  const args = { prompt: '猫', service: pixai.id };
+  await assert.rejects(generateImages(args, { config: { services }, env: { [pixai.keyRef]: 'ignored' },
+    fetchImpl: () => assert.fail('must not fall back to OpenAI') }), /密钥/);
+  assert.throws(() => pickImageService({ services }, { ...args, model: 'img-1' }), /没选模型/);
+  assert.throws(() => pickImageService({ services: [{ ...pixai, enabled: false }, ...config.services] }, args), /没启用/);
+  assert.throws(() => pickImageService(config, args), /没启用/);
 });

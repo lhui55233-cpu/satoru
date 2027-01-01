@@ -1,4 +1,5 @@
 // 旁聊父子关系、结论回带组装、同任务批量与逐次三样的壳侧守卫。
+import 'package:dsh_app/state/approval_policy.dart';
 import 'package:dsh_app/state/dsh_control_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
 import 'package:dsh_client/dsh_client.dart';
@@ -106,11 +107,16 @@ void main() {
     const settings = AppSettings();
     expect(settings.aiToolAutoAllowed('read_web'), isFalse);
     expect(settings.aiToolAutoAllowed('image_generate'), isFalse);
+    expect(settings.aiToolAutoAllowed('generate_image'), isFalse);
+    for (final name in ['generate_image', 'image_generate']) {
+      expect(classifyApproval(name, null).risk, ApprovalRisk.danger);
+    }
     expect(settings.aiToolAutoAllowed('file_push'), isFalse);
     expect(settings.aiToolAutoAllowed('bash'), isFalse);
     const opened = AppSettings(readWebAutoAllow: true, imageGenerateAutoAllow: true, fileDropAutoAllow: true);
     expect(opened.aiToolAutoAllowed('read_web'), isTrue);
     expect(opened.aiToolAutoAllowed('image_generate'), isTrue);
+    expect(opened.aiToolAutoAllowed('generate_image'), isTrue);
     expect(opened.aiToolAutoAllowed('file_pull'), isTrue);
   });
 
