@@ -1,3 +1,4 @@
+import { secretName, secretValue } from '../agents/acp-policy.js';
 // dsh_control: the AI asks, the person authorizes, the Satoru shell executes.
 //
 // The tool itself changes nothing. It validates the request, then puts it on
@@ -15,6 +16,7 @@ export const DSH_CONTROL_ACTIONS = [
   'set_shell_setting',
   'restart_engine',
   'stop_engine',
+  'fill_api_key',
   'create_session',
   'delete_session',
   'rename_session',
@@ -80,6 +82,10 @@ function engineChange(change, action) {
   if (!namespace || !path?.length || path.some((seg) => seg === undefined) || !('value' in (change ?? {}))) {
     throw new Error(`dsh_control ${action} 需要 namespace、path(字符串数组)和 value;密钥类字段不许走这里`);
   }
+  if (path.some(segment => secretName.test(segment)) || secretValue.test(JSON.stringify(change.value))
+      || /"(?:api[-_]?key|secret|token|password|credential|private[-_]?key)"\s*:/i.test(JSON.stringify(change.value))) {
+    throw new Error('密钥字段不能通过普通配置填写，请单独请求 fill_api_key');
+  }
   const what = action === 'set_engine_setting' ? '引擎参数' : '插件配置';
   return { namespace, path, value: change.value, text: `把${what} ${namespace} 的 ${path.join('.')} 改成 ${fmt(change.value)}` };
 }
@@ -99,11 +105,12 @@ const SENSITIVE_FIELD = /(密码|口令|验证码|校验码|身份证|银行卡|
 export function browserDanger(action, args) {
   if (action === 'browser_click') {
     const text = str(args?.text, 256);
-    return text !== undefined && SUBMIT_CLICK.test(text);
+    return !!args?.selector || (text !== undefined && SUBMIT_CLICK.test(text));
   }
   if (action === 'browser_fill') {
     const field = str(args?.field, 256);
-    return field !== undefined && SENSITIVE_FIELD.test(field);
+    return (field !== undefined && (SENSITIVE_FIELD.test(field) || secretName.test(field))) ||
+      secretValue.test(args?.value ?? '');
   }
   return false;
 }
@@ -207,6 +214,13 @@ export function parseDshControl(args) {
     case 'restart_engine':
       summary = '重启本机引擎（正在跑的回合会被打断，会话和排队消息靠快照恢复）';
       break;
+    case 'fill_api_key':
+      p.provider = str(args.provider, 128);
+      if (!p.provider || Object.keys(args).some(key => !['provider', 'action'].includes(key)) || secretValue.test(p.provider)) {
+        throw new Error('fill_api_key 只能指定本机已有的 provider，不接收密钥内容');
+      }
+      summary = `用本机凭据库为 ${p.provider} 补填缺失的密钥，每次都需要你同意`;
+      break;
     case 'stop_engine':
       summary = '关闭本机引擎（关掉后对话停摆，要手动或下次打开 App 才拉起）';
       break;
@@ -239,7 +253,7 @@ export function parseDshControl(args) {
         throw new Error('dsh_control create_session 的 reasoningEffort 要跟 provider 和 model 一起给');
       }
       // 任务说明里不许夹密钥字段赋值,防把密钥塞进旁聊任务绕逐次确认。
-      if (p.task !== undefined && /(api[-_]?key|secret|token|password|passwd|credential|private[-_]?key)\s*[:=]/i.test(p.task)) {
+      if (secretValue.test(p.title ?? '') || secretValue.test(p.task ?? '') || p.task !== undefined && /(api[-_]?key|secret|token|password|passwd|credential|private[-_]?key)\s*[:=]/i.test(p.task)) {
         throw new Error('dsh_control create_session 的 task 里不许带密钥字段;填密钥永远逐次确认,不能塞进旁聊任务');
       }
       for (const key of Object.keys(p)) if (p[key] === undefined) delete p[key];
@@ -301,7 +315,8 @@ export function parseDshControl(args) {
       const banned = ['delete_session', 'stop_engine', 'restart_engine', 'task', 'create_session', 'install_plugin', 'switch_session'];
       p.steps = raw.map((step, i) => {
         if (!step || typeof step !== 'object' || Array.isArray(step)) throw new Error(`task 第 ${i + 1} 步需要对象`);
-        if (banned.includes(step.action)) {
+        const name = str(step.action, 64);
+        if (banned.includes(name) || ['browser_click', 'browser_fill', 'fill_api_key'].includes(name)) {
           throw new Error(`task 第 ${i + 1} 步 ${step.action} 永远逐次确认，不能进同任务批量`);
         }
         if (/(api[-_]?key|secret|token|password|passwd|credential|private[-_]?key)/i.test(JSON.stringify([Object.keys(step), step.path ?? [], step.field ?? '']))) {
@@ -326,7 +341,7 @@ export function parseDshControl(args) {
       summary = browser.summary;
     }
   }
-  return { action, params: p, summary, danger: browserDanger(action, args) };
+  return { action, params: p, summary, danger: ['delete_session', 'stop_engine', 'install_plugin', 'fill_api_key'].includes(action) || browserDanger(action, args) };
 }
 
 const DESCRIPTION = [
@@ -352,6 +367,7 @@ const DESCRIPTION = [
   'carry secret/key fields. Choosing: use a subagent for short parallel lookups/scans/one-off chores;',
   'open a side chat for long work, work she should watch, accept, or continue chatting in, or department-style',
   'division of labor. When unsure, ask her in the main conversation first instead of opening one.',
+  'fill_api_key {provider} — restore one missing local provider key from the device vault with individual approval. Never pass a key value.',
   'delete_session {sessionId} — permanently delete one; always asks.',
   'rename_session {sessionId, title} — rename a conversation; asks each time.',
   'switch_session {sessionId} — switch her view to that conversation; asks each time.',
@@ -436,7 +452,7 @@ export function createBrowserResultStore() {
 }
 
 /** Registers dsh_control in each ordinary session as it is created (same seam as the peer tools). */
-export function mountDshControl(ctx, { skips = () => false, browserResults = createBrowserResultStore(), resultTimeoutMs = 15000 } = {}) {
+export function mountDshControl(ctx, { activity, skips = () => false, browserResults = createBrowserResultStore(), resultTimeoutMs = 15000 } = {}) {
   ctx.on('agent/created', ({ agent }) => {
     if (agent.session.header.origin === 'subagent' || skips(agent)) return;
     agent.ctx.plugin({
@@ -458,6 +474,7 @@ export function mountDshControl(ctx, { skips = () => false, browserResults = cre
             // 壳先执行、交结果、再答 allowed-once(失败交 error 再答 rejected)。
             // 所有动作都等结果:执行失败的真实原因要给模型,不能装成「没授权」
             // (create_session 默认允许,失败被报成弹卡被拒就是这么来的)。
+            const approval = activity?.approval('dsh/' + exec.agent.session.id, 'dsh', action);
             const delivered = callId ? browserResults.wait(callId) : undefined;
             try {
               const decision = await ctx.waterfall('approval/request', {
@@ -472,6 +489,7 @@ export function mountDshControl(ctx, { skips = () => false, browserResults = cre
                 displayReason: { en: summary, zh: summary },
                 signal: exec.signal,
               }, () => Promise.resolve('unavailable'));
+              activity?.update(approval, decision === 'allowed-once' ? 'allow-once' : 'rejected');
               // 壳交结果在答复之前,正常已到;没交的(别的答复者放行/旧壳)
               // 只等一小会儿,不把回合挂住。浏览器正文等满 resultTimeoutMs。
               const result = delivered === undefined ? undefined : await Promise.race([
@@ -493,6 +511,7 @@ export function mountDshControl(ctx, { skips = () => false, browserResults = cre
               return `用户已授权，Satoru 执行：${summary}。以对话里的执行回执为准；没有回执就说明没真正执行，不要声称成功。`;
             } finally {
               if (callId) browserResults.cancel(callId);
+              activity?.update(approval, 'cancelled');
             }
           },
         });

@@ -7,9 +7,8 @@
 /// create validators, `dsh-agent-preset-registry` Remote typings,
 /// `dsh-plugin-manager` `listBundles`) and a throwaway `dsh web`.
 ///
-/// On 0.2.1 there is no create Remote for either: a task is made by the model's
-/// `schedule_create` tool in the conversation that will receive it, and a
-/// preset by a bundle the creator mode (`cordis` preset) writes and installs.
+/// Hosts with the target protocol also support direct schedule creation.
+/// Presets come from a bundle the creator mode writes and installs.
 library;
 
 import 'errors.dart';
@@ -157,7 +156,7 @@ const builtInAgentPresets = {'standard', 'ptc', 'minimal', 'cordis'};
 const agentPresetModule = '@deepseek-ai/dsh-agent-preset';
 
 extension EditorsApi on DshClient {
-  /// Target-based hosts expose schedule/create directly.
+  /// Create a reminder bound to an existing session (Host target protocol).
   Future<ScheduleTask> createSchedule({
     required String title,
     required String prompt,

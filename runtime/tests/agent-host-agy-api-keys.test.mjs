@@ -159,7 +159,7 @@ for (const implementation of implementations) {
     const custom = await f.custom();
     await f.hub.start({ backendId: custom.id, target: { kind: 'create', cwd: f.root } });
     assert.equal(f.last('session/new').tag, 'custom');
-    assert.equal(f.last('session/new').key, PARENT_KEY);
+    assert.equal(f.last('session/new').key, null, 'an unrelated custom agent never inherits the host Gemini key');
     assert.equal(process.env.GEMINI_API_KEY, PARENT_KEY);
   });
 

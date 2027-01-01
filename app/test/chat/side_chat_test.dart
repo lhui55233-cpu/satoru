@@ -239,6 +239,7 @@ void main() {
     Future<String> run(Map<String, Object?> args) => executeDshControl(
       container,
       DshControlRequest(action: 'install_plugin', args: args, summary: '装插件'),
+      confirmed: true,
       ownSessionId: 'p1',
       setModel: (_) async => true,
     );
@@ -277,7 +278,34 @@ void main() {
     );
   });
 
+  test('旁聊可见性未设置不落默认值，明确私密后恢复也不发正文', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(const AppSettings().sideChatVisibility, SideChatVisibility.unset);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey(sideChatVisibilityKey), isFalse);
+    await prefs.setBool(sideChatVisibilityKey, false);
+    final client = _FakeClient([
+      _snapshot([
+        _assistant('私密结论'),
+        TurnEndedEvent(2, DateTime(2026), const {}, turn: 1, reason: const TurnEndReason('completed')),
+      ]),
+    ]);
+    final claims = <(SideChatStatus, String?)>[];
+    await watchSideChatConclusion(
+      client: client,
+      link: link('child', 'parent'),
+      recover: true,
+      claimSettled: (status, text) {
+        claims.add((status, text));
+        return true;
+      },
+    );
+    expect(claims, [(SideChatStatus.withheld, null)]);
+    expect(client.prompts, isEmpty);
+  });
+
   test('恢复盯梢:快照回合已结束补发一次,去重闸拦第二次', () async {
+    SharedPreferences.setMockInitialValues({});
     final ended = TurnEndedEvent(
       2,
       DateTime(2026, 12, 26),

@@ -270,3 +270,47 @@ test('create_session 请求带 action+params,执行失败原因交回不装没�
   store2.deliver({ callId: 'cs2', text: '已开旁聊「旁聊」，后台跑' });
   assert.match(await opening, /已开旁聊/);
 });
+
+test('sensitive actions require individual decisions and their summaries omit secrets', () => {
+  for (const request of [
+    { action: 'delete_session', sessionId: 'a' }, { action: 'stop_engine' },
+    { action: 'install_plugin', plugin: 'plugin' }, { action: 'fill_api_key', provider: 'example' },
+    { action: 'browser_click', selector: '#continue' },
+    { action: 'browser_fill', field: 'API Key', value: 'not-visible' },
+    { action: 'browser_fill', field: '密钥', value: 'not-visible' },
+    { action: 'browser_fill', field: '备注', value: 'Bearer not-visible' },
+  ]) {
+    const result = parseDshControl(request);
+    assert.equal(result.danger, true);
+    assert.doesNotMatch(result.summary, /not-visible/);
+    assert.throws(() => parseDshControl({ action: 'task', steps: [request] }), /逐次确认/);
+  }
+  assert.throws(() => parseDshControl({ action: 'task', steps: [{ action: ' stop_engine ' }] }), /逐次确认/);
+  assert.throws(() => parseDshControl({ action: 'fill_api_key', provider: 'example', value: 'secret' }), /不接收/);
+  assert.throws(() => parseDshControl({ action: 'set_plugin_config', changes: [
+    { namespace: 'x', path: ['options'], value: { apiKey: 'hidden' } },
+  ] }), /密钥字段/);
+});
+
+test('shell approvals are recorded once, with no parameters, even on rejection', async t => {
+  const { AgentActivity } = await import('../bridge/dsh-go-bridge/lib/agents/agent-activity.js');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const root = mkdtempSync(join(tmpdir(), 'approval-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const activity = new AgentActivity(root);
+  for (const decision of ['allowed-once', 'rejected']) {
+    const agent = fakeAgent();
+    agent.session.id = 's';
+    const ctx = fakeCtx(decision);
+    mountDshControl(ctx, { activity, resultTimeoutMs: 1 });
+    ctx.fire(agent);
+    const run = agent.registered[0].execute({ action: 'fill_api_key', provider: 'private-name' }, { agent, callId: 'one' });
+    if (decision === 'allowed-once') await run;
+    else await assert.rejects(run, /没有授权/);
+  }
+  const rows = new AgentActivity(root).list('dsh/s');
+  assert.deepEqual(rows.map(row => row.state), ['rejected', 'allow-once']);
+  assert.doesNotMatch(JSON.stringify(rows), /private-name/);
+});

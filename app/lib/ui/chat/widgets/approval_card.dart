@@ -154,6 +154,8 @@ class _ApprovalCardState extends ConsumerState<ApprovalCard> {
     }
   }
 
+  bool get _singleUse => _isDshControl || widget.request.raw['singleUse'] == true;
+
   bool get _isDshControl => widget.request.toolName == 'dsh_control';
 
   ApprovalClass get _cls => classifyApproval(widget.view?.name ?? widget.request.toolName, widget.view?.args);
@@ -180,6 +182,7 @@ class _ApprovalCardState extends ConsumerState<ApprovalCard> {
         !const {
           'delete_session',
           'stop_engine',
+          'fill_api_key',
           'create_session',
           'install_plugin',
           'task',
@@ -307,7 +310,7 @@ class _ApprovalCardState extends ConsumerState<ApprovalCard> {
                   ),
                 ],
               ),
-              if (_cls.grantable && !_isDshControl) ...[
+              if (_cls.grantable && !_singleUse) ...[
                 const SizedBox(height: 8),
                 FilledButton.tonal(
                   key: const ValueKey('approval-allow-task'),
@@ -328,7 +331,7 @@ class _ApprovalCardState extends ConsumerState<ApprovalCard> {
                   style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                 ),
               ],
-              if (widget.onAllowAlways != null && widget.request.offersAllowAlways) ...[
+              if (!_singleUse && widget.onAllowAlways != null && widget.request.offersAllowAlways) ...[
                 const SizedBox(height: 8),
                 Tooltip(
                   message: widget.request.allowAlwaysLabel ?? '',
@@ -371,7 +374,7 @@ class _ApprovalCardState extends ConsumerState<ApprovalCard> {
                     ],
                   ),
                 )
-              else if (widget.onAllowForSession != null && _cls.risk != ApprovalRisk.danger)
+              else if (!_singleUse && widget.onAllowForSession != null && _cls.risk != ApprovalRisk.danger)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Center(
@@ -392,7 +395,7 @@ class _ApprovalCardState extends ConsumerState<ApprovalCard> {
                     ),
                   ),
                 )
-              else if (widget.onAllowAll != null && !_isDshControl && _cls.risk != ApprovalRisk.danger)
+              else if (widget.onAllowAll != null && !_singleUse && _cls.risk != ApprovalRisk.danger)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Center(

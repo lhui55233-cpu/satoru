@@ -39,6 +39,25 @@ class _Socket extends StreamView<dynamic> implements WebSocket {
 }
 
 void main() {
+  test('ACP requirements fail closed on a legacy host and negotiated flags survive model updates', () async {
+    final (socket, channel) = fixture();
+    socket.result = {};
+    await expectLater(channel.create('acp:demo', requireAcp: ['filesystem']), throwsFormatException);
+    expect(socket.sent.single['op'], 'acp-policy');
+    final caps = AgentSessionCapabilities.fromJson({
+      'acp': {'protocolVersion': 1, 'image': true, 'filesystem': false},
+    });
+    expect(caps.copyWith(model: 'new').acp?['image'], isTrue);
+    expect(AgentSessionCapabilities.fromJson({}).acp, isNull);
+    socket.result = {
+      'entries': [
+        {'type': 'task', 'session': 'abcd1234', 'updatedAt': 1234, 'source': 'acp', 'state': 'interrupted'},
+      ],
+    };
+    expect((await channel.activity(key: 'acp:demo/s')).single['state'], 'interrupted');
+    expect(socket.sent.last['key'], 'acp:demo/s');
+  });
+
   test('backend auth preserves the host view and names one explicit action per request', () async {
     final (socket, channel) = fixture();
     const base = {'backend': 'codex', 'method': 'device-code', 'command': 'codex login --device-auth', 'login': true};

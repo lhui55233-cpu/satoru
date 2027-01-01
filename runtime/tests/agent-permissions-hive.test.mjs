@@ -504,7 +504,10 @@ test('Phone dsh-peer.js: tracks per-session mode, consults peerDefaults, bypasse
 
   // Downstream fallback that would block if reached.
   let nextApprovalCalled = 0;
-  ctx.on('approval/request', () => { nextApprovalCalled += 1; return new Promise(() => {}); });
+  ctx.on('approval/request', request => {
+    nextApprovalCalled += 1;
+    return request.toolName === 'dsh_control' ? 'rejected' : new Promise(() => {});
+  });
   ctx.on('user-questions/request', () => new Promise(() => {}));
 
   // 1. Opening without explicit mode inherits peerDefaults.dsh.mode ('bypassPermissions').
@@ -515,6 +518,11 @@ test('Phone dsh-peer.js: tracks per-session mode, consults peerDefaults, bypasse
   assert.equal(nextApprovalCalled, 0, 'bypass short-circuits without blocking downstream');
   assert.equal((dsh.driver.describe(k1).asks ?? []).length, 0);
 
+  const result = await ctx.waterfall('approval/request', {
+    agent: agents.get('d1'), toolName: 'dsh_control', action: 'delete_session',
+  }, () => 'unavailable');
+  assert.equal(result, 'rejected', 'DSH must reach the shell even under bypass');
+  assert.equal(nextApprovalCalled, 1);
   // Questions are NEVER auto-answered even in bypass mode.
   const qPromise = ctx.waterfall('user-questions/request', {
     agent: agents.get('d1'),

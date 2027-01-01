@@ -32,7 +32,7 @@ final _submitClick = RegExp(
   caseSensitive: false,
 );
 final _sensitiveField = RegExp(
-  r'(密码|口令|验证码|校验码|身份证|银行卡|卡号|password|passwd|otp|cvv|secret|token)',
+  r'(密码|口令|验证码|校验码|身份证|银行卡|卡号|密钥|秘钥|令牌|api[-_ ]?key|private[-_ ]?key|access[-_ ]?key|credential|authorization|one-time-code|password|passwd|otp|cvv|secret|token)',
   caseSensitive: false,
 );
 
@@ -40,7 +40,7 @@ final _sensitiveField = RegExp(
 bool browserActionDangerous(String action, Map<String, Object?> args) {
   if (action == 'browser_click') {
     final text = args['text'];
-    return text is String && _submitClick.hasMatch(text);
+    return args['selector'] != null || (text is String && _submitClick.hasMatch(text));
   }
   if (action == 'browser_fill') {
     final field = args['field'];
@@ -48,7 +48,7 @@ bool browserActionDangerous(String action, Map<String, Object?> args) {
     final value = args['value'];
     // 填入场景比显示遮挡更严:短 sk- 也逐次确认,不等凑满遮挡阈值。
     return value is String &&
-        (findSecrets(value).isNotEmpty || RegExp(r'\b(?:sk|msk)-[A-Za-z0-9_-]{8,}').hasMatch(value));
+        (findSecrets(value).isNotEmpty || RegExp(r'\b(?:sk|msk)-[A-Za-z0-9_-]{8,}|\bbearer\s+\S+|(?:api[-_ ]?key|token|secret)\s*[:=]', caseSensitive: false).hasMatch(value));
   }
   return false;
 }
@@ -105,14 +105,22 @@ class BrowserAgentStatus {
 final browserAgentStatus = ValueNotifier<BrowserAgentStatus?>(null);
 
 /// 执行一个 browser_* 动作并返回给 AI 的结果文字;失败抛 StateError(人话原因)。
-typedef BrowserAgentExecutor = Future<String> Function(String action, Map<String, Object?> args);
+class BrowserConfirmationRequired implements Exception {
+  const BrowserConfirmationRequired();
+}
+
+String get sensitiveFieldPattern => _sensitiveField.pattern;
+String get submitClickPattern => _submitClick.pattern;
+
+typedef BrowserAgentExecutor = Future<String> Function(String action, Map<String, Object?> args, {required bool confirmed});
 
 BrowserAgentExecutor? _executor;
 
 /// ui 层(ui/web/browser_agent.dart)启动时登记执行器;state 不反向 import ui。
 void registerBrowserAgentExecutor(BrowserAgentExecutor executor) => _executor = executor;
 
-Future<String> executeBrowserAction(String action, Map<String, Object?> args) async {
+Future<String> executeBrowserAction(String action, Map<String, Object?> args, {bool confirmed = false}) async {
+  if (!confirmed && browserActionDangerous(action, args)) throw const BrowserConfirmationRequired();
   // 操控权限 › 后台浏览器操作 off: nothing runs, except closing the page
   // that is already open. The approval grading above is untouched.
   if (action != 'browser_close' && !await browserAgentEnabledInPrefs()) {
@@ -120,7 +128,7 @@ Future<String> executeBrowserAction(String action, Map<String, Object?> args) as
   }
   final executor = _executor;
   if (executor == null) throw StateError('内置浏览器还没准备好,没法后台操作');
-  return executor(action, args);
+  return executor(action, args, confirmed: confirmed);
 }
 
 /// 叫停/展开的入口由 ui 层登记,标记层只调,不持有 WebView。

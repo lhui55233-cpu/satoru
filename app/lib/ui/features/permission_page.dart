@@ -334,6 +334,22 @@ class _PermissionPageState extends ConsumerState<PermissionPage> {
           settings.sideChatAutoAllow,
           controller.setSideChatAutoAllow,
         ),
+        ListPageRow(
+          title: '主对话 AI 查看旁聊',
+          subtitle: '选择私密后，旁聊结束时不会自动向主对话发送结论。仍可手动分享。',
+          subtitleMaxLines: 3,
+          trailing: DropdownButton<SideChatVisibility>(
+            value: settings.sideChatVisibility,
+            items: const [
+              DropdownMenuItem(value: SideChatVisibility.unset, child: Text('未设置')),
+              DropdownMenuItem(value: SideChatVisibility.visible, child: Text('允许')),
+              DropdownMenuItem(value: SideChatVisibility.private, child: Text('私密')),
+            ],
+            onChanged: (value) {
+              if (value != null) unawaited(controller.setSideChatVisibility(value));
+            },
+          ),
+        ),
         toggle(
           l10n.featuresBrowserAutoAllow,
           l10n.featuresBrowserAutoAllowHint,

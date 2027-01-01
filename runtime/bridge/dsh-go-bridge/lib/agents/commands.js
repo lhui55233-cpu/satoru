@@ -343,7 +343,7 @@ export function createAgentCommands(hub, {
       const backendId = str(message.backend, 128);
       if (!backendId) throw bad('backend is required');
       const mode = str(message.mode, 128) || undefined;
-      const key = await hub.start({ backendId, target: targetOf(message.target), locale: message.lang, ...(mode ? { mode } : {}), ...(signal && { signal }) });
+      const key = await hub.start({ backendId, target: targetOf(message.target), locale: message.lang, ...(message.requireAcp === undefined ? {} : { requireAcp: message.requireAcp }), ...(mode ? { mode } : {}), ...(signal && { signal }) });
       signal?.throwIfAborted();
       return message.feed === true ? hub.view(key) : attach(key);
     },
@@ -360,6 +360,12 @@ export function createAgentCommands(hub, {
       const backend = message.backend === undefined ? undefined : str(message.backend, 128);
       if (message.backend !== undefined && !backend) throw bad('backend must be a nonempty backend id');
       return hub.closeAll(backend);
+    },
+    async 'acp-policy'() { return { version: 1 }; },
+    async 'agent-activity'(message) {
+      const key = str(message.key, 1024);
+      if (message.key !== undefined && !key) throw bad('invalid session key');
+      return fitting(message, { entries: hub.activity.list(key) }, 'too-large', 'agent activity');
     },
     async capabilities(message) {
       return hub.capabilities(str(message.key, 1024) ?? '');

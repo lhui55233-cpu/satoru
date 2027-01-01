@@ -69,7 +69,7 @@ abstract final class BrowserAgent {
     _idleTimer = Timer(const Duration(minutes: 30), () => unawaited(_closeSession()));
   }
 
-  static Future<String> execute(String action, Map<String, Object?> args) async {
+  static Future<String> execute(String action, Map<String, Object?> args, {required bool confirmed}) async {
     _touchIdle();
     switch (action) {
       case 'browser_open':
@@ -82,9 +82,9 @@ abstract final class BrowserAgent {
       case 'browser_read':
         return _read();
       case 'browser_click':
-        return _click(args);
+        return _click(args, confirmed);
       case 'browser_fill':
-        return _fill(args);
+        return _fill(args, confirmed);
       default:
         throw StateError('不认识的浏览器动作 $action');
     }
@@ -311,7 +311,7 @@ abstract final class BrowserAgent {
     return '$head\n\n$body$tail';
   }
 
-  static Future<String> _click(Map<String, Object?> args) async {
+  static Future<String> _click(Map<String, Object?> args, bool confirmed) async {
     final text = args['text'] is String ? (args['text'] as String).trim() : null;
     final selector = args['selector'] is String ? (args['selector'] as String).trim() : null;
     if ((text == null || text.isEmpty) == (selector == null || selector.isEmpty)) {
@@ -320,7 +320,7 @@ abstract final class BrowserAgent {
     _setStatus('正在点「${text ?? selector}」· ${_current.host}', busy: true);
     // 先备好导航等待:点了跳页就等新页加载完,没跳就短等脚本反应。
     final waiting = _waitLoad(const Duration(seconds: 12));
-    final decoded = await _runScript(_clickScript(text: text, selector: selector));
+    final decoded = await _runScript(_clickScript(confirmed: confirmed, text: text, selector: selector));
     if (decoded is! Map) {
       unawaited(waiting.catchError((_) {}));
       throw StateError('点击没执行成;页面可能还没加载完,稍等再试');
@@ -328,6 +328,7 @@ abstract final class BrowserAgent {
     if (decoded['ok'] != true) {
       unawaited(waiting.catchError((_) {}));
       _setStatus('在 ${_current.host} 操作');
+      if (decoded['confirm'] == true) throw const BrowserConfirmationRequired();
       final candidates = decoded['candidates'];
       final hint = candidates is List && candidates.isNotEmpty ? ';页面上可点的有:${candidates.take(10).join('、')}' : '';
       throw StateError('没找到要点的「${text ?? selector}」,没瞎点$hint');
@@ -344,17 +345,18 @@ abstract final class BrowserAgent {
     return '已点「$label」，现在在 $_current${_title.isEmpty ? '' : '（$_title）'}。用 browser_read 看结果。';
   }
 
-  static Future<String> _fill(Map<String, Object?> args) async {
+  static Future<String> _fill(Map<String, Object?> args, bool confirmed) async {
     final field = args['field'] is String ? (args['field'] as String).trim() : null;
     final value = args['value'];
     if (field == null || field.isEmpty || value is! String) {
       throw StateError('browser_fill 需要 field 和 value');
     }
     _setStatus('正在填「$field」· ${_current.host}', busy: true);
-    final decoded = await _runScript(_fillScript(field: field, value: value));
+    final decoded = await _runScript(_fillScript(confirmed: confirmed, field: field, value: value));
     if (decoded is! Map) throw StateError('填写没执行成;页面可能还没加载完,稍等再试');
     if (decoded['ok'] != true) {
       _setStatus('在 ${_current.host} 操作');
+      if (decoded['confirm'] == true) throw const BrowserConfirmationRequired();
       throw StateError('${decoded['error'] ?? '没找到输入框「$field」,没填'}');
     }
     final label = decoded['label'] is String ? decoded['label'] as String : field;
@@ -363,7 +365,7 @@ abstract final class BrowserAgent {
     return '已把「$label」填好（${value.length} 字）。还没提交;要提交再 browser_click 点提交按钮。';
   }
 
-  static String _clickScript({String? text, String? selector}) =>
+  static String _clickScript({required bool confirmed, String? text, String? selector}) =>
       '''
 (() => {
   const wantText = ${jsonEncode(text)};
@@ -373,7 +375,8 @@ abstract final class BrowserAgent {
     const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
   };
-  const labelOf = (el) => (el.getAttribute('aria-label') || el.innerText || el.value || el.title || '')
+  const labelOf = (el) => (el.getAttribute('aria-label') || el.innerText
+    || (['button', 'submit'].includes(el.type) && el.value) || el.title || '')
     .replace(/\\s+/g, ' ').trim();
   let target = null;
   if (wantSelector) {
@@ -393,13 +396,18 @@ abstract final class BrowserAgent {
   }
   if (!target) return JSON.stringify({ ok: false, candidates: [] });
   const label = labelOf(target) || wantSelector || '';
+  const control = target.closest('button,input,[role="button"],label') || target;
+  const submit = control.form || control.closest('form') || ['submit', 'image'].includes(control.type)
+    || control.control?.form || control.hasAttribute('formaction')
+    || new RegExp(${jsonEncode(submitClickPattern)}, 'i').test(labelOf(control));
+  if (!$confirmed && submit) return JSON.stringify({ ok: false, confirm: true });
   target.scrollIntoView({ block: 'center' });
   target.click();
   return JSON.stringify({ ok: true, label });
 })()
 ''';
 
-  static String _fillScript({required String field, required String value}) =>
+  static String _fillScript({required bool confirmed, required String field, required String value}) =>
       '''
 (() => {
   const want = ${jsonEncode(field)};
@@ -432,11 +440,14 @@ abstract final class BrowserAgent {
     return JSON.stringify({ ok: false, error: '「' + want + '」不是可填文字的输入框(type=' + type + '),没填' });
   }
   const label = labelOf(target) || want;
+  if (!$confirmed && new RegExp(${jsonEncode(sensitiveFieldPattern)}, 'i').test(label + ' ' + target.autocomplete)) {
+    return JSON.stringify({ ok: false, confirm: true });
+  }
   target.scrollIntoView({ block: 'center' });
   target.focus();
   if (target.tagName === 'SELECT') {
     const opt = [...target.options].find((o) => o.value === value || o.text.trim() === value);
-    if (!opt) return JSON.stringify({ ok: false, error: '下拉框「' + label + '」没有「' + value + '」这个选项,没填' });
+    if (!opt) return JSON.stringify({ ok: false, error: '下拉框「' + label + '」没有这个选项,没填' });
     target.value = opt.value;
   } else {
     const proto = target.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;

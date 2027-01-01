@@ -1,3 +1,4 @@
+import { AgentActivity } from './agent-activity.js';
 // Formal Typert endpoints, registered independently of webServer. One plugin
 // lifetime owns the lazy hub shared by Remote, HTTP and WebSocket observers.
 import { existsSync } from 'node:fs';
@@ -128,6 +129,7 @@ export function createAgentRemote(ctx, { getHub }) {
 
 export function mountAgentHost(ctx, { hub: injected, skips, getPluginMcpServers, onSessionEvent, phoneMcp } = {}) {
   const dataRoot = join(process.env.DSH_HOME?.trim() || join(homedir(), '.dsh'), 'dsh-go', 'agents');
+  const activity = injected?.activity ?? new AgentActivity(dataRoot);
   const phoneProxy = phoneMcp === false ? undefined
     : (phoneMcp ?? (isAndroidPhoneHost() ? new PhoneMcpProxy({ dataRoot, logger: ctx.logger }) : undefined));
   const mcpLenders = [];
@@ -138,7 +140,7 @@ export function mountAgentHost(ctx, { hub: injected, skips, getPluginMcpServers,
     if (disposed) throw new AgentError('disposed', 'agent hub is closed');
     if (hub) return hub;
     hub = new AgentHub({
-      dataRoot, logger: ctx.logger, peers: [dsh.driver],
+      dataRoot, activity, logger: ctx.logger, peers: [dsh.driver],
       ...(mcpLenders.length > 0 ? { mcpLenders } : {}),
       ...(typeof onSessionEvent === 'function' ? { onSessionEvent } : {}),
     });
@@ -158,5 +160,5 @@ export function mountAgentHost(ctx, { hub: injected, skips, getPluginMcpServers,
     if (!hub && !existsSync(join(dataRoot, 'hive', 'rooms.jsonl'))) return 0;
     return getHub().rooms.forgetSession(`dsh/${sessionId}`);
   };
-  return { getHub, forgetDshSession };
+  return { getHub, forgetDshSession, activity };
 }
