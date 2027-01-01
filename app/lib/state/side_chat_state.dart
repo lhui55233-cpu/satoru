@@ -11,7 +11,9 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-enum SideChatStatus { running, done, failed, goto }
+import 'settings_state.dart' show sideChatVisibilityKey;
+
+enum SideChatStatus { running, done, failed, goto, withheld }
 
 class SideChatLink {
   const SideChatLink({
@@ -147,6 +149,7 @@ final sideChatLinksProvider = NotifierProvider<SideChatLinksController, Map<Stri
 /// 抽屉旁聊行副标题:带状态,她一眼看清干活中还是已汇报。
 String sideChatRelationLabel(SideChatStatus status) => switch (status) {
   SideChatStatus.running => '旁聊 · 干活中',
+  SideChatStatus.withheld => '旁聊 · 已结束，未分享',
   SideChatStatus.done => '旁聊 · 已汇报',
   SideChatStatus.failed => '旁聊 · 没跑成',
   SideChatStatus.goto => '旁聊 · 来自主对话',
@@ -166,6 +169,12 @@ Future<void> watchSideChatConclusion({
   String? failure;
 
   Future<void> report() async {
+    // Decide at delivery, including watches recovered after a restart.
+    // An unset preference leaves the existing reporting flow untouched.
+    if ((await SharedPreferences.getInstance()).getBool(sideChatVisibilityKey) == false) {
+      claimSettled(SideChatStatus.withheld, null);
+      return;
+    }
     final status = failure == null ? SideChatStatus.done : SideChatStatus.failed;
     if (!claimSettled(status, lastText)) return;
     try {

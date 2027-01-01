@@ -1,3 +1,4 @@
+import { secretValue } from './acp-policy.js';
 // ACP agents the owner registers on this host (label, command, args), kept in
 // custom-acp.json. Changes are serialized and saved before they take effect;
 // live sessions keep the backend they opened with.
@@ -13,6 +14,9 @@ function agentSpec(raw) {
   if (!text(raw?.label) || !raw.label.trim() || !text(raw.command) || !raw.command.trim()
     || !Array.isArray(raw.args) || !raw.args.every(text)) {
     throw new AgentError('bad-request', 'an agent needs a label, a command and an array of arguments');
+  }
+  if ([raw.command, ...raw.args].some(arg => secretValue.test(arg) || /^--?(?:api[-_]?key|token|secret|password|credential)(?:=|$)/i.test(arg))) {
+    throw new AgentError('bad-request', 'use a model channel for ACP credentials');
   }
   return { label: raw.label.slice(0, 128), command: raw.command, args: [...raw.args] };
 }

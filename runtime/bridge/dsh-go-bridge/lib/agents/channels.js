@@ -1,3 +1,4 @@
+import { secretName, secretValue } from './acp-policy.js';
 // Model channels: an API key entered once on the host and handed to every
 // coding agent that can use it (Claude Code, Codex, Antigravity, Pi, Gemini
 // CLI, OpenCode, Qwen Code, and custom ACP agents).
@@ -163,6 +164,7 @@ function headersOf(raw) {
     if (!HEADER_NAME.test(name) || typeof value !== 'string' || !HEADER_VALUE.test(value)) {
       throw bad('headers must map valid header names to printable ASCII values');
     }
+    if (secretName.test(name) || secretValue.test(value)) throw bad('store credentials in the channel key field');
     out[name] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -175,9 +177,13 @@ function extraEnvOf(raw) {
   if (entries.length > 32) throw bad('extraEnv may have at most 32 entries');
   const out = {};
   for (const [name, value] of entries) {
+    if (/^(?:HOME|PATH|USERPROFILE|TMP(?:DIR)?|TEMP|XDG_.*|LD_.*|DYLD_.*|NODE_.*|BASH_ENV|ENV|PYTHONPATH|OPENAI_BASE_URL|ANTHROPIC_BASE_URL|GOOGLE_GEMINI_BASE_URL)$/i.test(name)) {
+      throw bad('extraEnv cannot override the launch environment or credential destination');
+    }
     if (!ENV_NAME.test(name) || typeof value !== 'string' || value.length > 4096 || value.includes('\0')) {
       throw bad('extraEnv must map valid environment variable names to strings');
     }
+    if (secretName.test(name) || secretValue.test(value)) throw bad('store credentials in the channel key field');
     out[name] = value;
   }
   return Object.keys(out).length > 0 ? out : undefined;

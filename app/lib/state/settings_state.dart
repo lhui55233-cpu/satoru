@@ -8,6 +8,10 @@ import '../secrets/secure_storage.dart';
 import 'provider_keys.dart';
 import 'read_list_epoch.dart';
 
+enum SideChatVisibility { unset, visible, private }
+
+const sideChatVisibilityKey = 'side_chat_ai_visibility';
+
 /// User settings: the DeepSeek API key (and custom-provider keys, see
 /// [ProviderKeyVault]) live in the Android Keystore-backed secure storage;
 /// plain preferences go to SharedPreferences.
@@ -19,6 +23,7 @@ class AppSettings {
     this.autoStartLocalExplicit = true,
     this.autoApproveCommands = false,
     this.sideChatAutoAllow = true,
+    this.sideChatVisibility = SideChatVisibility.unset,
     this.browserAutoAllow = true,
     this.readWebAutoAllow = false,
     this.imageGenerateAutoAllow = false,
@@ -52,6 +57,7 @@ class AppSettings {
 
   /// AI 开旁聊默认直接执行不弹授权卡;关掉后每次开旁聊先问。
   final bool sideChatAutoAllow;
+  final SideChatVisibility sideChatVisibility;
 
   /// AI 操作内置浏览器(打开/点击/填写)默认直接执行;提交类点击与
   /// 敏感填写永远逐次确认,不受此开关影响。关掉后先弹卡,同意后同一次
@@ -130,6 +136,7 @@ class AppSettings {
     bool? autoStartLocalExplicit,
     bool? autoApproveCommands,
     bool? sideChatAutoAllow,
+    SideChatVisibility? sideChatVisibility,
     bool? browserAutoAllow,
     bool? readWebAutoAllow,
     bool? imageGenerateAutoAllow,
@@ -153,6 +160,7 @@ class AppSettings {
     autoStartLocalExplicit: autoStartLocalExplicit ?? this.autoStartLocalExplicit,
     autoApproveCommands: autoApproveCommands ?? this.autoApproveCommands,
     sideChatAutoAllow: sideChatAutoAllow ?? this.sideChatAutoAllow,
+    sideChatVisibility: sideChatVisibility ?? this.sideChatVisibility,
     browserAutoAllow: browserAutoAllow ?? this.browserAutoAllow,
     readWebAutoAllow: readWebAutoAllow ?? this.readWebAutoAllow,
     imageGenerateAutoAllow: imageGenerateAutoAllow ?? this.imageGenerateAutoAllow,
@@ -265,6 +273,11 @@ class SettingsController extends Notifier<AppSettings> {
       autoStartLocal: prefs?.getBool(_autoStartKey) ?? ref.read(performanceDefaultsProvider).autoStartLocal,
       autoStartLocalExplicit: explicitAutoStart,
       autoApproveCommands: prefs?.getBool(_autoApproveKey) ?? false,
+      sideChatVisibility: switch (prefs?.getBool(sideChatVisibilityKey)) {
+        true => SideChatVisibility.visible,
+        false => SideChatVisibility.private,
+        null => SideChatVisibility.unset,
+      },
       sideChatAutoAllow: prefs?.getBool(_sideChatAutoAllowKey) ?? true,
       browserAutoAllow: prefs?.getBool(_browserAutoAllowKey) ?? true,
       readWebAutoAllow: prefs?.getBool(_readWebAutoAllowKey) ?? false,
@@ -338,6 +351,16 @@ class SettingsController extends Notifier<AppSettings> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_sideChatAutoAllowKey, value);
     state = state.copyWith(sideChatAutoAllow: value);
+  }
+
+  Future<void> setSideChatVisibility(SideChatVisibility choice) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (choice == SideChatVisibility.unset) {
+      await prefs.remove(sideChatVisibilityKey);
+    } else {
+      await prefs.setBool(sideChatVisibilityKey, choice == SideChatVisibility.visible);
+    }
+    state = state.copyWith(sideChatVisibility: choice);
   }
 
   Future<void> setBrowserAutoAllow(bool value) async {

@@ -82,3 +82,16 @@ Future<List<String>> healProviderKeys(ProviderBackend backend, ProviderKeyVault 
   }
   return written;
 }
+
+/// A confirmed AI request can restore one existing local binding. Neither
+/// a destination reference nor a secret may come from the model.
+Future<void> restoreProviderKey(ProviderBackend backend, ProviderKeyVault vault, String provider) async {
+  if (!backend.isLocal) throw StateError('只能为本机引擎补填密钥');
+  final ref = (await backend.read())?.byRoute(provider)?.apiKeyEnv;
+  if (ref == null || ref.isEmpty) throw StateError('没有找到这个提供商的凭据位置');
+  final status = (await backend.credentials([ref]))[ref];
+  if (status == null || !status.writable || status.configured) throw StateError('凭据不可写或已有密钥，未覆盖');
+  final key = (await vault.readAll())[provider];
+  if (key == null || key.isEmpty) throw StateError('本机没有保存这个提供商的密钥');
+  await backend.storeKey(ref, key);
+}

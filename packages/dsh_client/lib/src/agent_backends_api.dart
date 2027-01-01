@@ -480,6 +480,7 @@ typedef AgentInputImage = ({String mediaType, List<int> bytes, String? name});
 /// What one open session supports; anything absent is not offered.
 class AgentSessionCapabilities {
   const AgentSessionCapabilities({
+    this.acp,
     this.permissions = false,
     this.questions = false,
     this.imageLimits,
@@ -514,6 +515,7 @@ class AgentSessionCapabilities {
     final modes = asMap(map['modes']);
     final effort = asMap(map['effort']);
     return AgentSessionCapabilities(
+      acp: asMap(map['acp']),
       permissions: asBool(map['permissions']) ?? false,
       questions: asBool(map['questions']) ?? false,
       imageLimits: AgentImageLimits.fromJson(map['images']),
@@ -543,6 +545,8 @@ class AgentSessionCapabilities {
     );
   }
 
+  /// Negotiated features, absent for older hosts and non-ACP sessions.
+  final JsonMap? acp;
   final bool permissions;
   final bool questions;
 
@@ -838,16 +842,16 @@ class AgentChannel {
   );
 
   /// A null [cwd] starts in the Host's home folder.
-  Future<AgentAttachment> create(String backend, {String? cwd, String lang = 'zh', String? mode}) =>
-      _attachment('open', {
+  Future<AgentAttachment> create(String backend, {String? cwd, String lang = 'zh', String? mode, List<String> requireAcp = const []}) =>
+      _openAgent(requireAcp, {
         'backend': backend,
         'target': {'kind': 'create', 'cwd': ?cwd},
         'lang': lang,
         'mode': ?mode,
       });
 
-  Future<AgentAttachment> resume(String backend, String sessionId, {String? cwd, String lang = 'zh', String? mode}) =>
-      _attachment('open', {
+  Future<AgentAttachment> resume(String backend, String sessionId, {String? cwd, String lang = 'zh', String? mode, List<String> requireAcp = const []}) =>
+      _openAgent(requireAcp, {
         'backend': backend,
         'target': {'kind': 'resume', 'sessionId': sessionId, 'cwd': ?cwd},
         'lang': lang,
@@ -865,6 +869,21 @@ class AgentChannel {
       'limit': ?limit,
     }, timeout: const Duration(seconds: 20));
     return result == null ? null : AgentSessionPreview.fromJson(result);
+  }
+
+  Future<AgentAttachment> _openAgent(List<String> requiredFeatures, JsonMap args) async {
+    if (requiredFeatures.isNotEmpty) {
+      // Older hosts ignore unknown fields. Never open there under a false
+      // promise of confinement.
+      await request('acp-policy', const {});
+      args['requireAcp'] = requiredFeatures;
+    }
+    return _attachment('open', args);
+  }
+
+  Future<List<JsonMap>> activity({String? key}) async {
+    final result = asMapOrEmpty(await request('agent-activity', {'key': ?key}));
+    return asListOrEmpty(result['entries']).map(asMapOrEmpty).toList(growable: false);
   }
 
   Future<AgentAttachment> attach(String key) => _attachment('attach', {'key': key});

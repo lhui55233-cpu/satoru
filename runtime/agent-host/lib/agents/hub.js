@@ -36,6 +36,8 @@ import { CliEnvironmentManager, fallbackLocateExecutable, normalizeEnv, pathKeyO
 import { CliPaths } from './cli-paths.js';
 import { WslScanner, indexWslMatches } from './wsl-scan.js';
 import { installationOf, installAgent } from './agent-install.js';
+import { AgentActivity } from './agent-activity.js';
+import { acpPolicy, requireAcp } from './acp-policy.js';
 import { CustomAcpAgents, customAgentRow } from './custom-acp.js';
 import { cleanAgentDiagnostic } from './diagnostics.js';
 import { activeApiKey, agyApiKeyEnv, API_KEY_BACKENDS, listApiKeys, removeApiKey, saveApiKey, useApiKey } from './api-keys.js';
@@ -53,7 +55,7 @@ import { Peers } from './peers.js';
 import { Rooms } from './rooms.js';
 import { activeChannelSummary, listChannelModels, ModelChannels, targetIdsOf } from './channels.js';
 import { SessionCost } from './session-cost.js';
-import { DEFAULT_MODE_OPTION, isAutoApprovablePermission, isBypassMode, SessionModes, SYNTHETIC_BYPASS_OPTION } from './session-modes.js';
+import { approvalAction, singleUse, DEFAULT_MODE_OPTION, isAutoApprovablePermission, isBypassMode, SessionModes, SYNTHETIC_BYPASS_OPTION } from './session-modes.js';
 import { SessionSettings } from './session-settings.js';
 import { FileUploads } from './file-upload.js';
 import { readInstructionFile, writeInstructionFile } from './instruction-files.js';
@@ -169,6 +171,7 @@ export class AgentHub {
   #cliEnv;
   #wslScanner;
   #sessionModes;
+  activity;
   #detected = new Map();
   #detecting = new Set();
   #detectPending = new Map();
@@ -240,7 +243,7 @@ export class AgentHub {
    * `mcpLenders`: optional per-session MCP lenders with lifecycle hooks (`lend(cwd, mcpKey)` -> `{ servers, bind?, onTurnStart?, onTurnEnd?, onCancel?, end? }`).
    * `peers`: its sessions may talk to each other, and to those of these further drivers (peers.js).
    */
-  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, installTimeoutMs, load, gatewayFactory, mcpServers, mcpLenders, onSessionEvent, peers, cliEnv, wslScanner } = {}) {
+  constructor({ dataRoot, activity, logger, appVersion, maxLive, idleMs, installTimeoutMs, load, gatewayFactory, mcpServers, mcpLenders, onSessionEvent, peers, cliEnv, wslScanner } = {}) {
     // Native phone launchers set these paths; an observer's platform cannot identify this host.
     this.#phone = Boolean(process.env.DSH_GO_RUNTIME_ROOT?.trim() || process.env.DSH_GO_OHOS_NATIVE_LIBRARY_DIR?.trim());
     // Phone launchers run inside the OS app sandbox, even when parent Node has a non-root UID
@@ -252,6 +255,7 @@ export class AgentHub {
       process.env.MCP_TOOL_TIMEOUT ??= '660000';
     }
     this.#dataRoot = dataRoot;
+    this.activity = activity ?? new AgentActivity(dataRoot);
     this.#custom = new CustomAcpAgents(dataRoot);
     this.#cliPaths = new CliPaths(dataRoot);
     this.#cliEnv = cliEnv ?? new CliEnvironmentManager();
@@ -420,7 +424,7 @@ export class AgentHub {
 
   #debug = message => this.#logger?.debug?.(`agents: ${cleanAgentDiagnostic(message)}`);
 
-  #host(backendId, cwd, locale, mcpServers, { envSnapshot } = {}) {
+  #host(backendId, cwd, locale, mcpServers, { envSnapshot, required } = {}) {
     const logger = this.#logger;
     const hub = this;
     const overridePath = this.#cliPaths.getSync(backendId);
@@ -440,7 +444,7 @@ export class AgentHub {
       mcpServers,
       // ACP backends receive synthesized cliEnv through their live `spec.env` Proxy
       // so `catalog` keeps observing dynamic API-key and channel switches.
-      ...(env ? { env } : {}),
+      ...(isAcp ? { acp: acpPolicy(backendId, this.#dataRoot, this.#dataDir(backendId), required) } : { env }),
       ...(envSnapshot?.loginPath !== undefined ? { loginPath: envSnapshot.loginPath } : {}),
       ...(overridePath ? { executableOverride: overridePath } : {}),
       // proot has neither bubblewrap nor Landlock.
@@ -1249,10 +1253,15 @@ export class AgentHub {
     }
   }
 
-  async #start({ backendId, target, locale, mode, waitForSlot = false, requesterKey }) {
+  async #start({ backendId, target, locale, mode, requireAcp: required = [], waitForSlot = false, requesterKey }) {
+    if (!Array.isArray(required) || required.some(k => typeof k !== 'string')) {
+      throw new AgentError('bad-request', 'requireAcp must be an array of feature names');
+    }
+    if (kindOf(backendId) !== 'acp') requireAcp(required);
     // Removing a registration only prevents future processes, not reattachment.
     const requestedKey = target.kind === 'resume' ? `${backendId}/${target.sessionId}` : undefined;
     if (this.#live.has(requestedKey)) {
+      if (required.length) requireAcp(required, this.#live.get(requestedKey).session.capabilities?.acp);
       if (mode) await this.#applyStartMode(requestedKey, mode, true);
       return requestedKey;
     }
@@ -1329,9 +1338,11 @@ export class AgentHub {
       throw new AgentError('disposed', 'agent hub is closed');
     }
     let session;
-    try { session = await backend.open(target, this.#host(backendId, cwd, locale, servers, { envSnapshot })); }
+    try { session = await backend.open(target, this.#host(backendId, cwd, locale, servers, { envSnapshot, required })); }
     catch (error) { endLeases(); throw error; }
     const key = `${backendId}/${session.ref.sessionId}`;
+    try { if (required.length) requireAcp(required, (this.#live.get(key)?.session ?? session).capabilities?.acp); }
+    catch (error) { endLeases(); await this.#disposeSession(key, session); throw error; }
     if (this.#live.has(key)) {
       endLeases();
       // The backend resolved the target to a session that is already live.
@@ -1349,6 +1360,7 @@ export class AgentHub {
       instructionFiles: new Map(),
       queue: [], // ACP only: inputs waiting for the turn to end, oldest first ({input, staged, sent})
       model: null, title: null,
+      approvals: new Map(),
       desiredMode: undefined, autoApprove: false, syntheticBypass: false, autoApprovedIds: new Set(), pendingPermissions: new Map(), modeEvents: 0,
       instanceId: randomUUID(), turnToken: 0, activeTurn: null, openTurns: new Map(), cancellation: undefined,
       tellsContext: false, contextReads: 0,
@@ -1359,7 +1371,8 @@ export class AgentHub {
     let history;
     try {
       live.unsubscribe = session.subscribe(batch => (buffered ? buffered.push(batch) : this.#receive(live, batch)));
-      history = await session.history();
+      history = (await session.history()).map(event => event.type === 'permission.request'
+        ? { ...event, request: singleUse(event.request) } : event);
       if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
     } catch (error) {
       live.unsubscribe?.();
@@ -1450,6 +1463,7 @@ export class AgentHub {
       modes = { current: live.desiredMode ?? 'default', options: [DEFAULT_MODE_OPTION, SYNTHETIC_BYPASS_OPTION] };
     }
     return {
+      ...(capabilities.acp ? { acp: capabilities.acp } : {}),
       ...Object.fromEntries(FLAGS.map(name => [name, capabilities[name] !== undefined])),
       ...Object.fromEntries(Object.entries(METHODS).map(([flag, [name, method]]) => [flag, typeof capabilities[name]?.[method] === 'function'])),
       // Input sent while a turn runs waits for it: Claude and Codex queue it themselves, ACP in this hub.
@@ -1512,7 +1526,8 @@ export class AgentHub {
     }
     // A malformed or oversized image is refused before the id is taken.
     const images = input.images === undefined ? [] : decodeImages(input.images, live.session.capabilities.images?.limits);
-    const entry = { fingerprint };
+    const task = kindOf(live.backendId) === 'acp' ? this.activity.task(key, input.clientMessageId) : undefined;
+    const entry = { fingerprint, task };
     const record = (state, detail = {}) => {
       entry.receipt = { type: 'input.delivery', clientMessageId: input.clientMessageId, placement, state, time: Date.now(), ...detail };
       this.#publish(live, [entry.receipt]);
@@ -1520,10 +1535,12 @@ export class AgentHub {
     // Reserve the id before staging or invoking the backend, including synchronous callbacks.
     // Keep it for this live session even after the replay log is trimmed.
     entry.promise = Promise.resolve().then(() => this.#deliver(live, input, images, placement)).then(result => {
+      if (!result.accepted) this.#progress(task, 'refused');
       record(result.accepted ? 'accepted' : 'refused', { result });
       return result;
     }, error => {
       const failure = new AgentError('submission-unknown', String(error?.message ?? error));
+      this.#progress(task, 'unknown');
       record('unknown', { error: { code: failure.code, message: failure.message } });
       throw failure;
     });
@@ -1551,6 +1568,7 @@ export class AgentHub {
       if (live.queue.length > 0 || live.session.status !== 'idle') {
         if (live.queue.length >= MAX_QUEUED) return refuse('too many messages are already waiting for this turn', staged);
         live.claiming = false;
+        this.#progress(live.submissions.get(input.clientMessageId).task, 'queued');
         live.queue.push({ input, staged, sent: false });
         this.#publish(live, [this.#pending(live)]);
         return { accepted: true };
@@ -1573,6 +1591,7 @@ export class AgentHub {
   /** Hand one input to the backend; a definite refusal frees its staged images. */
   async #send(live, input, staged, placement) {
     if (staged) live.inputImages.set(input.clientMessageId, staged.refs);
+    this.#progress(live.submissions.get(input.clientMessageId)?.task, 'running');
     const result = await live.session.submit({ text: input.text, clientMessageId: input.clientMessageId,
       ...(staged ? { images: staged.refs } : {}) }, placement);
     if (result.accepted === false && result.dropped !== true) {
@@ -1610,11 +1629,13 @@ export class AgentHub {
     this.#send(live, next.input, next.staged, 'turn').then(
       result => {
         if (!result.accepted) {
+          this.#progress(live.submissions.get(id)?.task, 'refused');
           leave({ dropped: [id] });
           this.#peers?.dropped(live.key, id, result.reason ?? 'it was refused');
         }
       },
       error => {
+        this.#progress(live.submissions.get(id)?.task, 'unknown');
         leave({ discarded: [id] });
         this.#peers?.dropped(live.key, id, error?.message ?? 'the queued message could not be delivered');
       },
@@ -1629,6 +1650,7 @@ export class AgentHub {
     // A failed removal leaves the files to the session's own cleanup at close.
     for (const { staged } of discarded) staged?.release().catch(() => {});
     const ids = discarded.map(({ input }) => input.clientMessageId);
+    for (const id of ids) this.#progress(live.submissions.get(id)?.task, 'cancelled');
     this.#publish(live, [this.#pending(live, { discarded: ids })]);
     for (const id of ids) this.#peers?.dropped(live.key, id, 'interrupted before delivery');
   }
@@ -1686,8 +1708,12 @@ export class AgentHub {
   respondPermission(key, requestId, decision) {
     const permissions = this.#capability(key, 'permissions', 'has no permission prompts'), live = this.#require(key);
     if (live.settled.has(requestId)) return { already: live.settled.get(requestId) };
-    live.pendingPermissions.delete(requestId);
+    const request = live.pendingPermissions.get(requestId);
+    if (decision.kind === 'allow-always' && ((!request && kindOf(live.backendId) === 'acp') || (request && approvalAction(request) !== 'tool'))) {
+      throw new AgentError('approval-once-required', 'this action requires individual approval');
+    }
     permissions.respond(requestId, decision);
+    live.pendingPermissions.delete(requestId);
     return {};
   }
 
@@ -1730,8 +1756,10 @@ export class AgentHub {
     const wasSynthetic = live.syntheticBypass;
     const beforeEvents = live.modeEvents;
     if (bypass) {
-      let synthetic = false;
-      if (modes !== undefined) {
+      // Keep ACP permission decisions at the host, including when the agent
+      // advertises an unrestricted mode that would stop sending prompts.
+      let synthetic = kindOf(live.backendId) === 'acp' && canSyntheticBypass;
+      if (!synthetic && modes !== undefined) {
         try { await modes.set(mode); }
         catch (error) {
           if (this.#live.get(key) !== live) throw new AgentError('not-live', 'this session is no longer running on the host');
@@ -1780,9 +1808,10 @@ export class AgentHub {
     }
     for (const req of pending.values()) {
       if (!isAutoApprovablePermission(req)) continue;
-      live.pendingPermissions.delete(req.requestId);
+      live.pendingPermissions.set(req.requestId, req);
+      live.autoApprovedIds.add(req.requestId);
       try { this.respondPermission(live.key, req.requestId, { kind: 'allow-once' }); }
-      catch (error) { this.#logger?.warn?.(`agents: ${live.key} failed to settle parked permission ${req.requestId} (${cleanAgentDiagnostic(error?.message ?? error)})`); }
+      catch (error) { live.autoApprovedIds.delete(req.requestId); this.#logger?.warn?.(`agents: ${live.key} failed to settle parked permission ${req.requestId} (${cleanAgentDiagnostic(error?.message ?? error)})`); }
     }
   }
 
@@ -2033,10 +2062,24 @@ export class AgentHub {
    * Intercepts auto-approved tool permissions before asks/publish so cards never flicker,
    * and keeps delayed `session.ready` / native mode chatter from stomping `desiredMode`.
    */
+  #progress(id, state, automatic) {
+    try { this.activity.update(id, state, automatic); }
+    catch (error) { this.#logger?.warn?.('agents: ' + error.code); }
+  }
+
   #filterModeEvents(live, batch) {
     const out = [];
     for (const event of batch) {
       if (event.type === 'permission.request') {
+        const request = singleUse(event.request);
+        try {
+          const id = this.activity.approval(live.key, kindOf(live.backendId), approvalAction(request));
+          live.approvals.set(request.requestId, id);
+        } catch (error) {
+          this.#logger?.warn?.('agents: ' + error.code);
+          live.session.capabilities.permissions?.respond(request.requestId, { kind: 'reject' });
+          continue;
+        }
         if (live.autoApprove && isAutoApprovablePermission(event.request) && live.session.capabilities.permissions) {
           const { requestId } = event.request;
           live.autoApprovedIds.add(requestId);
@@ -2052,13 +2095,17 @@ export class AgentHub {
             this.#logger?.warn?.(`agents: ${live.key} auto-approve failed (${cleanAgentDiagnostic(error?.message ?? error)})`);
           }
         }
-        if (isAutoApprovablePermission(event.request)) live.pendingPermissions.set(event.request.requestId, event.request);
-        out.push(event);
+        live.pendingPermissions.set(request.requestId, request);
+        out.push({ ...event, request });
         continue;
       }
       if (event.type === 'permission.settled') {
-        live.pendingPermissions.delete(event.requestId);
-        if (live.autoApprovedIds.delete(event.requestId)) {
+        const automatic = live.autoApprovedIds.delete(event.requestId);
+        const state = ['allow-once', 'allow-always', 'rejected', 'reject'].includes(event.outcome) ? event.outcome : 'cancelled';
+        this.#progress(live.approvals.get(event.requestId), state, automatic);
+        live.approvals.delete(event.requestId);
+        const parked = live.pendingPermissions.delete(event.requestId);
+        if (automatic && !parked) {
           live.settled.set(event.requestId, event.outcome);
           continue;
         }
@@ -2067,6 +2114,8 @@ export class AgentHub {
       }
       if (event.type === 'turn.end' && event.parentCallId === undefined) {
         live.pendingPermissions.clear();
+        for (const id of live.approvals.values()) this.#progress(id, 'cancelled');
+        live.approvals.clear();
         out.push(event);
         continue;
       }
@@ -2112,7 +2161,7 @@ export class AgentHub {
 
   #trackPermissions(live, events) {
     for (const event of events) {
-      if (event.type === 'permission.request' && isAutoApprovablePermission(event.request)) {
+      if (event.type === 'permission.request') {
         live.pendingPermissions.set(event.request.requestId, event.request);
       } else if (event.type === 'permission.settled') {
         live.pendingPermissions.delete(event.requestId);
@@ -2373,6 +2422,10 @@ export class AgentHub {
 
   /** The last thing a session's clients hear. */
   #end(live, reason, { park = false } = {}) {
+    if (kindOf(live.backendId) === 'acp' || live.approvals.size) {
+      try { this.activity.interrupt(live.key); }
+      catch (error) { this.#logger?.warn?.('agents: ' + error.code); }
+    }
     this.#closedLogs.delete(live.key);
     this.#closedLogs.set(live.key, { cwd: live.session.cwd, messages: peerMessagesOf(logOf(live)).slice(-CLOSED_LOG_MESSAGES) });
     if (this.#closedLogs.size > CLOSED_LOGS) this.#closedLogs.delete(this.#closedLogs.keys().next().value);
@@ -2409,7 +2462,8 @@ export class AgentHub {
         const previous = live.openTurns.get(event.turn);
         if (previous) previous.ambiguous = true;
         live.activeTurn = { turn: event.turn, turnToken: ++live.turnToken };
-        live.openTurns.set(event.turn, { turnToken: live.turnToken, ambiguous: previous !== undefined });
+        live.openTurns.set(event.turn, { turnToken: live.turnToken, ambiguous: previous !== undefined,
+          task: live.submissions.get(event.userMessageId)?.task });
         if (notify && event.parentCallId === undefined) {
           this.#notifyLeases(live, 'onTurnStart', { ...live.activeTurn, instanceId: live.instanceId });
         }
@@ -2417,6 +2471,9 @@ export class AgentHub {
         const ended = live.openTurns.get(event.turn);
         // An ambiguous number stays open: no later end can say which start it closes.
         if (ended && !ended.ambiguous) {
+          const kind = event.reason?.kind;
+          this.#progress(ended.task, !kind || kind === 'completed' ? 'completed'
+            : ['aborted', 'interrupted', 'cancelled'].includes(kind) ? 'cancelled' : 'failed');
           live.openTurns.delete(event.turn);
           if (live.activeTurn?.turnToken === ended.turnToken) live.activeTurn = null;
           const cancellation = live.cancellation;

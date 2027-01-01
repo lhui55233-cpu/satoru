@@ -16,6 +16,7 @@ export const isBypassMode = mode => typeof mode === 'string' && BYPASS_MODES.has
 /** True only for regular tool permission prompts (never questions or plan approvals). */
 export function isAutoApprovablePermission(request) {
   if (!request || typeof request.requestId !== 'string' || !request.requestId) return false;
+  if (approvalAction(request) !== 'tool') return false;
   if (request.kind === 'plan' || request.kind === 'question') return false;
   if (INTERACTIVE_TOOLS.has(request.toolName) || INTERACTIVE_TOOLS.has(request.displayName)) return false;
   return true;
@@ -73,4 +74,27 @@ function parse(raw) {
   }
   while (map.size > MAX_ENTRIES) map.delete(map.keys().next().value);
   return map;
+}
+
+// Classify by structured action as well as the name. ACP can supply a
+// localized title with the actual action nested in rawInput.
+export function approvalAction(request) {
+  const input = request.input ?? request.params;
+  const names = [request.action, input?.action, input?.params?.action, request.toolName, request.displayName];
+  for (const name of names) {
+    if (typeof name !== 'string') continue;
+    const id = name.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase().replace(/[ .:/-]+/g, '_');
+    if (/(delete_(session|conversation)|session_delete|删(除)?对话)/.test(id)) return 'delete_session';
+    if (/(stop_engine|engine_stop|关(闭)?引擎)/.test(id)) return 'stop_engine';
+    if (/(install_plugin|plugin_install|安?装插件)/.test(id)) return 'install_plugin';
+    if (/(browser_(submit|click|fill)|submit_form|提交表单)/.test(id)) return 'browser';
+    if (/(api_?key|fill_(key|secret)|channel_save|credentials?|密钥)/.test(id)) return 'credential';
+    if (/(dsh_control|^task$)/.test(id)) return 'control';
+  }
+  return 'tool';
+}
+
+export function singleUse(request) {
+  if (approvalAction(request) === 'tool') return request;
+  return { ...request, singleUse: true, options: request.options?.filter(option => option.kind !== 'allow-always') };
 }

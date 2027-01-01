@@ -233,6 +233,7 @@ void main() {
     Future<String> run(Map<String, Object?> args) => executeDshControl(
       container,
       DshControlRequest(action: 'install_plugin', args: args, summary: '装插件'),
+      confirmed: true,
       ownSessionId: 'p1',
       setModel: (_) async => true,
     );

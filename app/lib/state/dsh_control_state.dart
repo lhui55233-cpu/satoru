@@ -21,6 +21,8 @@ import 'engine_settings_state.dart';
 import 'plugins_state.dart'
     show PluginInstallPhase, PluginInstallRequest, installedPluginsProvider, pluginInstallsProvider;
 import 'session_deletion_state.dart';
+import 'provider_backend.dart';
+import 'provider_keys.dart';
 import 'main_session_state.dart';
 import 'sessions_state.dart' show currentSessionProvider, sessionsProvider;
 import 'side_chat_state.dart';
@@ -37,7 +39,7 @@ class DshControlRequest {
   final String summary;
 
   /// 危险操作每次都要确认,免问授权不覆盖。浏览器提交类点击/敏感填写同列。
-  bool get dangerous => action == 'delete_session' || action == 'stop_engine' || browserActionDangerous(action, args);
+  bool get dangerous => const {'delete_session', 'stop_engine', 'fill_api_key', 'install_plugin'}.contains(action) || browserActionDangerous(action, args);
 
   /// 开旁聊她已定默认允许:不弹授权卡,壳直接执行并留回执。只放
   /// create_session 本身;旁聊里的危险动作照旧逐次,任务里夹密钥
@@ -215,6 +217,7 @@ final dshControlGrantsProvider = NotifierProvider<DshControlGrantsController, Ma
 Future<String> executeDshControl(
   ProviderContainer container,
   DshControlRequest request, {
+  bool confirmed = false,
   required String ownSessionId,
   required Future<bool> Function(ModelSelection selection) setModel,
 }) async {
@@ -225,7 +228,15 @@ Future<String> executeDshControl(
     return value.trim();
   }
 
+  if (request.dangerous && !confirmed) throw StateError('这项操作需要单独确认');
   switch (request.action) {
+    case 'fill_api_key':
+      final provider = need('provider');
+      final conn = container.read(activeConnectionProvider).value;
+      if (conn == null || !conn.isLocal || !conn.hasDsh) throw StateError('只能为本机引擎补填密钥');
+      final backend = ClientProviderBackend(conn.client, isLocal: true, hostLabel: '本机');
+      await restoreProviderKey(backend, container.read(providerKeyVaultProvider), provider);
+      return '已从本机凭据库为 $provider 补填密钥';
     case 'switch_model':
       final selection = ModelSelection(
         provider: need('provider'),
@@ -276,7 +287,7 @@ Future<String> executeDshControl(
     case 'browser_fill':
     case 'browser_list_environments':
     case 'browser_close':
-      return executeBrowserAction(request.action, args);
+      return executeBrowserAction(request.action, args, confirmed: confirmed);
     case 'delete_session':
       final sessionId = need('sessionId');
       final owner = SessionDeletionOwner.capture(container);
@@ -464,6 +475,9 @@ Future<String> _runTask(
         const {
           'delete_session',
           'stop_engine',
+          'fill_api_key',
+          'browser_click',
+          'browser_fill',
           'restart_engine',
           'task',
           'create_session',

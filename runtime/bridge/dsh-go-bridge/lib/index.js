@@ -389,7 +389,7 @@ export function apply(ctx, config) {
   // dsh_control: AI 操作 DSH 本身,经 approval/request 授权卡,壳执行(见 control/dsh-control.js)。
   // browser_* 动作的结果(页面文字/回执/失败原因)壳经 /v1/browser-result 按 callId 交回。
   const browserResults = createBrowserResultStore();
-  mountDshControl(ctx, { skips: agent => isCompanion(agent), browserResults });
+  mountDshControl(ctx, { activity: agentHost.activity, skips: agent => isCompanion(agent), browserResults });
   // 素材交换箱 file_push/file_pull:锁死专属目录(见 control/file-drop.js)。
   mountFileDrop(ctx, { skips: agent => isCompanion(agent) });
   // read_web:读内置浏览器当前页,逐次授权,壳提取后按 callId 交文字(见 control/read-web.js)。

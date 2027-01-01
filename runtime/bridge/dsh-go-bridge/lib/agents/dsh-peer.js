@@ -3,7 +3,7 @@
 // or the companion's, is left out.
 import { aboutOf, Asks } from './asks.js';
 import { PEER_TOOLS } from './peer-tools.js';
-import { isBypassMode } from './session-modes.js';
+import { approvalAction, isBypassMode } from './session-modes.js';
 
 const PREFIX = 'dsh/';
 const keyOf = session => PREFIX + session.id;
@@ -43,6 +43,9 @@ export function mountDshPeer(ctx, { getPeers, wanted, skips = () => false, peerD
     const { agent, signal } = request;
     if (!agent || !belongs(agent) || signal?.aborted || !(peers || wanted())) return next();
     const key = keyOf(agent.session);
+    // Let the shell display and execute these. A hive answer, including
+    // switching a parked request to bypass, cannot substitute for it.
+    if (kind === 'permission' && approvalAction(request) !== 'tool') return next();
     if (kind === 'permission' && isBypassMode(modeOf(key))) return 'allowed-once';
     const asks = asksOf(key), id = `r${++numbered}`;
     return new Promise((resolve, reject) => {

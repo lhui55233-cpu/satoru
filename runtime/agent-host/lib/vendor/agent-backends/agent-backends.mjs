@@ -27146,9 +27146,9 @@ var AcpConnection = class {
     this.handlers = handlers;
     const { file, args, verbatim } = spawnCommand(launch.command, launch.args);
     try {
-      this.child = spawn2(file, args, {
+      this.child = (launch.acp?.spawn ?? spawn2)(file, args, {
         cwd: launch.cwd,
-        env: normalizeEnv(process.env, launch.env),
+        env: normalizeEnv(launch.acp?.base ?? process.env, launch.env),
         stdio: ["pipe", "pipe", "pipe"],
         windowsHide: true,
         windowsVerbatimArguments: verbatim
@@ -27409,7 +27409,7 @@ function createAcpCatalog(backendId, getContext) {
       const context = getContext();
       if (context === void 0) return Promise.reject(new Error(`${backendId}: session catalog is unavailable`));
       const { launch, host, discovery } = context;
-      const env = { ...process.env, ...launch.env };
+      const env = { ...(launch.acp?.base ?? process.env), ...launch.env };
       let borrowed;
       let live2 = false;
       for (const [connection, { init, host: owner, env: started }] of discovery.connections ?? []) {
@@ -28661,8 +28661,8 @@ function withTimeout(promise, ms, what) {
   ]).finally(() => clearTimeout(timer));
 }
 var errorText3 = (error) => error instanceof Error ? error.message : String(error);
-function snapshotLaunchEnv(overlay) {
-  const merged = normalizeEnv(process.env, overlay);
+function snapshotLaunchEnv(overlay, acp) {
+  const merged = normalizeEnv(acp?.base ?? process.env, overlay);
   if (overlay !== void 0) {
     for (const [key, value] of Object.entries(overlay)) {
       if (value === void 0) merged[key] = void 0;
@@ -28692,7 +28692,7 @@ async function openAcpSession(backendId, launch, target, host, agentKey, discove
   const agy = agentKey === "agy";
   const savedMethod = agy ? selectedAgyAuth(host, launch) : void 0;
   const selectedLaunch = agy ? agyAuthLaunch(launch, host, savedMethod) : launch;
-  const initialLaunch = { ...selectedLaunch, env: snapshotLaunchEnv(selectedLaunch.env) };
+  const initialLaunch = { ...selectedLaunch, env: snapshotLaunchEnv(selectedLaunch.env, host.acp) };
   const candidates = /* @__PURE__ */ new Set();
   const publish = createAcpEventEmitter(listeners);
   const emit = (events, wake = "sync") => {
@@ -28743,7 +28743,7 @@ async function openAcpSession(backendId, launch, target, host, agentKey, discove
     if (method !== "session/request_permission") return Promise.reject(new AcpRpcError(-32601, `${method} is not supported by this client`));
     const asked = params;
     if (status === "starting" || status === "disposed" || asked?.sessionId !== sessionId) return Promise.resolve({ outcome: { outcome: "cancelled" } });
-    const allow = config.bypassed ? asked.options.find((option) => option.kind === "allow_once") : void 0;
+    const allow = !host.acp && config.bypassed ? asked.options.find((option) => option.kind === "allow_once") : void 0;
     if (allow !== void 0) return Promise.resolve({ outcome: { outcome: "selected", optionId: allow.optionId } });
     const requestId = `${asked.toolCall.toolCallId}:${++permissionSeq}`;
     return new Promise((resolve5) => {
@@ -28804,6 +28804,7 @@ async function openAcpSession(backendId, launch, target, host, agentKey, discove
   }));
   try {
     init = await initialize(connection);
+    host.acp?.negotiate(init);
     discovery.init = init;
     if (agy && savedMethod === "gemini-api-key") {
       requireAgyAuthMethod(init, savedMethod);
@@ -28857,7 +28858,7 @@ async function openAcpSession(backendId, launch, target, host, agentKey, discove
     locale: () => host.locale(),
     idle: () => status === "idle",
     authenticate: (methodId, ask) => agy ? authenticateAgy(methodId, launch, host, ask, async (next, id, signal, confirmed) => {
-      const env = snapshotLaunchEnv(next.env);
+      const env = snapshotLaunchEnv(next.env, host.acp);
       const candidate = startConnection({ ...next, env });
       candidates.add(candidate);
       const abort = () => {
@@ -28867,6 +28868,7 @@ async function openAcpSession(backendId, launch, target, host, agentKey, discove
       let previous;
       try {
         const candidateInit = await initialize(candidate);
+        host.acp?.negotiate(candidateInit);
         signal.throwIfAborted();
         await candidate.request("authenticate", { methodId: id });
         signal.throwIfAborted();
@@ -28927,6 +28929,7 @@ async function openAcpSession(backendId, launch, target, host, agentKey, discove
   }
   const capabilities = {
     native: {},
+    get acp() { return host.acp?.negotiate(init); },
     // Startup confirms which servers were supplied, not whether they connected.
     inventory: () => Promise.resolve({
       mcpServers: mcpServers.map((server) => ({ name: server.name, status: "pending", scope: null })),
@@ -29137,7 +29140,7 @@ var manifest2 = ACP_PRESETS.map((spec) => ({
 
 // src/backends/acp/backend.ts
 function mergeAcpEnv(host, spec) {
-  const withHost = host.env === void 0 ? normalizeEnv(process.env) : normalizeEnv(process.env, host.env);
+  const withHost = normalizeEnv(host.acp?.base ?? process.env, host.env);
   return spec.env === void 0 ? withHost : normalizeEnv(withHost, spec.env);
 }
 function launchEnvFor(host, spec) {
@@ -29174,7 +29177,7 @@ async function openAgyAuthentication(spec, host, signal) {
   const env = mergeAcpEnv(host, spec);
   const command = resolveAcpExecutable(spec.command, host.cwd, env, host.executableOverride)?.executablePath ?? spec.command;
   const launchEnv = launchEnvFor(host, spec);
-  return openAgyAuthenticationProcess({ command, args: spec.args, cwd: host.cwd, ...launchEnv ? { env: launchEnv } : {} }, host, signal);
+  return openAgyAuthenticationProcess({ acp: host.acp, command, args: spec.args, cwd: host.cwd, ...launchEnv ? { env: launchEnv } : {} }, host, signal);
 }
 function createAcpBackend(spec, hostId) {
   const id = hostId ?? `acp:${spec.key}`;
@@ -29265,7 +29268,7 @@ function createAcpBackend(spec, hostId) {
         }
       }
       const launchEnv = launchEnvFor(host, spec);
-      const launch = { command: resolved, args: spec.args, cwd: host.cwd, ...launchEnv ? { env: launchEnv } : {} };
+      const launch = { acp: host.acp, command: resolved, args: spec.args, cwd: host.cwd, ...launchEnv ? { env: launchEnv } : {} };
       if (current === selection) {
         detected = { command: resolved, version };
         context = { launch, host, discovery: discovery(resolved, version) };
@@ -29303,7 +29306,7 @@ function createAcpBackend(spec, hostId) {
         }
       }
       const launchEnv = launchEnvFor(host, spec);
-      const launch = { command, args: spec.args, cwd, ...launchEnv ? { env: launchEnv } : {} };
+      const launch = { acp: host.acp, command, args: spec.args, cwd, ...launchEnv ? { env: launchEnv } : {} };
       const shared = discovery(command, version);
       const session = await openAcpSession(id, launch, target, host, spec.key, shared);
       if (current === selection) context = { launch, host, discovery: shared };

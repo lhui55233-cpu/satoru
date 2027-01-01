@@ -635,6 +635,8 @@ class ChatController extends Notifier<ChatState> {
   Object? _resyncOwner;
   bool _autoApprove = false;
   Set<String> _autoAnswered = const {};
+  final _manualControls = <String>{};
+  final _claimedControls = <String>{};
   HostRef? _approvalHost;
   Object _approvalScope = Object();
   final _commands = CommandLog();
@@ -760,6 +762,8 @@ class ChatController extends Notifier<ChatState> {
       _approvalScope = Object();
       _autoApprove = false;
       _autoAnswered = const {};
+      _manualControls.clear();
+      _claimedControls.clear();
     }
     // Async continuations from the previous build no longer own these marks.
     _modelChange = null;
@@ -1412,7 +1416,7 @@ class ChatController extends Notifier<ChatState> {
   /// 提交类点击/敏感填写永远留卡(见 BrowserSessionGrant)。
   Future<void> _maybeGrantedDshControl(ApprovalRequest request) async {
     final control = DshControlRequest.parse(request, _transcript.items);
-    if (control == null) return;
+    if (control == null || _manualControls.contains(request.eventId) || _claimedControls.contains(request.eventId)) return;
     final granted =
         ref
                 .read(dshControlGrantsProvider.notifier)
@@ -1457,15 +1461,12 @@ class ChatController extends Notifier<ChatState> {
 
   /// 执行已授权的 dsh_control 并答复审批:成功答 allowed-once 并留回执,
   /// 失败答 rejected,AI 那边明确知道没成。打断回合的操作先答再执行。
-  Future<void> _executeDshControl(ApprovalRequest request, DshControlRequest control) async {
+  Future<void> _executeDshControl(ApprovalRequest request, DshControlRequest control, {bool confirmed = false}) async {
     final client = _client;
     if (client == null) return;
-    Future<String> run() => executeDshControl(ref.container, control, ownSessionId: sessionId, setModel: setModel);
-    // 浏览器打开/点击/填写她同意过一次,同一次浏览器会话内后续免卡;
-    // 危险级(提交类/敏感填写)不进会话放行,每次留卡。
-    if (const {'browser_open', 'browser_click', 'browser_fill'}.contains(control.action) && !control.dangerous) {
-      BrowserSessionGrant.grant();
-    }
+    if (!_claimedControls.add(request.eventId)) return;
+    final scope = _approvalScope;
+    Future<String> run() => executeDshControl(ref.container, control, ownSessionId: sessionId, setModel: setModel, confirmed: confirmed);
     // 聊天里只留短回执;browser_read 的正文交桥给 AI,不刷屏。
     String shortReceipt(String receipt) {
       final first = receipt.split('\n').first;
@@ -1480,6 +1481,10 @@ class ChatController extends Notifier<ChatState> {
         return;
       }
       final receipt = await run();
+      if (!_manualControls.contains(request.eventId) && !control.dangerous &&
+          const {'browser_open', 'browser_click', 'browser_fill'}.contains(control.action)) {
+        BrowserSessionGrant.grant();
+      }
       // 回执交桥给 AI:create_session 等默认允许动作的成功/失败原因
       // 都要让模型知道,不装成弹卡被拒。
       await deliverBrowserResult(client, request, text: receipt);
@@ -1491,6 +1496,14 @@ class ChatController extends Notifier<ChatState> {
               : 'AI 操作 DSH:${shortReceipt(receipt)}',
         );
       }
+    } on BrowserConfirmationRequired {
+      // The DOM revealed a submit control or a secret field before any
+      // mutation. Restore the original card and never retry it automatically.
+      if (!ref.mounted || !identical(scope, _approvalScope)) return;
+      _manualControls.add(request.eventId);
+      _claimedControls.remove(request.eventId);
+      _autoAnswered = Set.unmodifiable({..._autoAnswered}..remove(request.eventId));
+      state = state.copyWith(autoAnswered: _autoAnswered, notice: '浏览器检测到表单操作或敏感输入框，需要单独确认');
     } catch (e) {
       // 失败原因交桥给 AI(没找到元素/上限/主机不可用等),不装成没授权。
       await deliverBrowserResult(
@@ -2736,7 +2749,7 @@ class ChatController extends Notifier<ChatState> {
     if (request.toolName == dshControlToolName && decision == ApprovalDecision.allowOnce) {
       final control = DshControlRequest.parse(request, _transcript.items);
       if (control != null) {
-        await _executeDshControl(request, control);
+        await _executeDshControl(request, control, confirmed: true);
         return true;
       }
       // Fail closed: an unparseable dsh_control (missing callId, unknown
