@@ -22,6 +22,7 @@ function harness({ skips } = {}) {
   const userMsg = (id, text = "在吗") => ({ id, role: "user", source: { kind: "user" }, content: [{ type: "text", text }] });
   return {
     injected,
+    dispose: () => handlers.get("session/disposed")(session),
     agent,
     emit: (event) => handlers.get("session/event")(session, event),
     steer: (id, text) => {
@@ -78,4 +79,12 @@ test("companion inject note gets no reminder", () => {
   assert.equal(h.injected.length, 0);
   h.steer("m2", "在吗");
   assert.equal(h.injected.length, 1);
+});
+
+test("disposing a running session drops its steer tracking without throwing", () => {
+  const h = harness();
+  h.emit({ type: "turn/start", data: { turn: 1 } });
+  h.dispose();
+  h.steer("late");
+  assert.deepEqual(h.injected, []);
 });
