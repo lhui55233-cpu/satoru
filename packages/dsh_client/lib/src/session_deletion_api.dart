@@ -14,6 +14,26 @@ const sessionDeletionPath = '/dsh-go/v1/sessions/delete';
 const _maxReplyBytes = 8192;
 
 extension SessionDeletionApi on DshClient {
+  Future<void> registerDeletedMessage(String sessionId, String text, {bool remove = false}) async {
+    final transport = carrier;
+    if (transport is! DshHttpCarrier) {
+      throw const DshRemoteException('unavailable', 'Message registry requires an HTTP connection');
+    }
+    final response = await transport.connection.postBytes(
+      '/dsh-go/v1/deleted-messages',
+      utf8.encode(jsonEncode({'sessionId': sessionId, 'text': text, 'remove': remove})),
+      contentType: 'application/json',
+      followRedirects: false,
+      maxResponseBytes: _maxReplyBytes,
+    );
+    if (response.statusCode != 200) {
+      throw DshHttpException(response.statusCode, 'Message registry request failed');
+    }
+    if (asMap(tryDecodeJson(response.text))?['ok'] != true) {
+      throw const DshProtocolException('Message registry did not confirm the change');
+    }
+  }
+
   /// A fresh capability read, not inferred from the release or bridge version.
   ///
   /// It uses the same authenticated GET transport as the rest of the bridge

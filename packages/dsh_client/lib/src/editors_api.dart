@@ -7,7 +7,9 @@
 /// create validators, `dsh-agent-preset-registry` Remote typings,
 /// `dsh-plugin-manager` `listBundles`) and a throwaway `dsh web`.
 ///
-/// Target-based Hosts also support creating a task via `schedule/create`.
+/// On 0.2.1 there is no create Remote for either: a task is made by the model's
+/// `schedule_create` tool in the conversation that will receive it, and a
+/// preset by a bundle the creator mode (`cordis` preset) writes and installs.
 library;
 
 import 'errors.dart';
@@ -155,6 +157,7 @@ const builtInAgentPresets = {'standard', 'ptc', 'minimal', 'cordis'};
 const agentPresetModule = '@deepseek-ai/dsh-agent-preset';
 
 extension EditorsApi on DshClient {
+  /// Target-based hosts expose schedule/create directly.
   Future<ScheduleTask> createSchedule({
     required String title,
     required String prompt,
@@ -169,7 +172,7 @@ extension EditorsApi on DshClient {
         'target': {'kind': 'session', 'sessionId': targetSessionId},
       },
     });
-    return ScheduleTask.fromJson(result) ?? (throw const DshProtocolException('invalid schedule/create reply'));
+    return ScheduleTask.fromJson(result) ?? (throw const DshProtocolException('Missing created schedule'));
   }
 
   /// `schedule/update` with the stored record as `expected`: any of the

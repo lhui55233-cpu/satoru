@@ -104,8 +104,7 @@ Future<JsonMap> _bridge(DshClient client, String path, [JsonMap? body]) async {
   final json = asMap(tryDecodeJson(response.text));
   if (response.statusCode != 200) {
     final code = asString(asMap(json?['error'])?['code']) ?? 'http-${response.statusCode}';
-    final area = path.startsWith(_root) ? 'cockpit' : 'deleted-messages';
-    throw DshRemoteException('$area/$code', 'Bridge request failed (HTTP ${response.statusCode})');
+    throw DshRemoteException('cockpit/$code', 'Bridge request failed (HTTP ${response.statusCode})');
   }
   if (json == null) throw const DshProtocolException('invalid bridge response');
   return json;
@@ -177,16 +176,5 @@ extension CockpitApi on DshClient {
       _bridge(this, '$_root/wakeup/tasks/${Uri.encodeComponent(id)}/run', credential);
   Future<void> cancelCockpitWakeupTask(String id) async {
     await _bridge(this, '$_root/wakeup/tasks/${Uri.encodeComponent(id)}/cancel', {});
-  }
-}
-
-extension DeletedMessageApi on DshClient {
-  Future<void> registerDeletedMessage(String sessionId, String text, {bool remove = false}) async {
-    final result = await _bridge(this, '/dsh-go/v1/deleted-messages', {
-      'sessionId': sessionId,
-      'text': text,
-      'remove': remove,
-    });
-    if (result['ok'] != true) throw const DshProtocolException('message update not acknowledged');
   }
 }
