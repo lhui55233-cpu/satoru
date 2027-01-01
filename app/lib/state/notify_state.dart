@@ -22,6 +22,7 @@ import 'hosts_state.dart';
 import 'phone_turn_end.dart';
 import 'phone_state.dart' show phoneChannelProvider;
 import 'sessions_state.dart';
+import 'settings_state.dart';
 
 export '../notify/chat_alerts.dart';
 export '../notify/notify_channel.dart';
@@ -319,6 +320,14 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
   static const _iosPromptPrefKey = 'ios_notify_first_turn_prompted';
 
   final Map<HostRef, (HostConnection, HostAlertTracker)> _trackers = {};
+
+  /// Conversations with explicit deletion evidence (a removal edge, or a
+  /// deletion this app confirmed on the Host): the only ones a notification
+  /// tap may call deleted. Absence from `session/list` never lands here —
+  /// the engine list skips damaged rows, drops both copies of a duplicated
+  /// id, and omits cold sessions without a cwd. Cleared when the tracker
+  /// sees the conversation alive again; survives tracker replacement.
+  final Set<(HostRef, String)> _explicitlyDeleted = {};
   final List<ChatAlert> _bannerQueue = [];
   final List<({ChatAlert alert, DateTime at})> _inactiveTerminal = [];
   Object _lifetime = Object();
@@ -603,6 +612,9 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
       onSessionGone: (host, session) {
         if (attached()) _onSessionGone(host, session);
       },
+      onSessionPresent: (host, session) {
+        if (attached()) _explicitlyDeleted.remove((host, session));
+      },
       onReannounce: (alert) {
         if (attached()) _onReannounce(alert);
       },
@@ -620,7 +632,15 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
       skipApproval: (sessionId) =>
           attached() && scope.exists(chatProvider(sessionId)) && scope.read(chatProvider(sessionId)).autoApprove,
       autoApprove: (request, call) async {
-        if (!attached() || request.toolName == 'dsh_control') return false;
+        if (!attached() || request.toolName == 'dsh_control' || request.toolName == 'read_web') return false;
+        if (scope.read(settingsProvider).aiToolAutoAllowed(request.toolName)) {
+          try {
+            await connection.client.respondApproval(request, ApprovalDecision.allowOnce);
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
         await ApprovalGrants.instance.ensureLoaded();
         final cls = classifyApproval(request.toolName, call?.decodedArguments);
         if (!ApprovalGrants.instance.isGranted(request.sessionId, cls)) return false;
@@ -1000,6 +1020,7 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
   }
 
   void _onSessionGone(HostRef host, String sessionId) {
+    _explicitlyDeleted.add((host, sessionId));
     _cancelPhonePrompt(host: host, sessionId: sessionId);
     _clearSessionNotifications(host, sessionId);
   }
@@ -1026,19 +1047,22 @@ class ChatAlertsController extends Notifier<ChatAlert?> {
 
   /// A conversation was permanently deleted in this app: its shade
   /// notifications and banner go now, not whenever a removal edge arrives.
-  void sessionDeleted(HostRef host, String sessionId) => _clearSessionNotifications(host, sessionId);
+  void sessionDeleted(HostRef host, String sessionId) {
+    _explicitlyDeleted.add((host, sessionId));
+    _trackers[host]?.$2.markSessionGone(sessionId);
+    _clearSessionNotifications(host, sessionId);
+  }
 
   /// Opens [sessionId] on [host] (a tapped notification or banner). False
-  /// when the conversation is gone: the stale notification is cleared and
-  /// nothing is selected, instead of reopening a deleted chat's ghost.
+  /// only with explicit deletion evidence ([_explicitlyDeleted]): the stale
+  /// notification is cleared and nothing is selected. A conversation merely
+  /// absent from `session/list` — damaged row skipped, duplicated id
+  /// dropped, cold session without a cwd omitted — opens as usual; if it
+  /// truly is gone, the chat screen's own loss handling says so.
   Future<bool> open(HostRef host, String sessionId) async {
-    final tracker = _trackers[host]?.$2;
-    if (tracker != null) {
-      if (!tracker.seeded) await tracker.resync();
-      if (identical(_trackers[host]?.$2, tracker) && tracker.seeded && !tracker.knowsSession(sessionId)) {
-        _clearSessionNotifications(host, sessionId);
-        return false;
-      }
+    if (_explicitlyDeleted.contains((host, sessionId))) {
+      _clearSessionNotifications(host, sessionId);
+      return false;
     }
     // Always select: it also stops a still-pending restore of the last host
     // from switching away again on a cold start.

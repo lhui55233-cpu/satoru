@@ -26,13 +26,21 @@ import '../../state/branch_origin_state.dart';
 import '../../state/chat_reveal.dart';
 import '../../state/session_modes.dart' show isChatModeProvider;
 import '../../state/chat_state.dart';
+import '../../state/composer_quote.dart' show quoteLine, splitQuote;
 import '../../state/connection_state.dart';
 import '../../state/fork_prompt_receipt.dart' show firstOwnForkPrompt;
 import '../../state/hidden_messages_state.dart';
 import '../../speech/reply_marks.dart' show replyHasMarks, replyWithoutMarks;
 import '../../state/character_session_state.dart' show characterSessionFilterProvider;
 import '../../state/hosts_state.dart' show HostRef, activeHostProvider;
-import '../../state/models_state.dart' show accountRouteFor, deepSeekAccountRoute, modelCatalogProvider;
+import '../../state/models_state.dart'
+    show
+        accountRouteFor,
+        deepSeekAccountRoute,
+        isStaleModelSelection,
+        modelCatalogProvider,
+        modelListViewProvider,
+        pickableModelCatalog;
 import '../../state/regenerate.dart';
 import '../../state/reply_versions_state.dart';
 import '../../state/sessions_state.dart';
@@ -65,6 +73,7 @@ import 'widgets/attachments.dart';
 import 'widgets/background_task_notice.dart';
 import 'widgets/change_card.dart';
 import 'widgets/command_row.dart';
+import 'widgets/conversation_share.dart';
 import 'widgets/message_forward.dart';
 import 'widgets/message_stamp.dart';
 import 'widgets/notice_row.dart';
@@ -72,7 +81,7 @@ import 'widgets/peer_message.dart';
 import 'widgets/question_card.dart';
 import 'widgets/stream_motion.dart';
 import 'widgets/tool_row.dart';
-import 'widgets/turn_failure_text.dart' show modelRefusalCodes;
+import 'widgets/turn_failure_text.dart' show isModelRefusal;
 import 'widgets/turn_footnote.dart';
 import 'widgets/turn_process.dart';
 import 'widgets/user_bubble.dart';
@@ -284,6 +293,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
 
   /// 正在准备重新回答的那条回复(读原图、分叉;挡连点)。
   String? _regeneratingId;
+  int? _editingSeq;
 
   /// 要播收起动画的过程行;第一次建出来就拿掉(同 [_fresh])。
   final Set<String> _settling = {};
@@ -375,6 +385,25 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
 
   void _quote(String passage) => widget.onQuote?.call(passage);
 
+  /// 引用小条定位:在 [beforeKey] 之前找原文含引文的最近一条,点按跳过去高亮。
+  ({String key, String name})? _quoteTarget(String text, {String? beforeKey}) {
+    final quote = splitQuote(withoutAppNotes(text)).quote;
+    if (quote == null) return null;
+    final needle = quoteLine(quote);
+    if (needle.isEmpty) return null;
+    final end = beforeKey == null ? _rows.length : (_index[beforeKey] ?? _rows.length);
+    for (var i = end - 1; i >= 0; i--) {
+      final row = _rows[i];
+      final (hay, name) = switch (row) {
+        AssistantRow(:final item) => (quoteLine(dshUiPlainText(item.text)), '阿悟'),
+        UserRow(:final item) => (quoteLine(splitQuote(withoutAppNotes(item.text)).body), '你'),
+        _ => ('', ''),
+      };
+      if (hay.contains(needle)) return (key: row.key, name: name);
+    }
+    return null;
+  }
+
   void _switchModel() => widget.onSwitchModel?.call();
 
   // ---------------------------------------------------------------------------
@@ -427,6 +456,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     bool compactTools = false,
     bool cleanChat = false,
     Set<int> hiddenSeqs = const {},
+    List<(int, int)> hiddenRanges = const [],
+    Map<int, String> editedAssistantTexts = const {},
   }) {
     final previous = _builtState;
     if (s.loading || !foldTurns) {
@@ -456,6 +487,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       s.branchParentId,
       s.forkBoundarySeq,
       hiddenSeqs,
+      hiddenRanges,
+      editedAssistantTexts,
     );
     if (_rowsInputs == inputs) {
       // Nothing the rows are made of changed, but what they read from the
@@ -500,6 +533,8 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       compactTools: compactTools,
       cleanChat: cleanChat,
       hiddenSeqs: hiddenSeqs,
+      hiddenRanges: hiddenRanges,
+      editedAssistantTexts: editedAssistantTexts,
     );
     _index = _rowCache.index;
     // Only a draft streaming on keeps the other rows' widgets: anything else
@@ -985,6 +1020,16 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
           (hidden) => hidden[HiddenMessagesController.keyFor(host, widget.sessionId)] ?? const <int>{},
         ),
       ),
+      hiddenRanges: ref.watch(
+        editedRangesProvider.select(
+          (ranges) => ranges[HiddenMessagesController.keyFor(host, widget.sessionId)] ?? const <(int, int)>[],
+        ),
+      ),
+      editedAssistantTexts: ref.watch(
+        editedAssistantMessagesProvider.select(
+          (edits) => edits[HiddenMessagesController.keyFor(host, widget.sessionId)] ?? const <int, String>{},
+        ),
+      ),
     );
     if (_openingVersion case final reveal?) {
       ref.listen(activeHostProvider, (_, next) {
@@ -1256,7 +1301,10 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     // Chat 纯聊天:等待气泡就是普通消息,不露排队/步间字样,也不给
     // 改为步间带上/立即发送;撤回留着,失败照常明说。
     final plain = _chatMode && !prompt.failed;
+    final target = _quoteTarget(prompt.text);
     return UserBubble(
+      onQuoteTap: target == null ? null : () => unawaited(_landOn(target.key)),
+      quotedName: target?.name ?? '阿悟',
       text: withoutAppNotes(prompt.text),
       attachments: prompt.attachments.isEmpty ? null : SentAttachments.pending(prompt.attachments),
       pendingLabel: prompt.failed ? appL10n.chatFailedSubmission : (plain ? null : label),
@@ -1340,15 +1388,37 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
   bool _chatMode = false;
   bool? _builtChatMode;
 
-  /// 删除一条已落盘消息:本地隐藏(引擎历史删不掉单条),确认在菜单里。
-  void _deleteMessage(int seq) => ref.read(hiddenMessagesProvider.notifier).hide(widget.sessionId, seq);
+  /// 删除一条已落盘消息:界面隐藏落盘(重启不回来)+登记到引擎,
+  /// 上下文插件过滤掉 AI 不再读;弹窗确认在菜单里,这里给撤回。
+  Future<void> _deleteMessage(int seq, String text) async {
+    ref.read(hiddenMessagesProvider.notifier).hide(widget.sessionId, seq);
+    final client = ref.read(activeConnectionProvider).value?.client;
+    // 登记等它落盘再报已删除:生成中删的,下一步请求组装前登记表里
+    // 必须已有这条,上下文插件才滤得掉,不让模型下一步还读到。
+    if (client != null) await client.registerDeletedMessage(widget.sessionId, text);
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: const Text('已删除这条消息'),
+        action: SnackBarAction(
+          label: '撤回',
+          onPressed: () {
+            ref.read(hiddenMessagesProvider.notifier).unhide(widget.sessionId, seq);
+            if (client != null) {
+              unawaited(client.registerDeletedMessage(widget.sessionId, text, remove: true));
+            }
+          },
+        ),
+      ),
+    );
+  }
 
   /// 本对话名,转发引用块里注明出处;查不到留空。
   String get _sourceTitle =>
       ref.read(chatProvider(widget.sessionId)).title ??
       (ref.exists(sessionsProvider)
-              ? ref.read(sessionsProvider).value?.where((s) => s.sessionId == widget.sessionId).firstOrNull?.title
-              : null) ??
+          ? ref.read(sessionsProvider).value?.where((s) => s.sessionId == widget.sessionId).firstOrNull?.title
+          : null) ??
       '';
 
   Widget _reply(AssistantChatItem item, bool showActions, TurnTrace? footnote) {
@@ -1398,7 +1468,14 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       footnote: footnote == null || _chatMode ? null : _footnote(footnote),
       onTap: stamp == null ? null : () => _toggleStamp(item.key),
       stamp: stamp == null ? null : MessageStampLine(id: item.key, open: _stamp, label: stamp),
-      onDelete: item.seq == null ? null : () => _deleteMessage(item.seq!),
+      // 陪聊回复与注入注记共用 seq(本地的还没落盘),按 seq 删会连带
+      // 删掉配对的用户气泡,只给复制/转发,不给删。
+      onEdit: item.seq == null || item.streaming || item.id.startsWith('companion-')
+          ? null
+          : () => _editAssistant(item),
+      onDelete: item.seq == null || item.id.startsWith('companion-')
+          ? null
+          : () => _deleteMessage(item.seq!, item.text),
     );
     // Always in a scope, so a reply that grows a visual block keeps its
     // State; only replies that carry one pay for working out whether it can
@@ -1504,10 +1581,16 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
         return;
       }
       if (!current()) return;
+      final versions = ref.read(replyVersionsProvider.notifier);
       final outcome = await chat.forkBeforePrompt(prompt, action: appL10n.chatRegenerateFailed);
-      if (outcome == null || !current()) return;
-      await _recordVersion(host, prompt, outcome);
-      if (!current()) return;
+      if (outcome == null) return;
+      if (!current()) {
+        // The version fork exists and is recorded, but nobody will open or
+        // resend into it now: mark it orphaned so its row reappears for
+        // manual recovery instead of staying hidden inside the group.
+        await versions.markOrphaned(host, outcome.sessionId);
+        return;
+      }
       // Prompts the fork may have inherited would go out with this one.
       if (outcome.queueStateUnknown) {
         _openFork(outcome, messenger, appL10n.chatRegenerateQueueUnknown);
@@ -1522,41 +1605,179 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     }
   }
 
-  Future<void> _editPrompt(UserChatItem item) async {
-    if (_forkingId != null || _regeneratingId != null) return;
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final compose = widget.onEditPrompt;
-    final host = ref.read(activeHostProvider);
-    final selected = ref.read(currentSessionProvider.notifier).selectionRevision;
-    final client = ref.read(activeConnectionProvider).value?.client;
-    bool current() =>
-        mounted &&
-        ref.read(activeHostProvider) == host &&
-        ref.read(currentSessionProvider.notifier).selectionRevision == selected &&
-        identical(ref.read(activeConnectionProvider).value?.client, client);
-    _clearBuiltRows(() => _forkingId = 'edit:${item.seq}');
-    try {
-      final outcome = await ref.read(chatProvider(widget.sessionId).notifier).forkBeforePrompt(item);
-      if (outcome == null || !current()) return;
-      await _recordVersion(host, item, outcome, edited: true);
-      if (!current()) return;
-      final attached = item.images.isNotEmpty || item.files.isNotEmpty;
-      _openFork(outcome, messenger, attached ? appL10n.chatOpenedInNewChatReattach : appL10n.chatOpenedInNewChat);
-      compose?.call(withoutAppNotes(item.text));
-    } finally {
-      if (mounted) _clearBuiltRows(() => _forkingId = null);
-    }
+  /// 编辑 AI 发出的消息:弹窗改完原地显示编辑版并落盘(登记表),
+  /// 不重发、不建分支。引擎日志原文不动。
+  Future<void> _editAssistant(AssistantChatItem item) async {
+    final seq = item.seq;
+    if (seq == null || item.streaming) return;
+    var text = item.text;
+    final edited = await showAppDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(appL10n.commonEdit),
+        content: SingleChildScrollView(
+          child: TextFormField(
+            initialValue: text,
+            onChanged: (value) => text = value,
+            autofocus: true,
+            minLines: 2,
+            maxLines: 10,
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: Text(appL10n.commonCancel)),
+          TextButton(onPressed: () => Navigator.pop(dialog, text), child: Text(appL10n.commonSave)),
+        ],
+      ),
+    );
+    if (edited == null || edited.trim().isEmpty || edited == item.text) return;
+    ref.read(editedAssistantMessagesProvider.notifier).edit(widget.sessionId, seq, edited);
   }
 
-  Future<void> _recordVersion(HostRef host, UserChatItem prompt, ForkOutcome outcome, {bool edited = false}) => ref
-      .read(replyVersionsProvider.notifier)
-      .recordFork(
-        host,
-        parentSessionId: widget.sessionId,
-        parentPromptSeq: prompt.seq,
-        childSessionId: outcome.sessionId,
-        edited: edited,
+  /// 编辑消息原地重发(她定版:不要分支):弹窗改完直接在同一对话重发,
+  /// 被编辑消息及其后当时已有的历史整段藏掉(区间落盘,重启还在),
+  /// 不 fork、不建版本、不切对话。取消则什么都不动。引擎日志里旧段仍在,
+  /// 靠 appNote 告诉模型以编辑版为准、忽略被替换的那段。
+  Future<void> _editPrompt(UserChatItem item) async {
+    if (_forkingId != null || _regeneratingId != null || _editingSeq != null) return;
+    final sessionId = widget.sessionId;
+    final host = ref.read(activeHostProvider);
+    final client = ref.read(activeConnectionProvider).value?.client;
+    final container = ProviderScope.containerOf(context, listen: false);
+    bool sameHost() => mounted && widget.sessionId == sessionId && ref.read(activeHostProvider) == host;
+    void preserve(String text, String message) {
+      // Running/host-changed must not silently eat the edited text: put it
+      // back in the composer and say why it was not sent.
+      widget.onEditPrompt?.call(text);
+      if (widget.onToast case final toast?) {
+        toast(message);
+      } else if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(message)));
+      }
+    }
+
+    if (ref.read(chatProvider(sessionId)).running) {
+      preserve(withoutAppNotes(item.text), '正在生成，先把这句放回输入框，停下后再发。');
+      return;
+    }
+    // 文件本体取不回来(同转发限制),编辑重发只带得走图片:带文件的
+    // 不静默丢文件,文字放回输入框明说。
+    if (item.files.isNotEmpty) {
+      preserve(withoutAppNotes(item.text), '带文件的消息编辑重发会丢文件，文字已放回输入框，文件请重新带上再发。');
+      return;
+    }
+    _editingSeq = item.seq;
+    try {
+      var text = withoutAppNotes(item.text);
+      final edited = await showAppDialog<String>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(appL10n.chatEditAndResend),
+          content: SingleChildScrollView(
+            child: TextFormField(
+              initialValue: text,
+              onChanged: (value) => text = value,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 8,
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(appL10n.commonCancel)),
+            TextButton(onPressed: () => Navigator.pop(dialog, text), child: Text(appL10n.commonSend)),
+          ],
+        ),
       );
+      if (edited == null || edited.trim().isEmpty) return;
+      if (!sameHost()) {
+        preserve(edited.trim(), '主机已切换，编辑没有发到别的对话，文字已放回输入框。');
+        return;
+      }
+      final chat = ref.read(chatProvider(sessionId).notifier);
+      if (ref.read(chatProvider(sessionId)).running) {
+        preserve(edited.trim(), '正在生成，编辑没有发出去，文字已放回输入框。');
+        return;
+      }
+      // Stale bound model: same gate as normal send, text preserved.
+      final catalog = pickableModelCatalog(ref.read(modelListViewProvider));
+      if (isStaleModelSelection(catalog, ref.read(chatProvider(sessionId)).model)) {
+        preserve(edited.trim(), appL10n.chatErrModelUnsupported);
+        widget.onSwitchModel?.call();
+        return;
+      }
+      var through = item.seq;
+      for (final it in ref.read(chatProvider(sessionId)).items) {
+        final seq = switch (it) {
+          UserChatItem(:final seq) => seq,
+          AssistantChatItem(:final seq) => seq,
+          ToolChatItem(:final seq) => seq ?? it.callSeq,
+          NoticeChatItem(:final seq) => seq,
+        };
+        if (seq != null && seq > through) through = seq;
+      }
+      List<DraftAttachment> images = const [];
+      if (item.images.isNotEmpty) {
+        try {
+          images = await resendImages(item, (image) => sessionImageBytes(ref, sessionId, image));
+        } catch (_) {
+          if (sameHost()) chat.reportError(appL10n.chatReadOriginalImageFailed);
+          return;
+        }
+        if (!sameHost()) {
+          preserve(edited.trim(), '主机已切换，编辑没有发到别的对话，文字已放回输入框。');
+          return;
+        }
+        if (ref.read(chatProvider(sessionId)).running) {
+          preserve(edited.trim(), '正在生成，编辑没有发出去，文字已放回输入框。');
+          return;
+        }
+      }
+      final ranges = container.read(editedRangesProvider.notifier);
+      ranges.hideRange(sessionId, item.seq, through, host: host);
+      final body =
+          '${appNote('用户编辑了上面一条消息并原地重发:被替换的原消息及其后的回复已作废,忽略那段,以这条编辑版为准继续。')}\n${withAppNotesOf(item.text, edited.trim())}';
+      final beforeTurns = container.read(chatProvider(sessionId)).turns.length;
+      final ok = await chat.send(body, attachments: images, verbatim: true);
+      if (!ok) {
+        ranges.removeRange(sessionId, item.seq, through, host: host);
+        return;
+      }
+      // Accepted send, failed turn: un-hide the old segment. Watch via the
+      // container so navigation/unmount does not strand the hidden range;
+      // success (assistant text in a new turn, or a completed new turn)
+      // keeps it hidden.
+      late final ProviderSubscription<ChatState> sub;
+      var settled = false;
+      void settle(bool rollback) {
+        if (settled) return;
+        settled = true;
+        sub.close();
+        if (rollback) ranges.removeRange(sessionId, item.seq, through, host: host);
+      }
+
+      sub = container.listen(chatProvider(sessionId), (previous, next) {
+        final newTurns = next.turns.skip(beforeTurns).toList();
+        final failed =
+            newTurns.any((t) => t.endReason != null && !t.endReason!.isCompleted) ||
+            next.items.whereType<NoticeChatItem>().any((n) => n.kind == 'error' && n.seq > through);
+        if (failed && !next.running) {
+          settle(true);
+          return;
+        }
+        final answered = next.items.whereType<AssistantChatItem>().any(
+          (a) => (a.seq ?? 0) > through && a.text.trim().isNotEmpty && !a.streaming,
+        );
+        if (answered || (newTurns.any((t) => t.endReason?.isCompleted ?? false) && !next.running)) {
+          settle(false);
+        }
+      });
+      // Host switched away before the turn settles: keep watching the
+      // captured session/range; the range key already carries the host.
+      if (client == null) settle(true);
+    } finally {
+      if (_editingSeq == item.seq) _editingSeq = null;
+    }
+  }
 
   /// Switches to the fork; the toast offers the way back.
   void _openFork(ForkOutcome outcome, ScaffoldMessengerState? messenger, String message) {
@@ -1595,7 +1816,9 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
     final s = ref.read(chatProvider(widget.sessionId));
     if (s.running) return null;
     final code = notice.failure?.code ?? '';
-    final refused = notice.kind == 'error' && (modelRefusalCodes.contains(code) || code == 'CONTEXT_WINDOW_EXCEEDED');
+    final refused =
+        notice.kind == 'error' &&
+        (isModelRefusal(code, message: notice.failure?.message) || code == 'CONTEXT_WINDOW_EXCEEDED');
     final repeatable = switch (notice.kind) {
       // 换个说法、再发一次都没用的:Key、余额、账号额度、模型本身用不了。
       'error' =>
@@ -1714,14 +1937,24 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
             : SentAttachments.echoed(sessionId: widget.sessionId, images: item.images, files: const []),
       );
     }
+    final shared = parseSharedConversation(withoutAppNotes(item.text));
+    if (shared != null) {
+      return SharedConversationCard(title: shared.title, count: shared.count, body: shared.body);
+    }
+    final target = _quoteTarget(item.text, beforeKey: key);
+    // 陪聊气泡不是主线提问:它的 seq 与主线/注入注记共用,编辑重发会
+    // 藏掉主线历史、删除会连带配对回复,只给复制/引用/转发。
+    final companion = item.sourceKind == 'companion-lane';
     final bubble = UserBubble(
+      onQuoteTap: target == null ? null : () => unawaited(_landOn(target.key)),
+      quotedName: target?.name ?? '阿悟',
       item: item,
       text: withoutAppNotes(item.text),
       attachments: item.images.isEmpty && item.files.isEmpty
           ? null
           : SentAttachments.echoed(sessionId: widget.sessionId, images: item.images, files: item.files),
       statusLabel: steerWaiting ? appL10n.chatSteerNextStep : null,
-      onEdit: widget.onEditPrompt == null ? null : () => _editPrompt(item),
+      onEdit: companion || widget.onEditPrompt == null ? null : () => _editPrompt(item),
       onQuote: widget.onQuote == null ? null : _quote,
       onForward: () => showForwardSheet(
         context,
@@ -1734,7 +1967,7 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       ),
       onTap: () => _toggleStamp(key),
       stamp: MessageStampLine(id: key, open: _stamp, label: () => formatWhen(item.time), end: true),
-      onDelete: () => _deleteMessage(item.seq),
+      onDelete: companion ? null : () => _deleteMessage(item.seq, withoutAppNotes(item.text)),
     );
     if (!_hasVersions) return bubble;
     return Column(

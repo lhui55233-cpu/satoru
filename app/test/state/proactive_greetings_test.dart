@@ -58,69 +58,83 @@ void main() {
       expect(isBuiltInProactive(user), isFalse);
     });
 
-    test('seed request assembles one schedule_create per missing slot', () {
-      final request = proactiveSeedRequest(ProactiveSlot.values, timeZone: 'Asia/Shanghai');
-      expect(request, contains('3 次 schedule_create'));
-      expect(request, contains('不要执行任务内容'));
+    test('direct create carries slot title/prompt/timing, no seed prompt', () {
       for (final slot in ProactiveSlot.values) {
-        expect(request, contains(slot.title));
-        expect(request, contains(slot.marker));
-        expect(request, contains('"time": "${slot.time}"'));
+        expect(slot.title, contains('内置主动消息'));
+        expect(slot.prompt, contains(slot.marker));
+        expect(slot.timing('Asia/Shanghai').toChange(), {
+          'kind': 'daily',
+          'daily': {'time': slot.time, 'time_zone': 'Asia/Shanghai'},
+        });
       }
-      expect(request, contains('"time_zone": "Asia/Shanghai"'));
     });
 
     test('ensure seeds all three into a fresh main chat', () async {
       final catalog = <ScheduleTask>[];
-      String? sent;
+      final created = <ProactiveSlot>[];
       final present = await ensureBuiltInProactiveGreetings(
         sessionId: 'main-chat',
         timeZone: 'Asia/Shanghai',
         catalog: () async => List.of(catalog),
-        send: (request) async {
-          sent = request;
-          catalog.addAll([for (final slot in ProactiveSlot.values) greeting(slot)]);
+        create: (slot) async {
+          created.add(slot);
+          catalog.add(greeting(slot));
         },
-        poll: Duration.zero,
       );
       expect(present, ProactiveSlot.values.toSet());
-      expect(sent, contains('3 次 schedule_create'));
+      expect(created, ProactiveSlot.values);
     });
 
     test('ensure is idempotent and only fills missing slots', () async {
-      var sends = 0;
+      var creates = 0;
       final full = [for (final slot in ProactiveSlot.values) greeting(slot)];
       final present = await ensureBuiltInProactiveGreetings(
         sessionId: 'main-chat',
         timeZone: 'Asia/Shanghai',
         catalog: () async => full,
-        send: (_) async => sends++,
-        poll: Duration.zero,
+        create: (_) async => creates++,
       );
       expect(present, hasLength(3));
-      expect(sends, 0, reason: 'all seeded: nothing sent, existing Agent untouched');
+      expect(creates, 0, reason: 'all seeded: nothing created');
 
       final partial = [greeting(ProactiveSlot.morning)];
-      String? sent;
+      final created = <ProactiveSlot>[];
       await ensureBuiltInProactiveGreetings(
         sessionId: 'main-chat',
         timeZone: 'Asia/Shanghai',
         catalog: () async => List.of(partial),
-        send: (request) async {
-          sent = request;
-          partial.addAll([greeting(ProactiveSlot.noon), greeting(ProactiveSlot.evening)]);
+        create: (slot) async {
+          created.add(slot);
+          partial.add(greeting(slot));
         },
-        poll: Duration.zero,
       );
-      expect(sent, contains('2 次 schedule_create'));
-      expect(sent, isNot(contains(ProactiveSlot.morning.title)));
+      expect(created, [ProactiveSlot.noon, ProactiveSlot.evening]);
     });
 
-    test('setup message is recognized new and legacy, ordinary words are not', () {
-      final request = proactiveSeedRequest(ProactiveSlot.values, timeZone: 'Asia/Shanghai');
-      expect(request, startsWith(builtInSetupMarker));
+    test('stray greetings bound elsewhere are paused, never deleted, main set untouched', () async {
+      final catalog = [
+        for (final slot in ProactiveSlot.values) greeting(slot),
+        for (final slot in ProactiveSlot.values) greeting(slot, sessionId: 'old-main'),
+        task(id: 'user-1', sessionId: 'old-main'),
+      ];
+      final paused = <String>[];
+      var creates = 0;
+      final present = await ensureBuiltInProactiveGreetings(
+        sessionId: 'main-chat',
+        timeZone: 'Asia/Shanghai',
+        catalog: () async => List.of(catalog),
+        create: (_) async => creates++,
+        pause: (task) async => paused.add(task.id),
+      );
+      expect(present, hasLength(3));
+      expect(creates, 0, reason: 'main already seeded');
+      expect(paused, hasLength(3), reason: 'only the old-main greeting set pauses');
+      expect(strayProactiveGreetings(catalog, 'main-chat').map((t) => t.sessionId).toSet(), {'old-main'});
+    });
+
+    test('old setup message is recognized, ordinary words are not', () {
+      final request = '$builtInSetupMarker\n内置设置：请依次调用 schedule_create ${ProactiveSlot.morning.marker}';
       expect(isBuiltInSetupMessage(request), isTrue);
-      // Seeded before the marker existed: fixed opening + slot marker in JSON.
       final legacy = request.substring(builtInSetupMarker.length + 1);
       expect(isBuiltInSetupMessage(legacy), isTrue);
       expect(isBuiltInSetupMessage('内置设置：请依次调用 schedule_create 帮我建个任务'), isFalse);
@@ -133,6 +147,34 @@ void main() {
       expect(seededProactiveSlots(other, 'other-chat'), hasLength(3));
       // A paused copy does not block re-seeding a fresh room.
       expect(seededProactiveSlots([greeting(ProactiveSlot.morning, active: false)], 'main-chat'), isEmpty);
+    });
+
+    test('involvedSessionIds does not count, same-slot duplicates pause', () async {
+      final involvedOnly = ScheduleTask(
+        id: 'inv',
+        sessionId: 'other-chat',
+        kind: 'daily',
+        title: ProactiveSlot.morning.title,
+        prompt: ProactiveSlot.morning.prompt,
+        active: true,
+        record: const {},
+        involvedSessionIds: const ['main-chat'],
+      );
+      expect(seededProactiveSlots([involvedOnly], 'main-chat'), isEmpty);
+      expect(strayProactiveGreetings([involvedOnly], 'main-chat'), [involvedOnly]);
+      final dup = greeting(ProactiveSlot.morning);
+      final dup2 = task(id: 'dup2', title: ProactiveSlot.morning.title, prompt: ProactiveSlot.morning.prompt);
+      expect(duplicateProactiveGreetings([dup, dup2], 'main-chat'), [dup2]);
+    });
+
+    test('删除主聊天前只清绑它的内置问候，暂停的也清，用户任务不动', () {
+      final tasks = [
+        greeting(ProactiveSlot.morning),
+        greeting(ProactiveSlot.noon, active: false),
+        greeting(ProactiveSlot.evening, sessionId: 'other'),
+        task(id: 'u1'),
+      ];
+      expect(builtInGreetingsBoundTo(tasks, 'main-chat').map((t) => t.id), ['g-morning', 'g-noon']);
     });
   });
 }

@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../../state/artifacts.dart';
 import '../../state/chat_state.dart';
+import '../../state/companion_lane.dart'
+    show isCompanionInject, isCompanionInternalText, isCompanionPrompt, parseCompanionInject;
 import '../../state/proactive_greetings.dart' show isBuiltInSetupMessage;
 import '../../state/turn_failure_text.dart';
 import 'tool_view.dart';
@@ -354,14 +356,15 @@ final class ArtifactCardRow extends ChatRow {
   String get key => 'art${group.endSeq}';
 }
 
-/// 一轮的过程:思考、工具调用和中间消息收成一行摘要,最终回答留在
-/// 外面(官方 Web 的 foldCompletedTurns)。点开后 [rows] 长在这一行里面。
+/// 一轮的过程:只把思考和工具调用收成一行摘要,助手正文(中间说的
+/// 话也算)永远留在外面。点开后 [rows] 长在这一行里面。
 /// 还在生成的那一片也收([live]):摘要行露最新一步和步数,不刷屏;
 /// 生成完同一行变「已完成」。出错/重试收在里面,摘要行带红点和计数,
 /// 点开能定位;等本人授权的调用不收,留在外面。
 ///
 /// 运行中插话把一轮切成几片时,每一片各收一行:插话之前的片 [cut] 是那条
-/// 插话的 seq,最后一片(带最终回答和脚注)[cut] 为 null。
+/// 插话的 seq,最后一片(带最终回答和脚注)[cut] 为 null。一片里正文
+/// 把过程切成几段时每段一行,[segment] 区分先后。
 final class TurnProcessRow extends ChatRow {
   const TurnProcessRow(
     this.trace,
@@ -370,6 +373,7 @@ final class TurnProcessRow extends ChatRow {
     required this.messages,
     this.cut,
     this.live = false,
+    this.segment = 0,
   });
   final TurnTrace trace;
   final List<ChatRow> rows;
@@ -377,7 +381,8 @@ final class TurnProcessRow extends ChatRow {
   /// 收进来的工具调用次数。
   final int toolCalls;
 
-  /// 收进来的、有正文的助手消息条数。
+  /// 收进来的、有正文的助手消息条数。正文不再收进来,恒为 0,
+  /// 留着给合并与摘要文案兼容。
   final int messages;
 
   /// 这一片还在生成:摘要露最新一步,不写「已完成」。
@@ -386,13 +391,20 @@ final class TurnProcessRow extends ChatRow {
   /// 这一片结束在哪条插话(用户消息的 seq);一轮的最后一片为 null。
   final int? cut;
 
+  /// 同一片里被正文切开的第几段过程。
+  final int segment;
+
   /// 最后一片沿用 `tp<轮起点>`(列表的收起动画、展开状态都按它认);
-  /// 插话之前的片再带上插话的 seq,各片互不相串。
+  /// 插话之前的片再带上插话的 seq,各片互不相串;同片后续段再带段号。
   @override
-  String get key => switch (cut) {
-    final seq? => 'tp${trace.startSeq}@$seq',
-    null => 'tp${trace.startSeq}',
-  };
+  String get key {
+    final base = switch (cut) {
+      final seq? => 'tp${trace.startSeq}@$seq',
+      null => 'tp${trace.startSeq}',
+    };
+    return segment == 0 ? base : '$base#$segment';
+  }
+
   @override
   bool get stable => true;
 }
@@ -442,13 +454,14 @@ int debugDeriveRowsCount = 0;
 /// - 结束了的轮带回合脚注数据:挂在这一轮最后一条回复上(轨迹入口与
 ///   长按菜单的「本轮轨迹」都靠它),没有这样的回复时单独一行
 ///   [TurnFootnoteRow];
-/// - [foldTurns] 时,每一片把过程收进一行 [TurnProcessRow],还在生成的那
-///   一片也收([TurnProcessRow.live],摘要露最新一步):最后一片留最终回答
-///   (生成中是正在流的正文),插话之前的片留它最后说的那句话(回答自己的
-///   思考也收进去);用户消息不会被收进去;带原生卡片的调用,工具行收进去、
+/// - [foldTurns] 时,每一片只把思考/工具收进 [TurnProcessRow],还在生成
+///   的那一片也收([TurnProcessRow.live],摘要露最新一步):助手正文不论
+///   中间还是最终都原地留在外面,正文把过程切成几段就几行摘要(同条
+///   正文的思考拆出去折);用户消息不会被收进去;带原生卡片的调用,工具行收进去、
 ///   卡片本身留在外面(接在过程行后面);等本人授权的调用整行留在外面;
 /// - 斜杠指令按 seq 插进它执行时的位置,本机还没落盘的接在末尾;
-/// - 被中断的助手正文后面那条"已停止"提示省掉(正文末尾已有标记);
+/// - 同一片已露中断标记/停止提示时,后续 aborted/interrupted 提示省掉
+///   (展开过程里不重复;没有标记时停止提示照常保留);
 /// - 游离的审批、提问卡、未回显的乐观消息依次接在末尾(等待中由输入条上的
 ///   胶囊表示,列表里不插三点:它在步骤之间忽隐忽现,整列跟着跳);
 ///   已被"本对话都允许"自动放行的审批不再单独出卡片;
@@ -474,8 +487,33 @@ List<ChatRow> deriveRows({
   String? branchParentId,
   int? visibleAfterSeq,
   Set<int> hiddenSeqs = const {},
+  List<(int, int)> hiddenRanges = const [],
+  Map<int, String> editedAssistantTexts = const {},
 }) {
   debugDeriveRowsCount++;
+  // 编辑过的 AI 消息原地换正文(落盘登记表),其余字段不动。
+  if (editedAssistantTexts.isNotEmpty) {
+    items = [
+      for (final item in items)
+        if (item is AssistantChatItem && item.seq != null && editedAssistantTexts.containsKey(item.seq))
+          AssistantChatItem(
+            id: item.id,
+            rowKey: item.rowKey,
+            seq: item.seq,
+            time: item.time,
+            text: editedAssistantTexts[item.seq]!,
+            reasoning: item.reasoning,
+            streaming: item.streaming,
+            interrupted: item.interrupted,
+            isFinalAnswer: item.isFinalAnswer,
+            screenLine: item.screenLine,
+            usage: item.usage,
+            model: item.model,
+          )
+        else
+          item,
+    ];
+  }
   // 内置主动消息的设置轮:播种指令以普通用户消息落盘(Host 没有隐藏
   // 通道),整轮都不露——指令、schedule_create 调用、模型的简短确认
   // 一起滤掉,Chat/Work/轨迹入口都看不到。已经露在她设备上的旧设置
@@ -511,28 +549,84 @@ List<ChatRow> deriveRows({
     items = kept;
   }
   // 引擎自己注入给模型的注记(重启续跑、压缩、提醒等,见
-  // [engineNoteSources]):上下文与会话日志里保留,只不在聊天界面渲染,
-  // Chat/Work 都一样。转录层落盘时已藏,这里再按同一判定滤一遍,
-  // 回放/导出构造的条目也不露。只认已知合成来源:真人消息(user /
-  // sdk-user)与未知来源一律不藏,助手正文更不碰。
-  if (items.any((item) => item is UserChatItem && engineNoteSources.contains(item.sourceKind))) {
-    items = [
+  // [engineNoteSources])与陪聊内部文本(提示词、结论注记):上下文与
+  // 会话日志里保留,只不在聊天界面渲染,Chat/Work 都一样。转录层落盘
+  // 时已藏,这里再按同一判定滤一遍,回放/导出构造的条目也不露。陪聊
+  // 提示词落盘时是普通 user 消息,靠标记分类(见 companion_lane);
+  // 只认已知合成来源与标记:真人消息(user / sdk-user)与未知来源
+  // 一律不藏,助手正文更不碰。
+  if (items.any(
+    (item) =>
+        item is UserChatItem && (engineNoteSources.contains(item.sourceKind) || isCompanionInternalText(item.text)),
+  )) {
+    // 陪聊注记还原成问答气泡(重启后本地气泡没了也不丢记录);
+    // 本地气泡还在时同文注记跳过,免重复。引擎注记照旧隐藏。
+    final localCompanionTexts = {
       for (final item in items)
-        if (item is! UserChatItem || !engineNoteSources.contains(item.sourceKind)) item,
-    ];
+        if (item is UserChatItem && item.sourceKind == 'companion-lane') item.text,
+    };
+    final expanded = <ChatItem>[];
+    for (final item in items) {
+      if (item is UserChatItem && engineNoteSources.contains(item.sourceKind)) continue;
+      // 陪聊提示词整条不进消息流(它的回复照常显示);注记走下面的还原。
+      if (item is UserChatItem && isCompanionPrompt(item.text)) continue;
+      if (item is UserChatItem && isCompanionInject(item.text)) {
+        final parsed = parseCompanionInject(item.text);
+        if (parsed == null || localCompanionTexts.contains(parsed.userText)) continue;
+        expanded.add(
+          UserChatItem(
+            seq: item.seq,
+            time: item.time,
+            text: parsed.userText,
+            images: const [],
+            files: const [],
+            sourceKind: 'companion-lane',
+          ),
+        );
+        expanded.add(
+          AssistantChatItem(
+            id: 'companion-restored:${item.seq}',
+            text: parsed.reply,
+            reasoning: '',
+            time: item.time,
+            streaming: false,
+            seq: item.seq,
+          ),
+        );
+        continue;
+      }
+      expanded.add(item);
+    }
+    items = expanded;
   }
   // 本地删掉的消息(引擎历史删不掉单条,见 hidden_messages_state):
   // 派生前滤掉,折叠轮和 Chat 干净列表里都不会再露面。
-  if (hiddenSeqs.isNotEmpty) {
+  if (hiddenSeqs.isNotEmpty || hiddenRanges.isNotEmpty) {
+    bool hidden(ChatItem item) {
+      final seq = switch (item) {
+        UserChatItem(:final seq) => seq,
+        AssistantChatItem(:final seq) => seq,
+        ToolChatItem(:final seq) => seq ?? item.callSeq,
+        NoticeChatItem(:final seq) => seq,
+      };
+      if (seq == null) return false;
+      return hiddenSeqs.contains(seq) || hiddenRanges.any((r) => seq >= r.$1 && seq <= r.$2);
+    }
+
     items = [
       for (final item in items)
-        if (!hiddenSeqs.contains(switch (item) {
-          UserChatItem(:final seq) => seq,
-          AssistantChatItem(:final seq) => seq,
-          _ => null,
-        }))
-          item,
+        if (!hidden(item)) item,
     ];
+    if (hiddenRanges.isNotEmpty) {
+      turns = [
+        for (final t in turns)
+          if (!hiddenRanges.any((r) => t.startSeq >= r.$1 && t.startSeq <= r.$2)) t,
+      ];
+      commands = [
+        for (final c in commands)
+          if (c.seq == null || !hiddenRanges.any((r) => c.seq! >= r.$1 && c.seq! <= r.$2)) c,
+      ];
+    }
   }
   if (visibleAfterSeq case final boundary? when isBranch) {
     bool after(int? seq) => seq == null || seq > boundary;
@@ -580,6 +674,10 @@ List<ChatRow> deriveRows({
   // 不是开场。等 AI 下一步的插话 seq 记在这里,其后一有新过程就清掉。
   var turnSawContent = false;
   final waitingSteers = <int>{};
+  // 本片已露「响应已中断」标记或一条停止提示:同片再来的 aborted/
+  // interrupted 提示是同一件事,不在展开的过程里重复一遍。
+  var pieceInterrupted = false;
+  var pieceStopNotice = false;
 
   void flushTools({bool live = false}) {
     if (tools.isEmpty) return;
@@ -680,11 +778,42 @@ List<ChatRow> deriveRows({
       }
     }
     final end = answer ?? pieceEnd;
-    final process = <ChatRow>[];
-    final kept = <ChatRow>[];
+    // 按原顺序分段:思考/工具/通知攒成过程段,正文与必须露面的行
+    // 原地留在外面并切开过程段——正文永远露,只折思考工具。
+    final replacement = <ChatRow>[];
+    var process = <ChatRow>[];
+    var segmentToolCalls = 0;
+    var segment = 0;
+    var folded = false;
     int? keptAnswer;
-    var toolCalls = 0;
-    var messages = 0;
+    void flushProcess() {
+      if (process.isEmpty) return;
+      // 只有一段思考(普通问答):思考胶囊本来就是一行,不必再收一层。
+      if (segmentToolCalls == 0 && process.length <= 1) {
+        replacement.addAll(process);
+      } else {
+        replacement.add(
+          TurnProcessRow(
+            trace,
+            List.unmodifiable(process),
+            toolCalls: segmentToolCalls,
+            messages: 0,
+            cut: cut,
+            live: live,
+            segment: segment++,
+          ),
+        );
+        folded = true;
+      }
+      process = <ChatRow>[];
+      segmentToolCalls = 0;
+    }
+
+    void keep(ChatRow row) {
+      flushProcess();
+      replacement.add(row);
+    }
+
     bool waitingApproval(ToolChatItem tool) =>
         tool.pendingApproval != null && !autoAnswered.contains(tool.pendingApproval!.eventId);
     for (var i = start; i < end; i++) {
@@ -692,59 +821,86 @@ List<ChatRow> deriveRows({
         case final ToolCallRow row when waitingApproval(row.item):
           // 等本人授权:整行留在外面,收进去等于把授权卡藏了。答完后
           // 下一次派生它就正常收进去。
-          toolCalls++;
-          kept.add(row);
+          keep(row);
         case final ToolGroupRow row when row.tools.any(waitingApproval):
-          toolCalls += row.tools.length;
-          kept.add(row);
+          keep(row);
         case final ToolCallRow row when hasToolCard(row.item):
           // 原生卡片是给人看的:工具行收进去,卡片留在外面。
-          toolCalls++;
+          segmentToolCalls++;
           process.add(ToolCallRow(row.item, card: ToolCardPlacement.rowOnly));
-          kept.add(ToolCallRow(row.item, card: ToolCardPlacement.cardOnly));
+          keep(ToolCallRow(row.item, card: ToolCardPlacement.cardOnly));
         case final ToolCallRow row:
-          toolCalls++;
+          segmentToolCalls++;
           process.add(row);
         case final ToolGroupRow row:
-          toolCalls += row.tools.length;
+          segmentToolCalls += row.tools.length;
           process.add(row);
-        case final AssistantRow row when row.item.isFinalAnswer && row.item.text.trim().isNotEmpty:
+        case final AssistantRow row when row.item.text.trim().isNotEmpty:
+          // 正文永远露:中间说的话(工单/阶段汇报)也是正文,不因不是
+          // 最终回答就收进过程;同条的思考拆出去折。
           var item = row.item;
           if (item.reasoning.trim().isNotEmpty) {
-            final (thinking, reply) = _splitReasoning(item);
+            final (thinking, text) = _splitReasoning(item);
             process.add(AssistantRow(thinking));
-            item = reply;
+            item = text;
           }
-          keptAnswer = kept.length;
-          kept.add(AssistantRow(item));
+          flushProcess();
+          if (item.isFinalAnswer) keptAnswer = replacement.length;
+          replacement.add(AssistantRow(item));
         case final AssistantRow row:
-          if (row.item.text.trim().isNotEmpty) messages++;
-          process.add(AssistantRow(row.item));
+          // 纯思考(无正文)才进过程段。
+          process.add(row);
         case final NoticeRowData row:
           process.add(row);
         case final row:
-          kept.add(row);
+          keep(row);
       }
     }
     var answerRow = answer == null ? null : rows[answer] as AssistantRow;
     if (answerRow != null && answerRow.item.reasoning.trim().isNotEmpty) {
-      final (thinking, reply) = _splitReasoning(answerRow.item);
+      final (thinking, text) = _splitReasoning(answerRow.item);
       process.add(AssistantRow(thinking));
-      answerRow = AssistantRow(reply);
+      answerRow = AssistantRow(text);
     }
-    // 只有一段思考(普通问答):思考胶囊本来就是一行,不必再收一层。
-    // 过程全是等授权的外露行时也没有可收的,不造空摘要行。
-    if (process.isEmpty || (toolCalls == 0 && messages == 0 && process.length <= 1)) return reply;
-    final replacement = [
-      TurnProcessRow(trace, List.unmodifiable(process), toolCalls: toolCalls, messages: messages, cut: cut, live: live),
-      ...kept,
-      ?answerRow,
-    ];
+    flushProcess();
+    int? answerIndex;
+    if (answerRow != null) {
+      answerIndex = replacement.length;
+      replacement.add(answerRow);
+    }
+    // 没有可收的过程(全是正文/等授权外露行):原样不动。
+    if (!folded) return reply;
     final removed = (answer == null ? end : answer + 1) - start;
     rows.replaceRange(start, start + removed, replacement);
     pieceEnd += replacement.length - removed;
-    if (answerRow != null) return start + replacement.length - 1;
-    return keptAnswer == null ? null : start + 1 + keptAnswer;
+    if (answerIndex != null) return start + answerIndex;
+    return keptAnswer == null ? null : start + keptAnswer;
+  }
+
+  /// 历史窗口切掉 `turn/start` 时这一片没有轨迹:折叠是界面行为,不该
+  /// 因此整片摊开。用片内第一条内容的 seq 合成仅供折叠标识的轨迹
+  /// (负轮号不冒充真实轮次,脚注仍只挂真实轨迹)。
+  TurnTrace untracedPiece() {
+    var startSeq = 0;
+    for (var i = pieceStart!; i < pieceEnd; i++) {
+      final seq = switch (rows[i]) {
+        AssistantRow(:final item) => item.seq,
+        ToolCallRow(:final item) => item.seq ?? item.callSeq,
+        ToolGroupRow(:final tools) => tools.first.seq ?? tools.first.callSeq,
+        NoticeRowData(:final item) => item.seq,
+        _ => null,
+      };
+      if (seq != null) {
+        startSeq = seq;
+        break;
+      }
+    }
+    return TurnTrace(
+      turn: -startSeq - 1,
+      startSeq: startSeq,
+      start: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      spans: const [],
+    );
   }
 
   /// 收尾当前这一片。[cut] 为 null:这一轮到这里结束(不知道属于哪一轮的
@@ -757,12 +913,14 @@ List<ChatRow> deriveRows({
     final trace = turn;
     final done = trace != null && !trace.running && trace.endSeq != null ? trace : null;
     var index = lastText;
-    if (foldTurns && pieceStart != null && trace != null) {
+    if (foldTurns && pieceStart != null) {
       if (done != null && (compactTools || (done.endReason?.isCompleted ?? false))) {
         index = fold(done, index, cut: cut);
-      } else if (done == null && trace.running && running) {
+      } else if (trace != null && done == null && trace.running && running) {
         // 插话切开的、还在跑的这一轮的前一片:同样收成一行,不等整轮结束。
         index = fold(trace, index, cut: cut);
+      } else if (trace == null) {
+        index = fold(untracedPiece(), index, cut: cut);
       }
     }
     final footnote = last ? done : null;
@@ -775,6 +933,8 @@ List<ChatRow> deriveRows({
     }
     lastText = null;
     pieceStart = null;
+    pieceInterrupted = false;
+    pieceStopNotice = false;
     if (!last) return;
     if (turnTools.isNotEmpty) {
       final files = fileChangesOf(turnTools);
@@ -820,6 +980,20 @@ List<ChatRow> deriveRows({
 
   for (var i = 0; i < items.length; i++) {
     final item = items[i];
+    // 陪聊气泡:本地合并的即时问答,不属于主回合——不切轮、不进折叠,
+    // 原样成行排在它发送的位置,后台过程照常在它前后展开/收起。
+    if (item is UserChatItem && item.sourceKind == 'companion-lane') {
+      flushTools();
+      rows.add(UserRow(item));
+      pieceEnd = rows.length;
+      continue;
+    }
+    if (item is AssistantChatItem && item.id.startsWith('companion-lane:')) {
+      flushTools();
+      rows.add(AssistantRow(item));
+      pieceEnd = rows.length;
+      continue;
+    }
     // 没有 seq 的(还在流式输出的草稿)跟着前面的内容走。
     if (seqOf(item) case final seq?) {
       final owner = turnAt(seq);
@@ -854,6 +1028,7 @@ List<ChatRow> deriveRows({
       case AssistantChatItem():
         waitingSteers.clear();
         turnSawContent = true;
+        if (item.interrupted) pieceInterrupted = true;
         flushTools();
         pieceStart ??= rows.length;
         rows.add(AssistantRow(item));
@@ -862,10 +1037,10 @@ List<ChatRow> deriveRows({
         waitingSteers.clear();
         turnSawContent = true;
         flushTools();
-        final previous = i > 0 ? items[i - 1] : null;
-        if (item.kind == 'aborted' && previous is AssistantChatItem && previous.interrupted) {
+        if ((item.kind == 'aborted' || item.kind == 'interrupted') && (pieceInterrupted || pieceStopNotice)) {
           break;
         }
+        if (item.kind == 'aborted' || item.kind == 'interrupted') pieceStopNotice = true;
         pieceStart ??= rows.length;
         rows.add(NoticeRowData(item));
     }
@@ -877,8 +1052,8 @@ List<ChatRow> deriveRows({
     flushTools(live: true);
     // 还在生成的那一片也收成一行:思考行与命令组交替刷屏就是没收它。
     // 正在流的正文是这一片的回答,留在外面;等授权的行 fold 里也留外面。
-    if (foldTurns && pieceStart != null && turn != null && turn.running) {
-      fold(turn, lastText, live: true);
+    if (foldTurns && pieceStart != null && (turn == null || turn.running)) {
+      fold(turn ?? untracedPiece(), lastText, live: true);
     }
   } else {
     close();
@@ -896,8 +1071,9 @@ List<ChatRow> deriveRows({
   }
   for (final prompt in pending) {
     // DSH's own context for the model is nobody's message (the controller
-    // leaves it out already). The built-in setup request is nobody's either.
-    if (prompt.isEngineNote || isBuiltInSetupMessage(prompt.text)) continue;
+    // leaves it out already). The built-in setup request and the companion
+    // lane's internal texts are nobody's either.
+    if (prompt.isEngineNote || isBuiltInSetupMessage(prompt.text) || isCompanionInternalText(prompt.text)) continue;
     rows.add(PendingRow(prompt));
   }
   _onlyLastReplyActions(rows);
@@ -910,7 +1086,42 @@ List<ChatRow> deriveRows({
       }
     }
   }
-  final merged = _mergeConsecutiveProcessRows(_mergeRepeatedFailures(rows));
+  // 连发/接着聊之后,中间的「已停止」只是上一轮的收尾标记,不再占一行;
+  // 正文末尾的「已中断」标识同理删掉。停在最后(后面没新话)照常显示,
+  // 停止功能与记录都不动。
+  bool hasLaterMessage(int i) => rows.skip(i + 1).any((r) => r is UserRow || r is AssistantRow || r is PendingRow);
+  final settled = <ChatRow>[];
+  for (var i = 0; i < rows.length; i++) {
+    final row = rows[i];
+    if (row is NoticeRowData && (row.item.kind == 'aborted' || row.item.kind == 'interrupted') && hasLaterMessage(i)) {
+      continue;
+    }
+    if (row is AssistantRow && row.item.interrupted && hasLaterMessage(i)) {
+      final item = row.item;
+      settled.add(
+        AssistantRow(
+          AssistantChatItem(
+            id: item.id,
+            rowKey: item.rowKey,
+            seq: item.seq,
+            time: item.time,
+            text: item.text,
+            reasoning: item.reasoning,
+            streaming: item.streaming,
+            isFinalAnswer: item.isFinalAnswer,
+            screenLine: item.screenLine,
+            usage: item.usage,
+            model: item.model,
+          ),
+          showActions: row.showActions,
+          footnote: row.footnote,
+        ),
+      );
+    } else {
+      settled.add(row);
+    }
+  }
+  final merged = _mergeConsecutiveProcessRows(_mergeRepeatedFailures(settled));
   final visible = cleanChat ? cleanChatRows(merged) : merged;
   if (!isBranch) return visible;
   return [BranchOriginRow(branchParentId), ...visible];
@@ -971,9 +1182,8 @@ List<ChatRow> cleanChatRows(List<ChatRow> rows) => [
     ...switch (row) {
       UserRow(:final item) => [UserRow(item)],
       PendingRow() || ApprovalRow() || QuestionRow() || ArtifactCardRow() => [row],
-      AssistantRow(:final item, :final showActions) when item.text.trim().isNotEmpty => [
-        AssistantRow(item, showActions: showActions),
-      ],
+      // Chat 不带 Work 操作行标记:只落回低调小三点(长按菜单照常)。
+      AssistantRow(:final item) when item.text.trim().isNotEmpty => [AssistantRow(item)],
       NoticeRowData(:final item) when item.kind == 'error' => [row],
       TurnProcessRow(:final rows) => cleanChatRows(rows),
       _ => const <ChatRow>[],

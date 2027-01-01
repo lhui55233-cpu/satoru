@@ -66,6 +66,15 @@ test("failed tool with no follow-up says so", () => {
   assert.match(h.injected[0].content[0].text, /失败了什么/);
 });
 
+test("substantive answer then failed tool: turn is done, no continuation", () => {
+  const h = harness();
+  h.emit(ev("turn/start", { turn: 1 }));
+  h.emit(assistant(1, "已经查完：结论是每天 100 次，依据在上面。", true));
+  h.emit(ev("tool/result", { turn: 1, isError: true, message: { isError: true, content: [] } }));
+  h.stopping();
+  assert.equal(h.injected.length, 0);
+});
+
 test("cap: at most MAX_CONTINUATIONS, last one demands answer or blocker", () => {
   const h = harness();
   h.emit(ev("turn/start", { turn: 1 }));
@@ -100,4 +109,30 @@ test("tracker resets per turn", () => {
   t.observe(ev("turn/start", { turn: 2 }));
   assert.equal(t.unfinished(), null);
   assert.equal(t.continuations, 0);
+});
+
+test("substantive answer then successful tool result: turn is done, no continuation", () => {
+  const h = harness();
+  h.emit(ev("turn/start", { turn: 1 }));
+  h.emit(assistant(1, "结论已经写好了：额度每天重置，细节都在上面这段里。", true));
+  h.emit(ev("tool/result", { turn: 1, message: { content: [{ type: "text", text: "ok" }] } }));
+  h.stopping();
+  assert.equal(h.injected.length, 0);
+});
+
+test("her queued message outranks synthetic continuation", () => {
+  const handlers = new Map();
+  mountTurnContinuation({ on: (n, fn) => handlers.set(n, fn) });
+  const session = { id: "s1" };
+  const injected = [];
+  const agent = { session, inject: (m) => injected.push(m),
+    inbox: { nextStep: [], nextTurn: [{ id: "u1", source: { kind: "user" } }] } };
+  handlers.get("session/event")(session, ev("turn/start", { turn: 1 }));
+  handlers.get("session/event")(session, assistant(1, "我查一下。"));
+  handlers.get("agent/turn-stopping")({ agent, turn: 1, signal: { aborted: false } });
+  assert.equal(injected.length, 0);
+});
+
+test("at most one continuation per turn", () => {
+  assert.equal(MAX_CONTINUATIONS, 1);
 });

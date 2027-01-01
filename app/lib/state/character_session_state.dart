@@ -13,10 +13,12 @@ import '../pets/character_pack.dart' show bundledCharacterKey;
 import 'character_screen_origins.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
+import 'main_session_state.dart';
 import 'phone_state.dart' show phoneChannelProvider;
 import 'proactive_greetings.dart';
 import 'sessions_state.dart';
 import 'time_zones.dart' show detectDeviceTimeZone;
+import 'workspaces_state.dart' show WorkspacesStatus, workspacesProvider;
 
 /// The character preset, declared in runtime/bridge/dsh-go-bridge/cordis.patch.yml.
 const characterPresetId = 'dsh-go-companion-full';
@@ -551,10 +553,11 @@ class CharacterSessions extends Notifier<Map<String, CharacterBinding>> {
         // Starting over must not claim a room the next cold start will not
         // find. An ordinary send keeps working through the live binding.
         if (!saved && startNew) throw StateError('companion session binding was not saved');
-        if (created) {
-          // A newly set-up Agent carries the built-in morning/noon/evening
-          // proactive greetings in its main chat. Hidden from automation,
-          // best-effort: seeding never blocks or breaks the room.
+        if (created && owner.read(mainSessionProvider) == binding.sessionId) {
+          // Built-in greetings fire into the unique main chat only. A
+          // character room that is not the main chat gets no set of its
+          // own — that was a second main chat receiving her greetings
+          // where she never saw them. Setting it as main seeds then.
           unawaited(() async {
             try {
               await seedBuiltInProactiveGreetings(
@@ -586,6 +589,29 @@ class CharacterSessions extends Notifier<Map<String, CharacterBinding>> {
         checkCurrent();
       }
 
+      // The bound room is the entry point: archived on the host (from the
+      // drawer, search, or a room switch that failed after archiving), it is
+      // filtered out of every list and the room disappears. Reusing it must
+      // restore it, as bindExistingForCharacter does for an explicit switch.
+      Future<void> restoreExistingIfArchived() async {
+        checkCurrent();
+        final registry = owner.read(workspacesProvider);
+        final Set<String> archived;
+        if (registry.ready) {
+          archived = registry.archivedSessionIds.toSet();
+        } else if (registry.status == WorkspacesStatus.loading) {
+          archived = await readCharacterArchivedSessionIds(conn.client);
+          checkCurrent();
+        } else {
+          // No workspace registry on this host: nothing filters the room by
+          // archive state either, so there is nothing to restore.
+          return;
+        }
+        if (!archived.contains(existing!.sessionId)) return;
+        await conn.client.unarchiveSession(existing.sessionId);
+        checkCurrent();
+      }
+
       if (existing != null) {
         try {
           projections = await conn.client.projections(existing.sessionId);
@@ -599,6 +625,7 @@ class CharacterSessions extends Notifier<Map<String, CharacterBinding>> {
             memoryArchiveId == null ||
             (existing.memoryArchiveId == memoryArchiveId && existing.memoryControlRevision == memoryControlRevision);
         if (!startNew && !gone && existing.full && sameArchive && replaceSessionId != existing.sessionId) {
+          await restoreExistingIfArchived();
           // Full bindings normally need only this one existence read. A preset
           // changed on the host must be negotiated again before sending.
           if (!existing.inlinePersona &&
@@ -658,13 +685,16 @@ class CharacterSessions extends Notifier<Map<String, CharacterBinding>> {
           // A model observed while the Host answered is in the latest binding.
           final latest = state[key];
           if (moved) {
+            await restoreExistingIfArchived();
             return await save(
               (latest?.sessionId == existing.sessionId ? latest! : existing)._movedOn(memoryControlRevision),
             );
           }
         }
         if (requireSessionId != null) throw retired;
-        if (!startNew) await archiveExisting();
+        // The old room is archived only once the new binding is saved below:
+        // archiving first and then failing to create leaves the still-bound
+        // room archived and invisible from every entry.
       }
 
       final sessions = owner.read(sessionsProvider.notifier);
@@ -692,19 +722,24 @@ class CharacterSessions extends Notifier<Map<String, CharacterBinding>> {
         // applied; next visit negotiates this id, including its original model.
         if (current()) {
           await save(binding(false), created: true);
-          if (startNew) {
-            try {
-              await archiveExisting();
-            } on DshException {
-              // Keep the original setup failure after saving the partial room.
-            }
+          try {
+            await archiveExisting();
+          } on DshException {
+            // Keep the original setup failure after saving the partial room.
           }
         }
         rethrow;
       }
       // A retired creation leaves the original room usable. Archive only after
-      // saving; an archive failure must not retry or downgrade this binding.
-      if (startNew) await archiveExisting();
+      // saving; an archive failure must not retry or downgrade this binding
+      // (the old room then stays findable instead of vanishing).
+      try {
+        await archiveExisting();
+      } on DshClosedException {
+        rethrow;
+      } on DshException {
+        // The new binding stands even if archiving the replaced room fails.
+      }
       return savedBinding;
     } finally {
       if (identical(_pending[slot], release.future)) _pending.remove(slot);

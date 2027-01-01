@@ -179,7 +179,6 @@ flutter:
     - assets/tiles/glassy/
     - assets/pets/gojo-playful-large-fix/
     - assets/pets/whale-girl/
-    - assets/pets/pink-fish/
     # The launcher icons' taiyaki Gojo foreground (lib/ui/settings/appearance/app_icon_picker.dart).
     - assets/brand/gojo-taiyaki.png
     - assets/islands/
@@ -202,6 +201,7 @@ flutter:
     - assets/skills/companion-adapt/
     - assets/skills/pet-theme/
     - assets/skills/dsh-go-visual/
+    - assets/skills/satoru-side-chat/
 
 
   # To add assets to your application, add an assets section, like this:

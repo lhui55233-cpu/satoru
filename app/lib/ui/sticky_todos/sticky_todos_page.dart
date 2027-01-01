@@ -269,7 +269,7 @@ class _StickyTodosPageState extends ConsumerState<StickyTodosPage> {
                 onPressed: canGoPrevious
                     ? () {
                         _pageController.previousPage(
-                          duration: const Duration(milliseconds: 280),
+                          duration: AppMotion.of(context, AppMotion.collapse),
                           curve: Curves.easeOut,
                         );
                       }
@@ -292,7 +292,7 @@ class _StickyTodosPageState extends ConsumerState<StickyTodosPage> {
                 tooltip: MaterialLocalizations.of(context).nextPageTooltip,
                 onPressed: canGoNext
                     ? () {
-                        _pageController.nextPage(duration: const Duration(milliseconds: 280), curve: Curves.easeOut);
+                        _pageController.nextPage(duration: AppMotion.of(context, AppMotion.collapse), curve: Curves.easeOut);
                       }
                     : null,
                 icon: Icon(AppIcons.pageNext),

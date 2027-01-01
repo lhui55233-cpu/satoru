@@ -175,7 +175,7 @@ class _RemotePairingPageState extends ConsumerState<RemotePairingPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-          child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: body),
+          child: AnimatedSwitcher(duration: AppMotion.of(context, AppMotion.standard), child: KeyedSubtree(key: ValueKey(flow.step), child: body)),
         ),
       ],
     );

@@ -122,12 +122,17 @@ class SideChatLinksController extends Notifier<Map<String, SideChatLink>> {
     unawaited(_save());
   }
 
-  void settle(String childId, {required SideChatStatus status, String? conclusion}) {
+  /// 回带去重闸:只有 running 能 settle,已汇报过返回 false 不再发。
+  bool trySettle(String childId, {required SideChatStatus status, String? conclusion}) {
     final link = state[childId];
-    if (link == null) return;
+    if (link == null || link.status != SideChatStatus.running) return false;
     state = {...state, childId: link.copyWith(status: status, conclusion: conclusion)};
     unawaited(_save());
+    return true;
   }
+
+  void settle(String childId, {required SideChatStatus status, String? conclusion}) =>
+      trySettle(childId, status: status, conclusion: conclusion);
 
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
@@ -139,34 +144,64 @@ final sideChatLinksProvider = NotifierProvider<SideChatLinksController, Map<Stri
   SideChatLinksController.new,
 );
 
+/// 抽屉旁聊行副标题:带状态,她一眼看清干活中还是已汇报。
+String sideChatRelationLabel(SideChatStatus status) => switch (status) {
+  SideChatStatus.running => '旁聊 · 干活中',
+  SideChatStatus.done => '旁聊 · 已汇报',
+  SideChatStatus.failed => '旁聊 · 没跑成',
+  SideChatStatus.goto => '旁聊 · 来自主对话',
+};
+
 /// 后台旁聊的结论回带:盯旁聊回合结束,取最后一条助手正文,
 /// 汇总发回主对话。失败(回合报错/被打断/盯不住)也发,明说没跑成。
-/// 壳进程被杀时盯梢会断:关系与状态已落盘,结论不补发(报告里注明)。
+/// [claimSettled] 是去重闸:发汇报前先认领,已被别的盯梢汇报过就不再发。
+/// [recover] 为杀 App 后恢复盯梢:快照里回合已结束的直接补发。
 Future<void> watchSideChatConclusion({
   required DshClient client,
   required SideChatLink link,
-  required void Function(SideChatStatus status, String? conclusion) onSettled,
+  required bool Function(SideChatStatus status, String? conclusion) claimSettled,
+  bool recover = false,
 }) async {
   String? lastText;
   String? failure;
+
+  Future<void> report() async {
+    final status = failure == null ? SideChatStatus.done : SideChatStatus.failed;
+    if (!claimSettled(status, lastText)) return;
+    try {
+      await client.prompt(link.parentId, buildSideChatReport(link, conclusion: lastText, failure: failure));
+    } catch (_) {
+      // 主对话也发不进去时只落状态,不再重试刷屏。
+    }
+  }
+
+  String? turnFailure(TurnEndReason reason) => reason.isCompleted
+      ? null
+      : reason.isError
+      ? '回合报错${reason.error?.message == null ? '' : '：${reason.error!.message}'}'
+      : '回合被打断（${reason.kind}）';
+
   try {
     await for (final event in client.watch(link.childId)) {
       switch (event) {
-        case SessionSnapshotEvent(:final events):
+        case SessionSnapshotEvent(:final events, :final activeAttempt):
+          TurnEndedEvent? ended;
           for (final e in events) {
             if (e is AssistantMessageEvent && e.message.text.trim().isNotEmpty) lastText = e.message.text;
+            if (e is TurnStartedEvent) ended = null;
+            if (e is TurnEndedEvent) ended = e;
+          }
+          // 恢复盯梢:快照里最后一轮已结束且没在流式生成,补发汇报。
+          if (recover && ended != null && activeAttempt == null) {
+            failure = turnFailure(ended.reason);
+            await report();
+            return;
           }
         case AssistantMessageEvent(:final message):
           if (message.text.trim().isNotEmpty) lastText = message.text;
         case TurnEndedEvent(:final reason):
-          if (!reason.isCompleted) {
-            failure = reason.isError
-                ? '回合报错${reason.error?.message == null ? '' : '：${reason.error!.message}'}'
-                : '回合被打断（${reason.kind}）';
-          }
-          final report = buildSideChatReport(link, conclusion: lastText, failure: failure);
-          await client.prompt(link.parentId, report);
-          onSettled(failure == null ? SideChatStatus.done : SideChatStatus.failed, lastText);
+          failure = turnFailure(reason);
+          await report();
           return;
         default:
           break;
@@ -176,10 +211,23 @@ Future<void> watchSideChatConclusion({
   } catch (e) {
     failure = '盯旁聊结论时出错：$e';
   }
-  try {
-    await client.prompt(link.parentId, buildSideChatReport(link, conclusion: lastText, failure: failure));
-  } catch (_) {
-    // 主对话也发不进去时只落状态,不再重试刷屏。
+  await report();
+}
+
+/// 启动恢复盯梢:扫落盘的 running 旁聊重新挂盯,已结束的补发(去重闸防双发)。
+void recoverSideChatWatches({
+  required DshClient client,
+  required Iterable<SideChatLink> links,
+  required bool Function(String childId, SideChatStatus status, String? conclusion) claimSettled,
+}) {
+  for (final link in links.where((l) => l.status == SideChatStatus.running)) {
+    unawaited(
+      watchSideChatConclusion(
+        client: client,
+        link: link,
+        recover: true,
+        claimSettled: (status, conclusion) => claimSettled(link.childId, status, conclusion),
+      ),
+    );
   }
-  onSettled(SideChatStatus.failed, lastText);
 }
