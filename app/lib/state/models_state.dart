@@ -13,7 +13,8 @@ import 'settings_state.dart';
 // Only the official adapter emits this fixed message after its bounded retry.
 // models/catalog exposes no error code. Unknown failures stay manual-only.
 bool officialCatalogUnavailable(ModelCatalog catalog) => catalog.failures.any(
-  (f) => f.provider == Subscription.chatgptOfficial.wire && f.message == 'OpenAI model catalog temporarily unavailable.',
+  (f) =>
+      f.provider == Subscription.chatgptOfficial.wire && f.message == 'OpenAI model catalog temporarily unavailable.',
 );
 
 // A detail-only snapshot: never splice unconfirmed models into the live picker.
@@ -144,6 +145,21 @@ final currentModelCatalogProvider = Provider<ModelCatalog?>((ref) {
   return view.readOnly ? null : view.value;
 });
 
+/// Picking from the shown catalog while a refresh is in flight: the sheet
+/// opens right after an invalidate (switching away from a deleted model),
+/// and a slow provider can hold the refresh for a long time — locking every
+/// tap until it lands reads as "no model works". The engine still validates
+/// the pick on setModel. Offline/failed stays read-only: that catalog may
+/// belong to another host or a dead route.
+bool modelPickAllowed(ReadListView<ModelCatalog> view) => !view.readOnly || view.status == ReadListStatus.updating;
+
+/// Catalog a pick may be validated against: the shown one while refreshing,
+/// null when offline/failed (that copy may belong to another host/route).
+ModelCatalog? pickableModelCatalog(ReadListView<ModelCatalog> view) => modelPickAllowed(view) ? view.value : null;
+
+bool sameModelSelection(ModelSelection? a, ModelSelection? b) =>
+    a?.provider == b?.provider && a?.model == b?.model && a?.reasoningEffort == b?.reasoningEffort;
+
 /// Model picked on the new-chat screen before a session exists. Applied to the
 /// session right after it is created, then cleared; never carried to a host
 /// selected later or a new connection generation.
@@ -186,6 +202,30 @@ ModelSelection? accountRouteFor(ModelCatalog? catalog, ModelSelection selection)
   );
 }
 
+/// SharedPreferences key for the model sheet's recent models
+/// (`provider\u0000model` entries, newest first).
+const recentModelsPrefsKey = 'satoru.recentModels';
+
+String modelSelectionKey(String provider, String model) => '$provider\u0000$model';
+
+/// Recent-model entries with the deleted [removedKeys] dropped, order kept.
+List<String> pruneRecentModelKeys(List<String> recent, Set<String> removedKeys) => [
+  for (final key in recent)
+    if (!removedKeys.contains(key)) key,
+];
+
+/// [selection] names a model the fresh [catalog] no longer lists: it was
+/// deleted from its provider (or the provider was), so sending would fail
+/// in the engine with UNKNOWN_MODEL. Not stale when the catalog cannot
+/// tell: no catalog, an empty one, or that provider's listing failed.
+bool isStaleModelSelection(ModelCatalog? catalog, ModelSelection? selection) {
+  if (catalog == null || selection == null) return false;
+  if (findModel(catalog, selection) != null) return false;
+  if (catalog.groups.every((g) => g.models.isEmpty)) return false;
+  if (catalog.failures.any((f) => f.provider == selection.provider)) return false;
+  return true;
+}
+
 /// Selection validation must use the fresh route and effort list together.
 /// A retained current selection can outlive an adapter's effort edits.
 bool isValidModelSelection(ModelCatalog? catalog, ModelSelection? selection) {
@@ -209,4 +249,18 @@ String? startingEffort(ModelInfo model) {
     if (id != 'off' && id != 'none') return id;
   }
   return ids.first;
+}
+
+/// Model a new chat should explicitly take when the remembered pick or the
+/// engine default names a deleted model: the pick if it still exists, else
+/// the first catalog model when the default is stale, else null (the engine
+/// default is fine). Without this, one deleted default (e.g. a removed
+/// 1017) poisons every new conversation with UNKNOWN_MODEL.
+ModelSelection? newChatModelOverride(ModelCatalog? catalog, ModelSelection? pending) {
+  if (catalog == null) return pending;
+  if (pending != null && !isStaleModelSelection(catalog, pending)) return pending;
+  if (!isStaleModelSelection(catalog, catalog.defaultSelection)) return null;
+  final first = catalog.models.firstOrNull;
+  if (first == null) return null;
+  return ModelSelection(provider: first.provider, model: first.id, reasoningEffort: startingEffort(first));
 }

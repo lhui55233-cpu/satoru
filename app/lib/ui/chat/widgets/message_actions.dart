@@ -30,6 +30,37 @@ Future<void> copyMessage(BuildContext context, String text, {bool toast = true})
   }
 }
 
+/// 消息下方的小三点:点开与长按同一套菜单(编辑/复制/转发/删除…)。
+/// 旧消息没有操作行,靠它进菜单;Chat 纯聊天里也只露这一个低调入口,
+/// 不抢正文。最后一轮回复已有 [ReplyActionRow] 的 ⋯,不再叠一个。
+class MessageMoreButton extends StatelessWidget {
+  const MessageMoreButton({super.key, required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = DshColors.of(context).textTertiary;
+    return IconButton(
+      key: const ValueKey('message-more'),
+      tooltip: context.l10n.commonMore,
+      onPressed: () {
+        Feel.tap();
+        onTap();
+      },
+      style: IconButton.styleFrom(
+        minimumSize: const Size(30, 24),
+        maximumSize: const Size(30, 24),
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        foregroundColor: muted,
+        iconSize: 15,
+      ),
+      icon: const Icon(AppIcons.more),
+    );
+  }
+}
+
 /// Quiet icons under the last reply of a turn: copy, share ([onShare], the
 /// share panel), 「朗读」 ([onReadAloud]), branch ([onBranch]), 「重新回答」 ([onRegenerate], the
 /// conversation's last reply only) and ⋯ ([onMore]), which opens the same

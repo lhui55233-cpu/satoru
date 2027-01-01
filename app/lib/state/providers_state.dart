@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../l10n/l10n.dart';
 import '../phone/operator/phone_operator_credentials.dart';
@@ -11,7 +12,10 @@ import 'read_list_cache.dart';
 import 'read_list_identity.dart';
 import 'read_list_epoch.dart';
 import 'engine_error_text.dart';
+import 'engine_settings_state.dart';
+import 'model_defaults_state.dart';
 import 'models_state.dart';
+import 'new_chat_modes.dart';
 import 'provider_backend.dart';
 import 'settings_state.dart';
 import 'turn_failure_text.dart' show forbiddenFailureText;
@@ -652,6 +656,14 @@ class ProviderActions {
         expectedRevision: before?.revision,
       );
     }
+    // Models dropped from the list: nothing local may keep naming them.
+    if (existing != null) {
+      final kept = {for (final m in draft.models) m.id};
+      await _pruneRemovedModels({
+        for (final m in existing.models)
+          if (!kept.contains(m.id)) modelSelectionKey(id, m.id),
+      });
+    }
     try {
       if (draft.apiKey.isNotEmpty) {
         try {
@@ -715,6 +727,7 @@ class ProviderActions {
     final snapshot = _snapshot;
     _ref.read(readListCredentialEpochProvider.notifier).advance();
     await backend.remove(provider.id, expectedRevision: snapshot?.revision);
+    await _pruneRemovedModels({for (final m in provider.models) modelSelectionKey(provider.id, m.id)});
     final ref = provider.apiKeyEnv;
     final shared = snapshot?.providers.any((p) => p.id != provider.id && p.apiKeyEnv == ref) ?? false;
     if (ref != null && !shared && snapshot?.credentials[ref]?.writable != false) {
@@ -735,6 +748,40 @@ class ProviderActions {
     _ref
       ..invalidate(customProvidersProvider)
       ..invalidate(modelCatalogProvider);
+  }
+
+  /// A deleted model must not linger where a later send would pick it up
+  /// again: recent models, the new-chat pending pick, owed session setups,
+  /// and the remembered default. Existing sessions keep their binding in
+  /// the engine; the chat screen prompts to switch instead of sending.
+  Future<void> _pruneRemovedModels(Set<String> removedKeys) async {
+    if (removedKeys.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final recent = prefs.getStringList(recentModelsPrefsKey) ?? const <String>[];
+      final pruned = pruneRecentModelKeys(recent, removedKeys);
+      if (pruned.length != recent.length) await prefs.setStringList(recentModelsPrefsKey, pruned);
+    } catch (_) {}
+    final pending = _ref.read(pendingModelProvider);
+    if (pending != null && removedKeys.contains(modelSelectionKey(pending.provider, pending.model))) {
+      _ref.read(pendingModelProvider.notifier).select(null);
+    }
+    _ref.read(owedSetupsProvider.notifier).dropModels(removedKeys);
+    try {
+      final settings = await _ref.read(engineSettingsProvider.future);
+      final fallback = settings == null ? null : defaultModelSelection(settings);
+      if (settings != null &&
+          fallback != null &&
+          removedKeys.contains(modelSelectionKey(fallback.provider, fallback.model)) &&
+          canEditDefaultModel(settings)) {
+        final editor = _ref.read(engineSettingsProvider.notifier).edit(settings);
+        if (editor.active) {
+          await editor.write(defaultModelSettingsNs, clearDefaultModelOps(), fields: defaultModelSelectionFields);
+        }
+      }
+    } catch (_) {
+      // Best effort: the stale-default prompt on send still covers it.
+    }
   }
 
   /// A cheap health check: the endpoint's model listing with the stored key

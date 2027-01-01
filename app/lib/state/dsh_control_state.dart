@@ -39,12 +39,28 @@ class DshControlRequest {
   /// 危险操作每次都要确认,免问授权不覆盖。浏览器提交类点击/敏感填写同列。
   bool get dangerous => action == 'delete_session' || action == 'stop_engine' || browserActionDangerous(action, args);
 
-  /// 同任务批量放行只覆盖这一次调用:开旁聊/派活/装插件/整任务不给
-  /// 时长免问,换任务重新弹卡。删对话、关引擎、填密钥永远逐次。
-  /// 浏览器动作也不给时长免问:放行只覆盖同一次浏览器会话(见
-  /// BrowserSessionGrant),叫停/关页/半小时无操作即失效。
+  /// 开旁聊她已定默认允许:不弹授权卡,壳直接执行并留回执。只放
+  /// create_session 本身;旁聊里的危险动作照旧逐次,任务里夹密钥
+  /// 桥和壳都拒。删对话/关引擎/填密钥永远逐次,不受影响。
+  bool get autoAllowed => action == 'create_session' || browserReadonlyActions.contains(action);
+
+  /// 不给时长免问:开旁聊已默认允许无需授权记录;装插件/整任务/
+  /// 改名/切对话逐次弹卡。浏览器动作也不给时长免问:放行只覆盖
+  /// 同一次浏览器会话(见 BrowserSessionGrant)。
   bool get neverGrant =>
-      dangerous || const {'create_session', 'install_plugin', 'task'}.contains(action) || isBrowserAction(action);
+      dangerous ||
+      const {
+        'create_session',
+        'install_plugin',
+        'task',
+        'rename_session',
+        'switch_session',
+        // 改配置逐卡:时长免问只剩切模型/开关插件/重启这类,不再覆盖任意配置值。
+        'set_engine_setting',
+        'set_plugin_config',
+        'set_shell_setting',
+      }.contains(action) ||
+      isBrowserAction(action);
 
   /// 执行会打断当前回合(重启/关引擎/删自己):先答授权再执行,不然回执发不出去。
   bool get interruptsTurn => action == 'restart_engine' || action == 'stop_engine';
@@ -52,9 +68,25 @@ class DshControlRequest {
   /// 从审批请求 + 对话条目里解析;不是 dsh_control 或参数读不到返回 null。
   static DshControlRequest? parse(ApprovalRequest request, List<ChatItem> items) {
     if (request.toolName != dshControlToolName) return null;
+    // 桥把校验过的 action+params 随请求带过来:直接用,不依赖工具条目
+    // 是否已进 transcript(pending 审批在快照前转发时条目还不在,反查
+    // 落空会让 create_session 的默认允许没生效、卡一直挂着)。
+    final rawAction = request.raw['action'];
+    final rawParams = request.raw['params'];
+    if (rawAction is String && rawAction.isNotEmpty && rawParams is Map) {
+      return DshControlRequest(
+        action: rawAction,
+        args: {for (final e in rawParams.entries) '${e.key}': e.value},
+        summary: request.reason ?? rawAction,
+      );
+    }
+    // 旧桥没带参数:按 callId 反查工具条目。Fail closed: without callId
+    // we cannot know which call this card is for; matching the first
+    // dsh_control item could execute stale args.
+    if (request.callId == null || request.callId!.isEmpty) return null;
     for (final item in items) {
       if (item is! ToolChatItem || item.name != dshControlToolName) continue;
-      if (request.callId != null && item.callId != request.callId) continue;
+      if (item.callId != request.callId) continue;
       try {
         final decoded = jsonDecode(item.arguments);
         if (decoded is! Map<String, Object?>) return null;
@@ -122,7 +154,22 @@ class DshControlGrantsController extends Notifier<Map<String, DshControlGrant>> 
     }
   }
 
-  bool isGranted(DshControlRequest request) {
+  bool isGranted(
+    DshControlRequest request, {
+    bool sideChatAutoAllow = true,
+    bool browserAutoAllow = true,
+    bool sessionManageAutoAllow = false,
+  }) {
+    // 危险操作(删会话/关引擎/提交类点击/敏感填写)永远逐次,
+    // 任何常驻开关都不覆盖。
+    if (request.dangerous) return false;
+    // 开旁聊默认允许可在设置 › 权限关掉:关了就留卡逐次问。
+    if (request.action == 'create_session') return sideChatAutoAllow;
+    // 内置浏览器打开/点击/填写默认允许,权限页可关;只读本就免卡。
+    if (isBrowserAction(request.action)) return browserAutoAllow || browserReadonlyActions.contains(request.action);
+    // 改名/切换对话:权限页开关打开才免卡。
+    if (request.action == 'rename_session' || request.action == 'switch_session') return sessionManageAutoAllow;
+    if (request.autoAllowed) return true;
     if (request.neverGrant) return false;
     return state[request.action]?.active ?? false;
   }
@@ -212,6 +259,15 @@ Future<String> executeDshControl(
       return _createSideChat(container, args, ownSessionId: ownSessionId);
     case 'install_plugin':
       return _installPlugin(container, args);
+    case 'rename_session':
+      final renameId = need('sessionId');
+      final title = need('title');
+      await container.read(sessionsProvider.notifier).rename(renameId, title);
+      return '对话已改名为「$title」';
+    case 'switch_session':
+      final switchId = need('sessionId');
+      container.read(currentSessionProvider.notifier).select(switchId);
+      return '已切到对话 $switchId';
     case 'task':
       return _runTask(container, args, ownSessionId: ownSessionId, setModel: setModel);
     case 'browser_open':
@@ -257,6 +313,32 @@ Future<String> _createSideChat(
   if (mode != null && mode != 'background' && mode != 'goto') throw StateError('旁聊 mode 只能是 background 或 goto');
   final provider = opt('provider'), model = opt('model');
   if ((provider == null) != (model == null)) throw StateError('旁聊的 provider 和 model 要一起给');
+  // 壳侧拦密钥:不只靠桥。任务/标题夹密钥赋值或明显 bearer/sk 串都拒。
+  final secretPattern = RegExp(
+    r'(api[-_]?key|secret|token|password|passwd|credential|private[-_]?key)\s*[:=]|bearer\s+[A-Za-z0-9._-]{12,}|sk-[A-Za-z0-9_-]{16,}',
+    caseSensitive: false,
+  );
+  if ((task != null && secretPattern.hasMatch(task)) || (title != null && secretPattern.hasMatch(title))) {
+    throw StateError('旁聊任务里不许带密钥;填密钥永远逐次确认,不能塞进旁聊任务');
+  }
+  final mainSession0 = container.read(mainSessionProvider);
+  final parentId = (mainSession0 != null) ? mainSession0 : ownSessionId;
+  final links = container.read(sideChatLinksProvider).values.where((l) => l.parentId == parentId).toList();
+  // 防连开:同父同标题/同任务已有 running 旁聊,不再开新的。
+  final duplicate = links
+      .where(
+        (l) =>
+            l.status == SideChatStatus.running &&
+            ((title != null && l.title == title) || (task != null && l.task == task)),
+      )
+      .firstOrNull;
+  if (duplicate != null) {
+    return '已有同名旁聊「${duplicate.title}」在跑，没有重复开。';
+  }
+  final runningCount = links.where((l) => l.status == SideChatStatus.running).length;
+  if (runningCount >= 5) {
+    throw StateError('同时在跑的旁聊已达 5 个上限，等一个跑完再开');
+  }
   final conn = container.read(activeConnectionProvider).value;
   if (conn == null || !conn.hasDsh) throw StateError('当前主机不可用');
   final id = await container.read(sessionsProvider.notifier).create(agentPreset: opt('agentPreset'));
@@ -278,16 +360,32 @@ Future<String> _createSideChat(
   container.read(sideChatLinksProvider.notifier).record(link);
   if (task != null) await conn.client.prompt(id, task);
   if (mode == 'goto') {
-    container.read(currentSessionProvider.notifier).select(id);
-    return '已开旁聊「${link.title}」并带你过去${task == null ? '' : '，任务说明已发进去'}';
+    final current = container.read(currentSessionProvider);
+    if (current == ownSessionId || current == link.parentId) {
+      container.read(currentSessionProvider.notifier).select(id);
+      return '已开旁聊「${link.title}」并带你过去${task == null ? '' : '，任务说明已发进去'}';
+    }
+    // 她不在派活的对话里:不抢屏,降为后台并明说。
+    if (task != null) {
+      unawaited(
+        watchSideChatConclusion(
+          client: conn.client,
+          link: link.copyWith(status: SideChatStatus.running),
+          claimSettled: (status, conclusion) =>
+              container.read(sideChatLinksProvider.notifier).trySettle(id, status: status, conclusion: conclusion),
+        ),
+      );
+      container.read(sideChatLinksProvider.notifier).record(link.copyWith(status: SideChatStatus.running));
+    }
+    return '已开旁聊「${link.title}」，你不在主对话里，没有抢屏切过去${task == null ? '' : '，任务在后台跑，结论汇总回主对话'}';
   }
   if (task != null) {
     unawaited(
       watchSideChatConclusion(
         client: conn.client,
         link: link,
-        onSettled: (status, conclusion) =>
-            container.read(sideChatLinksProvider.notifier).settle(id, status: status, conclusion: conclusion),
+        claimSettled: (status, conclusion) =>
+            container.read(sideChatLinksProvider.notifier).trySettle(id, status: status, conclusion: conclusion),
       ),
     );
   }
@@ -298,14 +396,50 @@ Future<String> _createSideChat(
 /// 写清装什么;构建脚本被拦时失败明说,不再另弹一张卡蒙混。
 Future<String> _installPlugin(ProviderContainer container, Map<String, Object?> args) async {
   final plugin = args['plugin'];
-  if (plugin is! String || plugin.trim().isEmpty) throw StateError('dsh_control 缺参数 plugin');
+  if (plugin is! String || plugin.trim().isEmpty || plugin.trim().length > 256) {
+    throw StateError('dsh_control 缺参数 plugin');
+  }
   final spec = args['spec'] is String && (args['spec'] as String).trim().isNotEmpty
       ? (args['spec'] as String).trim()
       : plugin.trim();
+  // 卡面必须露全来源:超长拒,不截断隐藏。
+  if (spec.length > 240) throw StateError('插件来源太长，授权卡露不全，已拒绝；请给 240 字内的来源');
   final title = args['title'] is String ? (args['title'] as String).trim() : null;
+  if (title != null && title.length > 120) throw StateError('插件标题太长，已拒绝');
+  final replaceInstalled = args['replaceInstalled'];
+  if (replaceInstalled != null && replaceInstalled is! bool) {
+    throw StateError('install_plugin 的 replaceInstalled 需要 true/false');
+  }
+  ({String version, String integrity})? integrity;
+  final rawIntegrity = args['integrity'];
+  if (rawIntegrity != null) {
+    String? version, value;
+    if (rawIntegrity is Map) {
+      version = rawIntegrity['version'] is String ? (rawIntegrity['version'] as String).trim() : null;
+      value = rawIntegrity['integrity'] is String ? (rawIntegrity['integrity'] as String).trim() : null;
+    } else if (rawIntegrity is String) {
+      value = rawIntegrity.trim();
+      version = args['version'] is String ? (args['version'] as String).trim() : null;
+    }
+    if (version == null ||
+        version.isEmpty ||
+        value == null ||
+        !RegExp(r'^sha(256|384|512)-[A-Za-z0-9+/=_-]+$').hasMatch(value)) {
+      throw StateError('install_plugin 的 integrity 需要 {version, integrity: sha256/384/512-...}');
+    }
+    integrity = (version: version, integrity: value);
+  }
   final job = await container
       .read(pluginInstallsProvider.notifier)
-      .install(PluginInstallRequest(name: plugin.trim(), spec: spec, title: title));
+      .install(
+        PluginInstallRequest(
+          name: plugin.trim(),
+          spec: spec,
+          title: title,
+          replaceInstalled: replaceInstalled == true,
+          integrity: integrity,
+        ),
+      );
   if (job.phase != PluginInstallPhase.succeeded) {
     throw StateError('插件 ${plugin.trim()} 没装成：${job.failure?.title ?? job.phase.name}');
   }
@@ -326,7 +460,16 @@ Future<String> _runTask(
   for (final step in raw) {
     if (step is! Map<String, Object?>) throw StateError('dsh_control task 每步需要对象');
     final action = step['action'];
-    if (action is! String || const {'delete_session', 'stop_engine', 'restart_engine', 'task'}.contains(action)) {
+    if (action is! String ||
+        const {
+          'delete_session',
+          'stop_engine',
+          'restart_engine',
+          'task',
+          'create_session',
+          'install_plugin',
+          'switch_session',
+        }.contains(action)) {
       throw StateError('第 ${steps.length + 1} 步 $action 永远逐次确认，不能进同任务批量');
     }
     if (_hasSecretKey(step)) throw StateError('第 ${steps.length + 1} 步含密钥字段，填密钥永远逐次确认，不能进同任务批量');
@@ -472,3 +615,26 @@ Future<String> _setShellSettings(ProviderContainer container, List<Map<String, O
   }
   return receipts.join(';');
 }
+
+/// 启动恢复旁聊盯梢:App 被杀后 running 旁聊没人盯结论,连接就绪后
+/// 重新挂上,已结束的补发汇报(trySettle 去重,和原盯梢不会双发)。
+class SideChatRecoveryController extends Notifier<void> {
+  final _watching = <String>{};
+
+  @override
+  void build() {
+    final conn = ref.watch(activeConnectionProvider.select((c) => c.value));
+    final links = ref.watch(sideChatLinksProvider);
+    if (conn == null || !conn.hasDsh) return;
+    final fresh = links.values.where((l) => l.status == SideChatStatus.running && _watching.add(l.childId)).toList();
+    if (fresh.isEmpty) return;
+    recoverSideChatWatches(
+      client: conn.client,
+      links: fresh,
+      claimSettled: (childId, status, conclusion) =>
+          ref.read(sideChatLinksProvider.notifier).trySettle(childId, status: status, conclusion: conclusion),
+    );
+  }
+}
+
+final sideChatRecoveryProvider = NotifierProvider<SideChatRecoveryController, void>(SideChatRecoveryController.new);

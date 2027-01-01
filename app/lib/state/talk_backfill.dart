@@ -117,7 +117,7 @@ class TalkBackfill {
 @visibleForTesting
 bool countOwnPrompts(Iterable<SessionLogEvent> newestFirst, DateTime from, DateTime to, Map<int, int> turns) {
   for (final event in newestFirst) {
-    if (event.type == forkSeedBoundary || event.time.isBefore(from)) return false;
+    if ((event.type == forkSeedBoundary && event.data['inherited'] == true) || event.time.isBefore(from)) return false;
     if (event is UserMessageEvent && isOwnPrompt(event) && event.time.isBefore(to)) {
       final day = dayKey(event.time.toLocal());
       turns[day] = (turns[day] ?? 0) + 1;

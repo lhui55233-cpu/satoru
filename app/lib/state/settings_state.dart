@@ -18,6 +18,12 @@ class AppSettings {
     this.autoStartLocal = true,
     this.autoStartLocalExplicit = true,
     this.autoApproveCommands = false,
+    this.sideChatAutoAllow = true,
+    this.browserAutoAllow = true,
+    this.readWebAutoAllow = false,
+    this.imageGenerateAutoAllow = false,
+    this.fileDropAutoAllow = false,
+    this.sessionManageAutoAllow = false,
     this.automaticDiagnostics = false,
     this.phoneStorage = false,
     this.webPhoneLayout = true,
@@ -43,6 +49,36 @@ class AppSettings {
   /// New local sessions use DSH's `danger-full-access` preset (commands run without asking).
   /// Off by default: there is no sandbox on Android, so each command escalation asks first.
   final bool autoApproveCommands;
+
+  /// AI 开旁聊默认直接执行不弹授权卡;关掉后每次开旁聊先问。
+  final bool sideChatAutoAllow;
+
+  /// AI 操作内置浏览器(打开/点击/填写)默认直接执行;提交类点击与
+  /// 敏感填写永远逐次确认,不受此开关影响。关掉后先弹卡,同意后同一次
+  /// 浏览器会话内免问。
+  final bool browserAutoAllow;
+
+  /// AI 读内置浏览器当前页(read_web)免卡。当前页可能是她登录着的
+  /// 页面,默认关,她在权限页自己打开才免问。
+  final bool readWebAutoAllow;
+
+  /// AI 生成图片免卡。生成会产生费用,默认关,她自己打开才免问。
+  final bool imageGenerateAutoAllow;
+
+  /// AI 读写素材箱(file_push/file_pull)免卡。箱子锁死专属目录,
+  /// 默认关,她自己打开才免问。
+  final bool fileDropAutoAllow;
+
+  /// AI 改名/切换对话免卡。默认关,她自己打开才免问;删对话永远逐次。
+  final bool sessionManageAutoAllow;
+
+  /// 通用工具的常驻授权(权限页开关):只覆盖这几类,其余照旧分级。
+  bool aiToolAutoAllowed(String toolName) => switch (toolName) {
+    'read_web' => readWebAutoAllow,
+    'image_generate' => imageGenerateAutoAllow,
+    'file_push' || 'file_pull' => fileDropAutoAllow,
+    _ => false,
+  };
 
   /// Explicit opt-in to sending content-free local failure facts to the model.
   final bool automaticDiagnostics;
@@ -93,6 +129,12 @@ class AppSettings {
     bool? autoStartLocal,
     bool? autoStartLocalExplicit,
     bool? autoApproveCommands,
+    bool? sideChatAutoAllow,
+    bool? browserAutoAllow,
+    bool? readWebAutoAllow,
+    bool? imageGenerateAutoAllow,
+    bool? fileDropAutoAllow,
+    bool? sessionManageAutoAllow,
     bool? automaticDiagnostics,
     bool? phoneStorage,
     bool? webPhoneLayout,
@@ -110,6 +152,12 @@ class AppSettings {
     autoStartLocal: autoStartLocal ?? this.autoStartLocal,
     autoStartLocalExplicit: autoStartLocalExplicit ?? this.autoStartLocalExplicit,
     autoApproveCommands: autoApproveCommands ?? this.autoApproveCommands,
+    sideChatAutoAllow: sideChatAutoAllow ?? this.sideChatAutoAllow,
+    browserAutoAllow: browserAutoAllow ?? this.browserAutoAllow,
+    readWebAutoAllow: readWebAutoAllow ?? this.readWebAutoAllow,
+    imageGenerateAutoAllow: imageGenerateAutoAllow ?? this.imageGenerateAutoAllow,
+    fileDropAutoAllow: fileDropAutoAllow ?? this.fileDropAutoAllow,
+    sessionManageAutoAllow: sessionManageAutoAllow ?? this.sessionManageAutoAllow,
     automaticDiagnostics: automaticDiagnostics ?? this.automaticDiagnostics,
     phoneStorage: phoneStorage ?? this.phoneStorage,
     webPhoneLayout: webPhoneLayout ?? this.webPhoneLayout,
@@ -140,6 +188,12 @@ class SettingsController extends Notifier<AppSettings> {
   static const _themeKey = 'theme_mode';
   static const _autoStartKey = 'auto_start_local';
   static const _autoApproveKey = 'auto_approve_commands';
+  static const _sideChatAutoAllowKey = 'side_chat_auto_allow';
+  static const _browserAutoAllowKey = 'browser_auto_allow';
+  static const _readWebAutoAllowKey = 'read_web_auto_allow';
+  static const _imageGenerateAutoAllowKey = 'image_generate_auto_allow';
+  static const _fileDropAutoAllowKey = 'file_drop_auto_allow';
+  static const _sessionManageAutoAllowKey = 'session_manage_auto_allow';
   static const _automaticDiagnosticsKey = 'automatic_diagnostics';
   static const _phoneStorageKey = 'phone_storage';
   static const _webPhoneLayoutKey = 'web_phone_layout';
@@ -211,6 +265,12 @@ class SettingsController extends Notifier<AppSettings> {
       autoStartLocal: prefs?.getBool(_autoStartKey) ?? ref.read(performanceDefaultsProvider).autoStartLocal,
       autoStartLocalExplicit: explicitAutoStart,
       autoApproveCommands: prefs?.getBool(_autoApproveKey) ?? false,
+      sideChatAutoAllow: prefs?.getBool(_sideChatAutoAllowKey) ?? true,
+      browserAutoAllow: prefs?.getBool(_browserAutoAllowKey) ?? true,
+      readWebAutoAllow: prefs?.getBool(_readWebAutoAllowKey) ?? false,
+      imageGenerateAutoAllow: prefs?.getBool(_imageGenerateAutoAllowKey) ?? false,
+      fileDropAutoAllow: prefs?.getBool(_fileDropAutoAllowKey) ?? false,
+      sessionManageAutoAllow: prefs?.getBool(_sessionManageAutoAllowKey) ?? false,
       automaticDiagnostics: prefs?.getBool(_automaticDiagnosticsKey) ?? false,
       phoneStorage: prefs?.getBool(_phoneStorageKey) ?? false,
       webPhoneLayout: prefs?.getBool(_webPhoneLayoutKey) ?? true,
@@ -272,6 +332,42 @@ class SettingsController extends Notifier<AppSettings> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_autoApproveKey, value);
     state = state.copyWith(autoApproveCommands: value);
+  }
+
+  Future<void> setSideChatAutoAllow(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_sideChatAutoAllowKey, value);
+    state = state.copyWith(sideChatAutoAllow: value);
+  }
+
+  Future<void> setBrowserAutoAllow(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_browserAutoAllowKey, value);
+    state = state.copyWith(browserAutoAllow: value);
+  }
+
+  Future<void> setReadWebAutoAllow(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_readWebAutoAllowKey, value);
+    state = state.copyWith(readWebAutoAllow: value);
+  }
+
+  Future<void> setImageGenerateAutoAllow(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_imageGenerateAutoAllowKey, value);
+    state = state.copyWith(imageGenerateAutoAllow: value);
+  }
+
+  Future<void> setFileDropAutoAllow(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_fileDropAutoAllowKey, value);
+    state = state.copyWith(fileDropAutoAllow: value);
+  }
+
+  Future<void> setSessionManageAutoAllow(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_sessionManageAutoAllowKey, value);
+    state = state.copyWith(sessionManageAutoAllow: value);
   }
 
   Future<void> setAutomaticDiagnostics(bool value) async {

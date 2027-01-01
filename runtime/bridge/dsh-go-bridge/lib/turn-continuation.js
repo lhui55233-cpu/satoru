@@ -15,7 +15,9 @@
 
 import { randomUUID } from "node:crypto";
 
-export const MAX_CONTINUATIONS = 3;
+// One rescue only: a second synthetic continuation is 空转烧 token —
+// if the model still will not answer after being told once, end the turn.
+export const MAX_CONTINUATIONS = 1;
 
 // Short promise-to-work openers, Chinese and English. Length-capped so a
 // real short answer that merely mentions checking is not second-guessed.
@@ -55,6 +57,7 @@ export class TurnTracker {
     this.resultsSinceText = 0;
     this.failedSinceText = false;
     this.sawAssistant = false;
+    this.sawSubstantiveText = false;
   }
 
   observe(event) {
@@ -68,6 +71,7 @@ export class TurnTracker {
         this.resultsSinceText = 0;
         this.failedSinceText = false;
         this.sawAssistant = false;
+        this.sawSubstantiveText = false;
         break;
       case "assistant/message": {
         if (data.turn !== undefined && this.turn !== null && data.turn !== this.turn) break;
@@ -75,6 +79,10 @@ export class TurnTracker {
         const text = textOf(content).trim();
         this.sawAssistant = true;
         if (text.length > 0) {
+          // A real answer already given this turn (not a promise-to-work
+          // preamble): a later successful tool result with no new text is
+          // a finished turn, not an unfinished one.
+          if (!isPreamble(text)) this.sawSubstantiveText = true;
           this.lastText = text;
           this.lastTextHadToolCall = toolCallsOf(content) > 0;
           this.resultsSinceText = 0;
@@ -98,7 +106,13 @@ export class TurnTracker {
   /** Why this turn is unfinished, or null when it may end. */
   unfinished() {
     if (this.turn === null || !this.sawAssistant) return null;
-    if (this.resultsSinceText > 0) return this.failedSinceText ? "tool-failed" : "tool-result";
+    if (this.resultsSinceText > 0) {
+      // A tool result (failed or not) after a substantive reply is part of
+      // a completed answer. Rescue only when the latest text is empty or
+      // still a preamble promising work.
+      if (this.lastText && !isPreamble(this.lastText)) return null;
+      return this.failedSinceText ? "tool-failed" : "tool-result";
+    }
     if (!this.lastTextHadToolCall && isPreamble(this.lastText)) return "preamble";
     return null;
   }
@@ -152,6 +166,10 @@ export function mountTurnContinuation(ctx, { skips = () => false } = {}) {
   ctx.on("agent/turn-stopping", ({ agent, turn, signal }) => {
     if (signal?.aborted) return; // she stopped it: never continue
     if (skips(agent)) return;
+    // Her queued words outrank a synthetic continuation: let this turn
+    // end so her next message runs in its own turn, in order.
+    const queued = [...(agent.inbox?.nextStep ?? []), ...(agent.inbox?.nextTurn ?? [])];
+    if (queued.some((m) => m?.source?.kind === "user")) return;
     const tracker = trackers.get(agent.session);
     if (!tracker || tracker.turn !== turn) return;
     const reason = tracker.unfinished();

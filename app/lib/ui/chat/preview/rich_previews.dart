@@ -290,7 +290,7 @@ class _WebPreviewState extends ConsumerState<_WebPreview> {
             right: 0,
             child: AnimatedOpacity(
               opacity: _loading && !_gone ? 1 : 0,
-              duration: const Duration(milliseconds: 240),
+              duration: AppMotion.of(context, AppMotion.standard),
               child: LinearProgressIndicator(
                 value: progress == null || progress <= 0 ? null : progress / 100,
                 minHeight: 2,
@@ -745,7 +745,7 @@ class _AudioCover extends StatelessWidget {
     final picture = artwork;
     return AnimatedScale(
       scale: playing ? 1 : 0.92,
-      duration: const Duration(milliseconds: 420),
+      duration: AppMotion.of(context, AppMotion.slow),
       curve: Curves.easeOutCubic,
       child: SizedBox.square(
         dimension: size,
@@ -800,7 +800,7 @@ class _PlayButton extends StatelessWidget {
         disabledForegroundColor: scheme.onSurface.withValues(alpha: 0.38),
       ),
       icon: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 160),
+        duration: AppMotion.of(context, AppMotion.quick),
         transitionBuilder: (child, animation) => ScaleTransition(
           scale: Tween(begin: 0.7, end: 1.0).animate(animation),
           child: FadeTransition(opacity: animation, child: child),

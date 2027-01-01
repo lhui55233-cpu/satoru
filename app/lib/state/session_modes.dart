@@ -19,8 +19,8 @@ class SessionModes {
   /// null until the log or the snapshot says.
   final String? preset;
 
-  /// Plan mode is on (logged: a selection made mid-turn shows once the next
-  /// step takes it).
+  /// Plan mode is effectively on: logged active, or a mid-turn selection
+  /// queued to apply at the next step.
   final bool plan;
 
   /// The agent preset's id, from the snapshot; null until it says.
@@ -37,16 +37,54 @@ class SessionModes {
   int get hashCode => Object.hash(preset, plan, agentPreset);
 }
 
+/// Plan state as the engine's projection folds it: [active] is logged, a
+/// selection made mid-turn sits in [wanted] (or a still-running command)
+/// until the next step commits it. The switch must show the effective
+/// selection — showing only [active] reads "off" while a pending entry is
+/// queued to turn plan mode on at the next step, and tapping then re-sends
+/// `/plan` instead of cancelling it.
+class _PlanFold {
+  _PlanFold(this.active, this.wanted);
+  bool active;
+  bool? wanted;
+  String? _runningId;
+  bool? _runningWanted;
+
+  bool get effective => _runningWanted ?? wanted ?? active;
+
+  void apply(SessionLogEvent event) {
+    switch (event) {
+      case UnknownEvent(type: 'plan/mode', :final data):
+        active = data['active'] == true;
+        wanted = null;
+      case UnknownEvent(type: 'command/run', :final data)
+          when data['name'] == 'plan' && data['args'] is String:
+        _runningId = data['commandId'] as String?;
+        _runningWanted = (data['args'] as String).trim() != 'off';
+      case UnknownEvent(type: 'command/done', :final data) when data['commandId'] == _runningId:
+        if (data['kind'] == 'success') {
+          wanted = _runningWanted != active ? _runningWanted : null;
+        }
+        _runningId = null;
+        _runningWanted = null;
+      default:
+        break;
+    }
+  }
+}
+
 final _modesCache =
-    Expando<({int epoch, int asOfSeq, String? basePreset, bool basePlan, int? lastSeq, String? preset, bool plan})>(
-      'sessionModes',
-    );
+    Expando<
+      ({int epoch, int asOfSeq, String? basePreset, bool baseActive, bool basePending, int? lastSeq, String? preset, _PlanFold plan})
+    >('sessionModes');
 
 /// Folds [projections] and the [events] logged after them.
 SessionModes foldSessionModes(SessionProjections projections, Iterable<SessionLogEvent> events) {
   final basePreset = projections.permissionPreset;
   final planValue = projections.values['plan'];
-  final basePlan = planValue is Map && planValue['active'] == true;
+  final baseActive = planValue is Map && planValue['active'] == true;
+  final basePending = planValue is Map && planValue['pending'] == true;
+  _PlanFold basePlan() => _PlanFold(baseActive, basePending ? !baseActive : null);
   if (events is SessionLogView) {
     final cached = _modesCache[events];
     final bool incremental =
@@ -54,47 +92,37 @@ SessionModes foldSessionModes(SessionProjections projections, Iterable<SessionLo
         cached.epoch == events.epoch &&
         cached.asOfSeq == projections.asOfSeq &&
         cached.basePreset == basePreset &&
-        cached.basePlan == basePlan;
+        cached.baseActive == baseActive &&
+        cached.basePending == basePending;
     var preset = incremental ? cached.preset : basePreset;
-    var plan = incremental ? cached.plan : basePlan;
+    final plan = incremental ? cached.plan : basePlan();
     var lastSeq = incremental ? cached.lastSeq : null;
     final fromSeq = lastSeq ?? projections.asOfSeq;
     for (final event in events.eventsAfter(fromSeq)) {
       lastSeq = event.seq;
-      switch (event) {
-        case PermissionPresetChangedEvent(preset: final next) when next.isNotEmpty:
-          preset = next;
-        case UnknownEvent(type: 'plan/mode', :final data):
-          plan = data['active'] == true;
-        default:
-          break;
-      }
+      if (event is PermissionPresetChangedEvent && event.preset.isNotEmpty) preset = event.preset;
+      plan.apply(event);
     }
     _modesCache[events] = (
       epoch: events.epoch,
       asOfSeq: projections.asOfSeq,
       basePreset: basePreset,
-      basePlan: basePlan,
+      baseActive: baseActive,
+      basePending: basePending,
       lastSeq: lastSeq,
       preset: preset,
       plan: plan,
     );
-    return SessionModes(preset: preset, plan: plan, agentPreset: projections.agentPreset);
+    return SessionModes(preset: preset, plan: plan.effective, agentPreset: projections.agentPreset);
   }
   var preset = basePreset;
-  var plan = basePlan;
+  final plan = basePlan();
   for (final event in events) {
     if (event.seq <= projections.asOfSeq) continue;
-    switch (event) {
-      case PermissionPresetChangedEvent(preset: final next) when next.isNotEmpty:
-        preset = next;
-      case UnknownEvent(type: 'plan/mode', :final data):
-        plan = data['active'] == true;
-      default:
-        break;
-    }
+    if (event is PermissionPresetChangedEvent && event.preset.isNotEmpty) preset = event.preset;
+    plan.apply(event);
   }
-  return SessionModes(preset: preset, plan: plan, agentPreset: projections.agentPreset);
+  return SessionModes(preset: preset, plan: plan.effective, agentPreset: projections.agentPreset);
 }
 
 /// [SessionModes] of an open conversation; recomputed whenever its log
@@ -108,11 +136,13 @@ final sessionModesProvider = Provider.autoDispose.family<SessionModes, String>((
 });
 
 /// 显示层唯一的 Chat/Work 判断:本对话定死的 Agent 预设说了算(老对话
-/// 模式定死,切开关不改它);预设还没读到/新对话时用记住的模式。
+/// 模式定死,切开关不改它);预设还没读到/未知预设/新对话时用记住的
+/// 模式,不默认判 Work。
 final isChatModeProvider = Provider.autoDispose.family<bool, String?>((ref, sessionId) {
   if (sessionId != null) {
     final preset = ref.watch(sessionModesProvider(sessionId).select((m) => m.agentPreset));
-    if (preset != null) return ChatMode.fromPreset(preset) == ChatMode.chat;
+    final known = ChatMode.knownFromPreset(preset);
+    if (known != null) return known == ChatMode.chat;
   }
   return ref.watch(chatModeProvider) == ChatMode.chat;
 });

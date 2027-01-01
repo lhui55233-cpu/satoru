@@ -16,7 +16,13 @@ enum ChatMode {
   /// 对应的 Agent 预设 id。
   final String presetId;
 
-  static ChatMode fromPreset(String? presetId) => presetId == 'chat' ? chat : work;
+  /// 预设能定死的模式;缺失/未知预设(冷会话投影降级、自定义预设)返回
+  /// null,表示不知道——不能默认判 Work,否则整批会话被藏进 Work 那边。
+  static ChatMode? knownFromPreset(String? presetId) => switch (presetId) {
+    'chat' => chat,
+    'standard' => work,
+    _ => null,
+  };
 }
 
 /// 记住的模式,默认 Chat:简单事不进 Work 工具流。

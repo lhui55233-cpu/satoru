@@ -9637,12 +9637,6 @@ abstract class L10n {
   /// **'鲸娘'**
   String get botsPetWhaleGirl;
 
-  /// No description provided for @botsPetPinkFish.
-  ///
-  /// In zh, this message translates to:
-  /// **'小粉鱼'**
-  String get botsPetPinkFish;
-
   /// No description provided for @botsPetNone.
   ///
   /// In zh, this message translates to:
@@ -9652,7 +9646,7 @@ abstract class L10n {
   /// No description provided for @botsPets.
   ///
   /// In zh, this message translates to:
-  /// **'宠物'**
+  /// **'桌宠'**
   String get botsPets;
 
   /// No description provided for @botsPetSource.
@@ -11170,7 +11164,7 @@ abstract class L10n {
   /// No description provided for @chatSteerNextStep.
   ///
   /// In zh, this message translates to:
-  /// **'他下一步会读'**
+  /// **'下一步读'**
   String get chatSteerNextStep;
 
   /// No description provided for @chatQueuedAfterTurn.
@@ -11182,7 +11176,7 @@ abstract class L10n {
   /// No description provided for @chatSteering.
   ///
   /// In zh, this message translates to:
-  /// **'他下一步会读'**
+  /// **'下一步读'**
   String get chatSteering;
 
   /// No description provided for @chatQueued.
@@ -11512,7 +11506,7 @@ abstract class L10n {
   /// No description provided for @chatGeneratingSteerHint.
   ///
   /// In zh, this message translates to:
-  /// **'生成中 · 可以连着发，他下一步就带上'**
+  /// **'生成中 · 连着发'**
   String get chatGeneratingSteerHint;
 
   /// No description provided for @chatComposerHint.
@@ -12706,7 +12700,7 @@ abstract class L10n {
   /// No description provided for @chatEditResendHint.
   ///
   /// In zh, this message translates to:
-  /// **'在输入框修改，重发后可切换版本；附件需重新添加'**
+  /// **'原地修改重发，不产生分支；附件需重新添加'**
   String get chatEditResendHint;
 
   /// No description provided for @chatSaveToPhotos.
@@ -24088,6 +24082,96 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'没能读取权限设置'**
   String get featuresPermissionsReadFailed;
+
+  /// No description provided for @featuresSideChatAutoAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'开旁聊授权'**
+  String get featuresSideChatAutoAllow;
+
+  /// No description provided for @featuresSideChatAutoAllowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后 AI 开旁聊直接执行，不弹授权卡；关掉后每次先问你'**
+  String get featuresSideChatAutoAllowHint;
+
+  /// No description provided for @featuresAiGrants.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 授权'**
+  String get featuresAiGrants;
+
+  /// No description provided for @featuresBrowserAutoAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置浏览器授权'**
+  String get featuresBrowserAutoAllow;
+
+  /// No description provided for @featuresBrowserAutoAllowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后 AI 打开、点击、填写内置浏览器直接执行；提交和填密钥仍每次问你'**
+  String get featuresBrowserAutoAllowHint;
+
+  /// No description provided for @featuresReadWebAutoAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'读当前页授权'**
+  String get featuresReadWebAutoAllow;
+
+  /// No description provided for @featuresReadWebAutoAllowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后 AI 读内置浏览器当前页不弹卡；当前页可能是你登录着的页面'**
+  String get featuresReadWebAutoAllowHint;
+
+  /// No description provided for @featuresImageGenerateAutoAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'生成图片授权'**
+  String get featuresImageGenerateAutoAllow;
+
+  /// No description provided for @featuresImageGenerateAutoAllowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后 AI 生成图片不弹卡；生成会产生费用'**
+  String get featuresImageGenerateAutoAllowHint;
+
+  /// No description provided for @featuresFileDropAutoAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'素材箱授权'**
+  String get featuresFileDropAutoAllow;
+
+  /// No description provided for @featuresFileDropAutoAllowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后 AI 读写素材箱不弹卡；只能碰素材箱里的文件'**
+  String get featuresFileDropAutoAllowHint;
+
+  /// No description provided for @featuresSessionManageAutoAllow.
+  ///
+  /// In zh, this message translates to:
+  /// **'改名和切换对话授权'**
+  String get featuresSessionManageAutoAllow;
+
+  /// No description provided for @featuresSessionManageAutoAllowHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后 AI 改名、切换对话不弹卡；删对话仍每次问你'**
+  String get featuresSessionManageAutoAllowHint;
+
+  /// No description provided for @featuresHiveAcross.
+  ///
+  /// In zh, this message translates to:
+  /// **'设备间 Agent 互通'**
+  String get featuresHiveAcross;
+
+  /// No description provided for @featuresHiveAcrossHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开后你设备上的 Agent 可以互相派活和回话'**
+  String get featuresHiveAcrossHint;
 
   /// No description provided for @featuresTaskGrants.
   ///
@@ -68562,6 +68646,198 @@ abstract class L10n {
   /// In zh, this message translates to:
   /// **'玩耍'**
   String get petHomePlay;
+
+  /// No description provided for @petHomeEntrySummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'喂食、摸摸、换卡带'**
+  String get petHomeEntrySummary;
+
+  /// No description provided for @petHomeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'拓麻歌子'**
+  String get petHomeTitle;
+
+  /// No description provided for @petHomeSatiety.
+  ///
+  /// In zh, this message translates to:
+  /// **'饱腹'**
+  String get petHomeSatiety;
+
+  /// No description provided for @petHomeMood.
+  ///
+  /// In zh, this message translates to:
+  /// **'心情'**
+  String get petHomeMood;
+
+  /// No description provided for @petHomeAffection.
+  ///
+  /// In zh, this message translates to:
+  /// **'亲密度'**
+  String get petHomeAffection;
+
+  /// No description provided for @petHomeMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'菜单'**
+  String get petHomeMenu;
+
+  /// No description provided for @petHomeRename.
+  ///
+  /// In zh, this message translates to:
+  /// **'改名'**
+  String get petHomeRename;
+
+  /// No description provided for @petHomeSelectIngredient.
+  ///
+  /// In zh, this message translates to:
+  /// **'选食材'**
+  String get petHomeSelectIngredient;
+
+  /// No description provided for @petHomeSelectBowl.
+  ///
+  /// In zh, this message translates to:
+  /// **'选一个心仪的猫碗'**
+  String get petHomeSelectBowl;
+
+  /// No description provided for @petHomeMilk.
+  ///
+  /// In zh, this message translates to:
+  /// **'牛奶'**
+  String get petHomeMilk;
+
+  /// No description provided for @petHomeBread.
+  ///
+  /// In zh, this message translates to:
+  /// **'面包'**
+  String get petHomeBread;
+
+  /// No description provided for @petHomeCake.
+  ///
+  /// In zh, this message translates to:
+  /// **'蛋糕'**
+  String get petHomeCake;
+
+  /// No description provided for @petHomeCeramicBowl.
+  ///
+  /// In zh, this message translates to:
+  /// **'陶瓷碗'**
+  String get petHomeCeramicBowl;
+
+  /// No description provided for @petHomeFishPlate.
+  ///
+  /// In zh, this message translates to:
+  /// **'小鱼盘'**
+  String get petHomeFishPlate;
+
+  /// No description provided for @petHomeGoblet.
+  ///
+  /// In zh, this message translates to:
+  /// **'高脚杯'**
+  String get petHomeGoblet;
+
+  /// No description provided for @petHomeNavHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'◀ ▶ 选 · 中间钮确认'**
+  String get petHomeNavHint;
+
+  /// No description provided for @petHomeRenameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'给宠物改名'**
+  String get petHomeRenameTitle;
+
+  /// No description provided for @petHomeRenameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输好名字按中间钮保存 · 左右钮返回'**
+  String get petHomeRenameHint;
+
+  /// No description provided for @petHomeStatusHungry.
+  ///
+  /// In zh, this message translates to:
+  /// **'饿了，快喂我！'**
+  String get petHomeStatusHungry;
+
+  /// No description provided for @petHomeStatusSad.
+  ///
+  /// In zh, this message translates to:
+  /// **'有点不开心，陪我玩玩吧。'**
+  String get petHomeStatusSad;
+
+  /// No description provided for @petHomeStatusLove.
+  ///
+  /// In zh, this message translates to:
+  /// **'最喜欢你了～'**
+  String get petHomeStatusLove;
+
+  /// No description provided for @petHomeStatusHello.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天也要好好相处哦。'**
+  String get petHomeStatusHello;
+
+  /// No description provided for @petHomeStatusSleeping.
+  ///
+  /// In zh, this message translates to:
+  /// **'睡着了，Z z z…'**
+  String get petHomeStatusSleeping;
+
+  /// No description provided for @petHomeBubbleFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'吃不下啦'**
+  String get petHomeBubbleFull;
+
+  /// No description provided for @petHomeBubbleFeedDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'「微风奢华猫饭」做好啦！'**
+  String get petHomeBubbleFeedDone;
+
+  /// No description provided for @petHomeBubbleRenamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'我有新名字啦：{name}'**
+  String petHomeBubbleRenamed(String name);
+
+  /// No description provided for @petHomeBubblePat1.
+  ///
+  /// In zh, this message translates to:
+  /// **'呼噜呼噜'**
+  String get petHomeBubblePat1;
+
+  /// No description provided for @petHomeBubblePat2.
+  ///
+  /// In zh, this message translates to:
+  /// **'再摸摸嘛'**
+  String get petHomeBubblePat2;
+
+  /// No description provided for @petHomeBubblePat3.
+  ///
+  /// In zh, this message translates to:
+  /// **'嘿嘿'**
+  String get petHomeBubblePat3;
+
+  /// No description provided for @petHomeBubblePlay1.
+  ///
+  /// In zh, this message translates to:
+  /// **'再来一次！'**
+  String get petHomeBubblePlay1;
+
+  /// No description provided for @petHomeBubblePlay2.
+  ///
+  /// In zh, this message translates to:
+  /// **'抓到啦！'**
+  String get petHomeBubblePlay2;
+
+  /// No description provided for @petHomeBubblePlay3.
+  ///
+  /// In zh, this message translates to:
+  /// **'嘿咻！'**
+  String get petHomeBubblePlay3;
 }
 
 class _L10nDelegate extends LocalizationsDelegate<L10n> {

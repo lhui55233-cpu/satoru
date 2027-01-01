@@ -38,7 +38,7 @@ class _NewChatDefaultsCardState extends ConsumerState<NewChatDefaultsCard> {
       return;
     }
     if (!canEditDefaultModel(current.value!) || remember != null && !canEditDefaultModelMode(current.value!)) return;
-    if (!isValidModelSelection(ref.read(currentModelCatalogProvider), selection)) {
+    if (!isValidModelSelection(pickableModelCatalog(ref.read(modelListViewProvider)), selection)) {
       setState(() => _error = context.l10n.engineNewChatDefaultsSelectionUnavailable);
       return;
     }
@@ -111,7 +111,9 @@ class _NewChatDefaultsCardState extends ConsumerState<NewChatDefaultsCard> {
     final l10n = context.l10n;
     final async = ref.watch(engineSettingsProvider);
     final connection = ref.watch(readListLiveConnectionProvider);
-    final catalog = ref.watch(currentModelCatalogProvider);
+    // While refreshing, the shown catalog is pickable (model sheet allows
+    // it); validating/displaying against a null current catalog lost picks.
+    final catalog = pickableModelCatalog(ref.watch(modelListViewProvider));
     final catalogAsync = ref.watch(modelCatalogProvider);
     final settings = async.value;
     final active =

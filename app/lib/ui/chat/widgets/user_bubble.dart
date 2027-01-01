@@ -6,7 +6,9 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
 
 import '../../../state/chat_state.dart';
+import '../../../state/companion_lane.dart' show isCompanionInternalText;
 import '../../../state/composer_quote.dart' show splitQuote;
+import '../../../state/proactive_greetings.dart' show isBuiltInSetupMessage;
 import '../../common/expand_reveal.dart';
 import '../../plugins/native/message_plugin_menu.dart';
 import '../../theme/app_icons.dart';
@@ -58,6 +60,9 @@ class UserBubble extends StatelessWidget {
     this.onTap,
     this.stamp,
     this.onDelete,
+    this.onQuoteTap,
+    this.quotedName = '阿悟',
+    this.deleteRemovesContext = true,
   });
 
   final String text;
@@ -100,6 +105,13 @@ class UserBubble extends StatelessWidget {
   /// 「删除」:本地隐藏这条消息;null = 乐观气泡或只读场合,不给删。
   final VoidCallback? onDelete;
 
+  /// 点气泡上方引用小条定位原消息;null = 找不到原消息,只显示。
+  final VoidCallback? onQuoteTap;
+  final String quotedName;
+
+  /// 删除确认里能不能说「AI 上下文也不再读它」;外部 Agent 对话为假。
+  final bool deleteRemovesContext;
+
   /// What the bubble shows: a generation request without its header.
   String get _shown => GenerateHeader.parse(text)?.description ?? text;
 
@@ -138,7 +150,7 @@ class UserBubble extends StatelessWidget {
       case MessageAction.forward:
         onForward?.call();
       case MessageAction.delete:
-        if (await confirmDeleteMessage(context)) onDelete?.call();
+        if (await confirmDeleteMessage(context, removesContext: deleteRemovesContext)) onDelete?.call();
       case MessageAction.share ||
           MessageAction.readAloud ||
           MessageAction.secondLook ||
@@ -174,7 +186,6 @@ class UserBubble extends StatelessWidget {
     final Widget content = ReferenceText(quote == null ? shown : body, style: style, interactive: interactive);
     // The quote embeds at the top of the reply bubble (Muse style);
     // display only, credentials in it stay masked.
-    final Widget? quoteBlock = quote == null ? null : BubbleQuote(maskSecrets(quote, mark: '•'), color: textColor);
 
     // Its own semantics node, carrying the text; a screen reader's long-press
     // opens the menu.
@@ -226,7 +237,15 @@ class UserBubble extends StatelessWidget {
       child: child,
     );
     // 超一屏折信:信纸是浅色纸面,字色换回主文字,不用气泡底上的配色。
-    final fold = body.trim().isNotEmpty && shouldFoldLongText(body);
+    // 只折她真发的长文:合成/系统来源与内部提示词(陪聊提示词、注记、
+    // 内置设置)本就不该进消息流,万一漏到这里也不许冒充「我发的长文」。
+    // 无 item 是乐观气泡/预览,按真发算;陪聊气泡与注记还原的是她原话。
+    final sourceKind = item?.sourceKind;
+    final humanSent =
+        (sourceKind == null || sourceKind == 'user' || sourceKind == 'sdk-user' || sourceKind == 'companion-lane') &&
+        !isCompanionInternalText(text) &&
+        !isBuiltInSetupMessage(text);
+    final fold = humanSent && body.trim().isNotEmpty && shouldFoldLongText(body);
     final letterStyle = AppType.chatBody(context, color: scheme.onSurface);
     final Widget bubble = fold
         ? Semantics(
@@ -240,11 +259,7 @@ class UserBubble extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (quote != null) BubbleQuote(maskSecrets(quote, mark: '•'), color: scheme.onSurface),
-                  if (quote != null) const SizedBox(height: 6),
-                  selection(ReferenceText(body, style: letterStyle, interactive: interactive)),
-                ],
+                children: [selection(ReferenceText(body, style: letterStyle, interactive: interactive))],
               ),
             ),
           )
@@ -267,11 +282,7 @@ class UserBubble extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ?quoteBlock,
-                      if (quoteBlock != null && body.trim().isNotEmpty) const SizedBox(height: 6),
-                      if (body.trim().isNotEmpty || quote == null) selection(content),
-                    ],
+                    children: [if (body.trim().isNotEmpty || quote == null) selection(content)],
                   ),
                 ),
               ),
@@ -297,13 +308,21 @@ class UserBubble extends StatelessWidget {
                   child: pendingLabel == null ? a : Opacity(opacity: 0.72, child: a),
                 ),
               if (attachments != null && shown.trim().isNotEmpty) const SizedBox(height: 8),
+              if (quote != null)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxWidth),
+                  child: QuoteAbove(quote: quote, quotedName: quotedName, onTap: onQuoteTap),
+                ),
               if (body.trim().isNotEmpty || quote != null || shown.trim().isNotEmpty)
                 ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: AnimatedOpacity(
-                    opacity: pendingLabel == null ? 1 : 0.72,
-                    duration: AppMotion.of(context, AppMotion.quick),
-                    child: bubble,
+                  child: Transform.translate(
+                    offset: Offset(0, quote == null ? 0 : -QuoteAbove.overlap),
+                    child: AnimatedOpacity(
+                      opacity: pendingLabel == null ? 1 : 0.72,
+                      duration: AppMotion.of(context, AppMotion.quick),
+                      child: bubble,
+                    ),
                   ),
                 ),
               if (generate case (:final header, description: _))
@@ -317,11 +336,23 @@ class UserBubble extends StatelessWidget {
                     child: GenerateParamsLine(header: header),
                   ),
                 ),
-              ?stamp,
-              _PendingSlot(
-                label: pendingLabel ?? statusLabel,
-                icon: pendingLabel != null ? pendingIcon : statusIcon,
-                actions: pendingActions,
+              // 气泡下方小三点:与长按同一套菜单,旧消息也进得去。
+              // 只给已落盘、真有编辑/转发/删除可做的消息;乐观气泡与
+              // 只读场合(回放/预览)不露。
+              if (onEdit != null || onForward != null || onDelete != null)
+                Transform.translate(
+                  offset: Offset(0, quote == null ? 0 : -QuoteAbove.overlap),
+                  child: MessageMoreButton(onTap: () => _menu(context)),
+                ),
+              if (stamp != null)
+                Transform.translate(offset: Offset(0, quote == null ? 0 : -QuoteAbove.overlap), child: stamp),
+              Transform.translate(
+                offset: Offset(0, quote == null ? 0 : -QuoteAbove.overlap),
+                child: _PendingSlot(
+                  label: pendingLabel ?? statusLabel,
+                  icon: pendingLabel != null ? pendingIcon : statusIcon,
+                  actions: pendingActions,
+                ),
               ),
             ],
           ),

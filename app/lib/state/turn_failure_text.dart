@@ -5,7 +5,19 @@ import '../l10n/l10n.dart';
 /// DSH (`CLIENT_UPGRADE_REQUIRED`), or this DSH doesn't know it
 /// (`MODEL_UNSUPPORTED`), or the chosen reasoning effort is unsupported.
 /// Sending unchanged can't help; choose a supported effort/model or upgrade.
-const modelRefusalCodes = {'CLIENT_UPGRADE_REQUIRED', 'MODEL_UNSUPPORTED', 'UNSUPPORTED_REASONING_EFFORT'};
+const modelRefusalCodes = {
+  'CLIENT_UPGRADE_REQUIRED',
+  'MODEL_UNSUPPORTED',
+  'UNSUPPORTED_REASONING_EFFORT',
+  // The session still names a model deleted from its provider's list.
+  'UNKNOWN_MODEL',
+};
+
+/// The engine refused the model itself; resending unchanged cannot help,
+/// the way out is switching models. UNKNOWN_MODEL also arrives wrapped as
+/// PI_AI_ERROR with only the message naming it.
+bool isModelRefusal(String? code, {String? message}) =>
+    modelRefusalCodes.contains(code) || (message?.contains('has no configured model') ?? false);
 
 /// The engine reports 401 and 403 alike as AUTH; only the message tells them apart.
 /// A 403 is a key that may well be fine but isn't allowed this.
@@ -116,7 +128,8 @@ String turnFailureText(String? code, {String? message, int? status}) {
     'EMPTY_RESPONSE' => appL10n.chatErrModelEmpty,
     // The engine is on the phone (updated with the app) or on the remote host.
     'CLIENT_UPGRADE_REQUIRED' => appL10n.chatErrEngineOutdated,
-    'MODEL_UNSUPPORTED' => appL10n.chatErrModelUnsupported,
+    'MODEL_UNSUPPORTED' || 'UNKNOWN_MODEL' => appL10n.chatErrModelUnsupported,
+    _ when message?.contains('has no configured model') ?? false => appL10n.chatErrModelUnsupported,
     'UNSUPPORTED_REASONING_EFFORT' => appL10n.chatErrReasoningEffortUnsupported,
     _ => appL10n.chatErrTurn,
   };

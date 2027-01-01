@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:dsh_client/dsh_client.dart';
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/l10n.dart';
 import '../../plugins/native/native_state.dart';
 import '../../state/agent_backend_state.dart';
+import '../../state/app_notes.dart';
 import '../../state/attachments.dart' show splitUploadedFiles;
 import '../../state/chat_state.dart' show CommandNotice, PendingPrompt, SendMode;
+import '../../state/hidden_messages_state.dart';
+import '../../state/hosts_state.dart' show activeHostProvider;
 import '../../state/settings_state.dart';
+import '../common/app_dialog.dart';
 import '../common/bleed.dart';
 import '../features/feature_format.dart' show formatWhen;
 import '../plugins/native/native_message_scope.dart';
@@ -21,6 +28,7 @@ import 'widgets/assistant_message.dart';
 import 'widgets/attachments.dart' show HeldPicture, SentAttachments;
 import 'widgets/change_card.dart';
 import 'widgets/command_row.dart';
+import 'widgets/message_forward.dart';
 import 'widgets/message_stamp.dart';
 import 'widgets/notice_row.dart';
 import 'widgets/peer_message.dart';
@@ -51,6 +59,7 @@ class AgentChatList extends ConsumerStatefulWidget {
     this.onDismissQuestion,
     this.onOpenSubagent,
     this.onQuote,
+    this.onEditResend,
     this.onSecondLook,
     this.onOpenTurn,
     this.toTop,
@@ -81,6 +90,10 @@ class AgentChatList extends ConsumerStatefulWidget {
 
   /// 「引用」 on a message: the passage above the composer, as DSH's.
   final ValueChanged<String>? onQuote;
+
+  /// 「编辑后重发」:把改好的文字作为新消息发进这个 Agent 对话(旧段
+  /// 本地藏掉,同 DSH 主对话);null = 不给编辑(只读子代理通道)。
+  final Future<bool> Function(String text)? onEditResend;
 
   /// 「叫别的 Agent 看看」, for the last reply.
   final VoidCallback? onSecondLook;
@@ -138,8 +151,13 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
     bool fold,
     List<CommandNotice> commands,
     List<TurnTrace> turns,
+    Set<int> hiddenSeqs,
+    List<(int, int)> hiddenRanges,
   })?
   _made;
+
+  /// 一次编辑重发在飞:防连点开两个弹窗、藏两段。
+  bool _editing = false;
 
   Future<bool> _noRespond(ApprovalRequest _, ApprovalDecision _) async => false;
 
@@ -224,7 +242,12 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
           identical(a.endReason, b.endReason) &&
           _same(a.spans, b.spans));
 
-  List<ChatRow> _rowsFor({required bool fold, required bool fluid}) {
+  List<ChatRow> _rowsFor({
+    required bool fold,
+    required bool fluid,
+    required Set<int> hiddenSeqs,
+    required List<(int, int)> hiddenRanges,
+  }) {
     final made = (
       items: _shown(widget.items, fluid: fluid),
       approvals: widget.approvals,
@@ -234,6 +257,8 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       fold: fold,
       commands: _commands(),
       turns: widget.turns,
+      hiddenSeqs: hiddenSeqs,
+      hiddenRanges: hiddenRanges,
     );
     final last = _made;
     if (last != null &&
@@ -244,7 +269,9 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
         last.running == made.running &&
         last.fold == made.fold &&
         _same(last.commands, made.commands, _sameCommand) &&
-        _same(last.turns, made.turns, _sameTurn)) {
+        _same(last.turns, made.turns, _sameTurn) &&
+        setEquals(last.hiddenSeqs, made.hiddenSeqs) &&
+        listEquals(last.hiddenRanges, made.hiddenRanges)) {
       return _rows;
     }
     _made = made;
@@ -257,14 +284,33 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       commands: made.commands,
       turns: made.turns,
       foldTurns: fold,
+      hiddenSeqs: made.hiddenSeqs,
+      hiddenRanges: made.hiddenRanges,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    // 本地删掉/编辑藏掉的段:按 ext 会话键存,同 DSH 主对话的隐藏集。
+    final sessionId = widget.sessionId;
+    final host = ref.watch(activeHostProvider);
     final rows = _rowsFor(
       fold: ref.watch(settingsProvider.select((s) => s.foldCompletedTurns)),
       fluid: AppMotion.fluid(context),
+      hiddenSeqs: sessionId == null
+          ? const {}
+          : ref.watch(
+              hiddenMessagesProvider.select(
+                (hidden) => hidden[HiddenMessagesController.keyFor(host, sessionId)] ?? const <int>{},
+              ),
+            ),
+      hiddenRanges: sessionId == null
+          ? const []
+          : ref.watch(
+              editedRangesProvider.select(
+                (ranges) => ranges[HiddenMessagesController.keyFor(host, sessionId)] ?? const <(int, int)>[],
+              ),
+            ),
     );
     if (!widget.scrollable) {
       return Padding(
@@ -320,6 +366,112 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
     );
   }
 
+  /// 能不能改这个对话里的消息(删/编辑):只读通道与没落盘的会话不给。
+  bool get _mutable => !widget.readOnly && widget.sessionId != null;
+
+  /// 删除一条已落盘消息:本地隐藏落盘(重启不回来),给撤回。外部
+  /// Agent 那边仍记得,确认文案已明说(deleteRemovesContext 为假)。
+  void _deleteMessage(int seq) {
+    final sessionId = widget.sessionId;
+    if (sessionId == null) return;
+    ref.read(hiddenMessagesProvider.notifier).hide(sessionId, seq);
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: const Text('已删除这条消息'),
+        action: SnackBarAction(
+          label: '撤回',
+          onPressed: () => ref.read(hiddenMessagesProvider.notifier).unhide(sessionId, seq),
+        ),
+      ),
+    );
+  }
+
+  /// 「转发」到 DSH 对话:源是外部 Agent 对话,图片本体在 Agent 那边
+  /// 取不回来,带图/带文件的明说转不了,不假转文字。
+  void _forward({required bool fromAssistant, required String text, bool hasAttachments = false}) {
+    final sessionId = widget.sessionId;
+    if (sessionId == null) return;
+    unawaited(
+      showForwardSheet(
+        context,
+        ForwardPayload(
+          sourceSessionId: sessionId,
+          sourceTitle: '',
+          fromAssistant: fromAssistant,
+          text: text,
+          unsupported: hasAttachments ? '带图片或文件的消息暂时转发不了：本体在对方 Agent 那边取不回来，只能转文字。' : null,
+        ),
+      ),
+    );
+  }
+
+  /// 编辑旧消息原地重发(同 DSH 主对话定版):弹窗改完发回这个对话,
+  /// 被编辑消息及其后当时已有的历史整段本地藏掉,不建分支。取消不动;
+  /// 发送失败把藏段放回来。带图/带文件的不进这里(调用方不给入口),
+  /// 免得重发丢附件。
+  Future<void> _editPrompt(UserChatItem item, String shownText) async {
+    final resend = widget.onEditResend;
+    final sessionId = widget.sessionId;
+    if (resend == null || sessionId == null || _editing) return;
+    if (widget.running) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('正在生成，停下后再编辑重发。')));
+      return;
+    }
+    _editing = true;
+    try {
+      var text = shownText;
+      final edited = await showAppDialog<String>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(context.l10n.chatEditAndResend),
+          content: SingleChildScrollView(
+            child: TextFormField(
+              initialValue: text,
+              onChanged: (value) => text = value,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 8,
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(context.l10n.commonCancel)),
+            TextButton(onPressed: () => Navigator.pop(dialog, text), child: Text(context.l10n.commonSend)),
+          ],
+        ),
+      );
+      if (edited == null || edited.trim().isEmpty || !mounted) return;
+      if (widget.sessionId != sessionId || widget.running) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(const SnackBar(content: Text('对话已切换或正在生成，编辑没有发出去。')));
+        return;
+      }
+      var through = item.seq;
+      for (final it in widget.items) {
+        final seq = switch (it) {
+          UserChatItem(:final seq) => seq,
+          AssistantChatItem(:final seq) => seq,
+          ToolChatItem(:final seq) => seq ?? it.callSeq,
+          NoticeChatItem(:final seq) => seq,
+        };
+        if (seq != null && seq > through) through = seq;
+      }
+      final ranges = ref.read(editedRangesProvider.notifier);
+      ranges.hideRange(sessionId, item.seq, through);
+      final body =
+          '${appNote('用户编辑了上面一条消息并原地重发:被替换的原消息及其后的回复已作废,忽略那段,以这条编辑版为准继续。')}\n${edited.trim()}';
+      final ok = await resend(body);
+      if (!ok) {
+        ranges.removeRange(sessionId, item.seq, through);
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text('编辑没有发出去，原消息已恢复。')));
+        }
+      }
+    } finally {
+      _editing = false;
+    }
+  }
+
   Widget _reply(AssistantChatItem item, {required bool showActions, TurnTrace? footnote}) {
     final stamp = replyStampOf(item);
     return _AgentReplyScope(
@@ -335,6 +487,11 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
             : item,
         showActions: showActions,
         onQuote: widget.readOnly ? null : widget.onQuote,
+        onForward: widget.sessionId == null
+            ? null
+            : (markdown) => _forward(fromAssistant: true, text: markdown),
+        onDelete: !_mutable || item.seq == null ? null : () => _deleteMessage(item.seq!),
+        deleteRemovesContext: false,
         onSecondLook:
             widget.readOnly ||
                 widget.running ||
@@ -355,16 +512,29 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
       return PeerMessages(delivery: peer, items: widget.items, attachments: _sentAttachments('u${item.seq}', const []));
     }
     final (:text, :files) = splitUploadedFiles(item.text);
+    final shown = withoutAppNotes(text);
+    final hasImages = (widget.transcript?.imagesOf('u${item.seq}') ?? const []).isNotEmpty;
+    final hasAttachments = hasImages || files.isNotEmpty;
     return NativeMessageScope(
       sessionId: widget.sessionId,
       messageId: item.requestId ?? 'u${item.seq}',
       backend: widget.backend,
       child: UserBubble(
         item: item,
-        text: text,
+        text: shown,
         attachments: _sentAttachments('u${item.seq}', files),
         statusLabel: steerWaiting ? context.l10n.chatSteerNextStep : null,
+        // 带图/带文件的编辑重发带不走附件,不给编辑入口免得丢;
+        // 复制/转发(明说转不了)/删除照常。
+        onEdit: !_mutable || widget.onEditResend == null || hasAttachments
+            ? null
+            : () => unawaited(_editPrompt(item, shown)),
         onQuote: widget.readOnly ? null : widget.onQuote,
+        onForward: widget.sessionId == null
+            ? null
+            : () => _forward(fromAssistant: false, text: shown, hasAttachments: hasAttachments),
+        onDelete: _mutable ? () => _deleteMessage(item.seq) : null,
+        deleteRemovesContext: false,
         onTap: () => _toggleStamp(key),
         stamp: MessageStampLine(id: key, open: _stamp, label: () => formatWhen(item.time), end: true),
       ),
