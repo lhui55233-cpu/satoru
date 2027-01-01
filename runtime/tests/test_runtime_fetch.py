@@ -59,6 +59,7 @@ sys.exit(status)
         (self.root / "routes.json").write_text(json.dumps(self.routes))
         env = dict(os.environ, PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
                    FETCH_TEST_ROOT=str(self.root), RUNTIME_LAYERS="0", UPDATE_DEB_LOCK="0",
+                   NODE_MIRROR="", NPM_REGISTRY="",
                    UBUNTU_EXTRA="tzdata ca-certificates git", RUNTIME_INPUT_STORE_URL="")
         env.update(extra_env or {})
         return subprocess.run(["bash", str(harness)], env=env, text=True,
@@ -311,6 +312,17 @@ os.replace(sys.argv[1], sys.argv[2])
                 self.assertIn("RUNTIME_INPUT_STORE_URL", result.stderr)
                 self.assertEqual(self.calls(), [])
 
+    def test_mirror_overrides_keep_pin_checks(self):
+        name = "node-v24.22.3-linux-arm64.tar.xz"
+        url = f"https://node.invalid/v24.22.3/{name}"
+        self.routes = {url: [0, "changed"]}
+        result = self.run_shell('test "$NPM_REGISTRY" = https://npm.invalid || exit 42\nnode_dist arm64',
+                                dict(NODE_MIRROR="https://node.invalid", NPM_REGISTRY="https://npm.invalid",
+                                     NODE_VERSION="24.22.3"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), [url])
+        self.assertFalse((self.root / "cache" / "node" / "v24.22.3" / name).exists())
+
     def test_pinned_distributions_do_not_require_live_checksum_lists(self):
         cases = []
         for arch in ("arm64", "amd64"):
@@ -342,8 +354,8 @@ os.replace(sys.argv[1], sys.argv[2])
                 self.assertEqual(self.calls()[before:], [primary] + ([backup] if backup else []) + [cas])
 
     def test_pinned_termux_inputs_do_not_require_live_package_index(self):
-        for pkg, version, pool in (("proot", "5.1.107.105", "p"),
-                                   ("libtalloc", "2.5.0", "libt"),
+        for pkg, version, pool in (("proot", "5.1.107.107", "p"),
+                                   ("libtalloc", "2.6.0", "libt"),
                                    ("libandroid-shmem", "0.7", "liba")):
             for arch in ("aarch64", "x86_64"):
                 with self.subTest(pkg=pkg, arch=arch):
