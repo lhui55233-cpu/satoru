@@ -2,10 +2,7 @@
 
 The conversation's terminal: run commands in the same workspace the agent uses. Commands run on the host — the on-device engine on this phone, or a remote host on your computer or server.
 
-The terminal belongs to the open conversation, so open one first.
-
-<!-- nav: catalogAllFeatures,catalogTerminal -->
-`All features › Terminal`
+Tap **Terminal** in the bottom bar to open the current chat's terminal; with no chat open it opens the host's own terminal (or a new chat's, where the host has none). It is also under the cloud tab of the profile page (tap the avatar).
 
 The page shows **Terminal** over the current directory, a row of tabs, the terminal below, and a key row above the keyboard.
 

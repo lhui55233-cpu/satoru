@@ -94,11 +94,11 @@ Ensure the plugin is enabled and restart the engine if prompted. Native UI requi
 ## What the app sends
 
 <!-- nav: commonSettings,hubPrivacy -->
-`Settings › Privacy and sharing` · [Open](dshgo://open/privacy)
+`Settings › Privacy` · [Open](dshgo://open/privacy)
 
 Satoru does not collect or report usage statistics, and sends no telemetry containing chats, files, or account info. Installing a plugin or Workshop item reports no install count; likes and impression tags are submitted only when you tap them, signed with an anonymous key generated on this device.
 
-- **Upload chat logs to DeepSeek**: off by default. Only if you turn it on yourself under **Privacy and sharing** does the current host send chat logs to DeepSeek with model requests; turning it off stops that.
+- **Upload chat logs to DeepSeek**: off by default. Only if you turn it on yourself under **Privacy** does the current host send chat logs to DeepSeek with model requests; turning it off stops that.
 
 ## The guide doesn't match what I see
 

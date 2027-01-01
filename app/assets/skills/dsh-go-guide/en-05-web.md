@@ -42,3 +42,16 @@ Further down **Interface** are DSH Web's own options, kept in the current host's
 - **This phone**: if the engine isn't running, tap **Start engine**; if DSH isn't installed on this phone, tap **Install runtime**.
 - **SSH hosts**: DSH Web appears once the host is connected.
 - DSH Remote hosts: the host needs DS Harness Remote plugin 0.6.6 or later with DSH Web running; see [Open DSH Web on a Remote host](03-engine-hosts.md#open-dsh-web-on-a-remote-host).
+
+## AI operating the built-in browser in the background
+
+Ask the AI in chat to use the built-in browser: open pages, read text, click buttons and fill inputs, with the sign-in state of your browser environments. It works in the **background** without leaving the chat page, but never silently — a status marker stays above the chat naming the site being operated; tap it to watch the same page, collapse it without interrupting, and stop it any time with the stop button on the marker. After a stop it cannot continue until you authorize opening again.
+
+Authorization tiers:
+
+- **Card first**: the first open, click or fill pops an authorization card saying which site, what will be clicked and what will be filled. After you agree, further opens, clicks and fills in the same browser session (expires after 30 idle minutes) do not pop a card each time; every step still leaves a receipt and updates the marker.
+- **Asked every time**: submit, send, publish, pay and delete style clicks, and filling sensitive fields such as verification codes, always ask again; sensitive values are never echoed on the card.
+- **Never filled for you**: password fields refuse AI filling; tap the marker and type it yourself.
+- **Read-only, no card**: reading the page it opened itself and listing environment names need no card. It cannot read the page you opened by hand, nor cookies, tokens or storage. Secret-shaped text in a page is masked first.
+
+To switch environments, ask it to open with the environment name (for example "open it in the Xiaohongshu environment"); it then operates in that environment's sign-in state without changing your manual browser's current account. Ask it to close the background page when done and the marker goes away.

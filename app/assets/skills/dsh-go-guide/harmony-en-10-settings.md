@@ -30,7 +30,7 @@ The top card shows your DeepSeek account or API key and balance; tap it to open 
 - **System actions** ([Open](dshgo://open/system-actions)): see [System actions](04-phone-control.md).
 - **Web search** ([Open](dshgo://open/web-search)): set the current host's search API key or switch to **New search API**.
 - **Plugins** ([Open](dshgo://open/plugins)): see [Plugins](08-plugins.md); some plugins add rows below.
-- **Images and video** ([Open](dshgo://open/media)): manage the current host's media providers, API keys and default models. Image and video services for the same provider and origin can share one key (consumers are listed in details). Enter the API root URL rather than a full generation endpoint; changing origin or reusing a key across origins asks for confirmation.Besides provider presets, **Custom API** lets you enter a name, kind (image/video), protocol, API root, model and key (the key can be filled in later on the service page). Only protocols the host catalogue really serves are listed (such as the OpenAI-compatible image API); a model outside the catalogue can still be picked and is requested on the chosen protocol. Custom addresses may use http (a local relay); trailing slashes are trimmed. **Check saved configuration** validates local settings only and does not check keys, balance or model permissions online. If the plugin is missing, tap **Install on this host**; see [Chat](01-chat.md) for usage.
+- **Images and video** ([Open](dshgo://open/media)): manage the current host's media providers, API keys and default models. Image and video services for the same provider and origin can share one key (consumers are listed in details). Enter the API root URL rather than a full generation endpoint; changing origin or reusing a key across origins asks for confirmation. **Check saved configuration** validates local settings only and does not check keys, balance or model permissions online. If the plugin is missing, tap **Install on this host**; see [Chat](01-chat.md) for usage.
 - **Linux environment** ([Open](dshgo://open/linux)): HarmonyOS only; runs command-line tools such as gh and Python on this phone. For the switch, proxy and usage, see [Engine and remote hosts](03-engine-hosts.md#linux-environment).
 
 ## Appearance
@@ -51,7 +51,7 @@ The top card shows your DeepSeek account or API key and balance; tap it to open 
 - **Performance** ([Open](dshgo://open/performance)): choose **Auto**, **Full** or **Light**, adjust glass blur, interface motion, fluid motion and **Motion details** (when animations are on, toggle **Progressive edge blur**, **Thinking text shimmer**, **Text scramble reveal** and **Dynamic toolbar motion** individually), plus **Refresh rate** (Auto / Max / System) and **Frame cache**.
 - **Background running** ([Open](dshgo://open/background)): see [Troubleshooting](11-faq.md).
 - **System permissions** ([Open](dshgo://open/system-permissions)): review what each feature needs from HarmonyOS.
-- **Privacy and sharing** ([Open](dshgo://open/privacy)):
+- **Privacy** ([Open](dshgo://open/privacy)):
   - **My shared links** ([Open](dshgo://open/shared-links)): see [Sharing and replay](07-sharing.md).
   - **Share configuration**: select the current host's settings, plugins, Workshop items, skills and personal preferences to share as a link, QR code or file (installed Workshop items on this phone can also be shared as a setup even when no host is connected).
   - **Upload chat logs to DeepSeek**: shown when the current host provides it, and off by default; nothing is uploaded unless you turn it on. Satoru does not collect or report usage statistics; see [Troubleshooting](11-faq.md).
@@ -84,3 +84,7 @@ Put away what you won't use; for now that is the **Pet**. Turn it off and it lea
 - **Current chat**: shown when a chat is open; changes that chat only.
 - **Default for new chats**: **Read only**, **Workspace write** or **Full access**. Selecting **Full access** asks **Turn on Full access?** first; on the local engine, native new chats and automations run commands and edit files without asking (remote hosts, Web mode, Safe mode and existing chats aren't affected). Switching back leaves already-created chats unchanged.
 - System actions follow these permissions too: no asking under full access, otherwise it asks each time. See [System actions](04-phone-control.md).
+
+## Let the AI change settings
+
+Ask in chat: engine parameters, plugin config (including a startup-script/autostart command a plugin exposes), and Satoru's own common settings (engine auto-start, theme, chat text size, …) can be changed by the AI through one authorization card that lists exactly what changes to what; nothing runs until you agree, and a receipt stays in the conversation. Several changes in one task go on a single card with a single approval. Keys and auto-approve-commands are never changeable this way, and the AI still cannot tap Satoru's own settings UI.

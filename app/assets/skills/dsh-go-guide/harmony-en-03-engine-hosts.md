@@ -60,7 +60,7 @@ If a host restarted while chats were running, an **After the restart** banner ap
 <!-- nav: commonSettings,hubSettingsEngine,workspaceRecoveryEnable -->
 `Settings › Local engine › Use a recovery workspace index`
 
-If the local workspace index becomes damaged, switch to an isolated recovery index to rescue chats: enabling it restarts the local engine and rebuilds the list from existing folders without deleting the original index, chats, plugins or credentials (old custom names, order and archive state are not carried over, and empty folders may not appear). Tap **Use the original index again** anytime to switch back.
+If the local workspace index becomes damaged, switch to an isolated recovery index to rescue chats: enabling it restarts the local engine and rebuilds the list from existing folders without deleting the original index, chats, plugins or credentials (old custom names, order and archive state are not carried over, and empty folders may not appear). Tap **Use the original index again** anytime to switch back. Tapping the Local engine row in the profile page's computer tab opens the same page.
 
 ## Reset the runtime
 

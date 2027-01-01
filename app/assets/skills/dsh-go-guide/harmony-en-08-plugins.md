@@ -28,6 +28,12 @@ Web-only plugins in **Community** are hidden by default; use the button in the m
 
 The HarmonyOS local engine installs plugins from the npm registry only; it can’t import local files. When connected to a remote host, the app doesn’t upload plugin packages from your phone. If the host can access the file, you can install it there using DSH tools.
 
+### Built-in plugins and backup
+
+The top of the plugin market has a **Built-in plugins** section: MegaSeek Pool, Cross-window memory, X Reader and Document Extraction ship with the app; tap **Get** to install locally with no download. Installed ones show **Installed**, and **Update** when the bundled copy is newer. Built-in plugins install on the local engine only. Document Extraction uses Nutrient to turn PDFs, images and Office files into text (OCR for scans); bring your own Nutrient key and paste it in its panel — several keys rotate automatically. Files are uploaded to Nutrient's cloud for processing.
+
+**Backup** in the same section exports conversations, cross-window memory, plugin settings and app switches as one zip, and imports it back on a new phone or after a reinstall. The backup holds no keys: it is scanned before export, key files are excluded and keys mixed into text are wiped. Import validates the file, confirms what it overwrites, and saves a snapshot of the current state first; restart the engine afterwards.
+
 ## Turn on or off, settings, update and uninstall
 
 - **Enable**: use the switch in the Installed list, or in the plugin's details. Some plugins need an engine restart.

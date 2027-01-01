@@ -4,10 +4,7 @@ The conversation's terminal: run commands in the same workspace the agent uses. 
 
 HarmonyOS's own engine on this phone has no interactive terminal: opened in a chat on this phone, the page says **Terminal isn’t available on this connection** and suggests an SSH host. For a terminal, [add an SSH host](03-engine-hosts.md#add-an-ssh-host) and open it in a chat on that host.
 
-The terminal belongs to the open conversation, so open one first.
-
-<!-- nav: catalogAllFeatures,catalogTerminal -->
-`All features › Terminal`
+Tap **Terminal** in the bottom bar to open the current chat's terminal; with no chat open it opens the host's own terminal (or a new chat's, where the host has none). It is also under the cloud tab of the profile page (tap the avatar).
 
 The page shows **Terminal** over the current directory, a row of tabs, the terminal below, and a key row above the keyboard.
 

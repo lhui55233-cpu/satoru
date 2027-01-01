@@ -67,15 +67,15 @@ Type `/` in the composer for commands, or `@` to reference a file or another cha
 - `/permission`: switch the permission preset.
 - `/new`, `/model`, `/features`: new chat, choose model, all features.
 
-## Steer or stop the AI while it works
+## Add a note or stop the AI while it works
 
-Sending while the AI is replying is a **Steer** (does not interrupt; the AI sees it next step). Hold the send button to choose a **Send mode**:
+Sending while the AI is replying brings your message in at his next step (does not interrupt; the AI sees it next step). Hold the send button to choose a **Send mode**:
 
-- **Steer**: the AI sees it next step without interrupting
+- **Next step**: the AI sees it next step without interrupting
 - **Interrupt and send**: stops the current task and handles this first
 - **Queue**: sends after this turn finishes
 
-Steered and queued messages sit at the bottom of the chat where you can **Send now**, **Steer instead** or **Undo** back into the composer. When the composer is empty during a reply, Send becomes Stop; stopping lets queued messages start the next turn. If a turn fails mid-way, tap **Continue** or **Retry** directly; when a file search cannot read some folders, the step notes that results may be **Incomplete**.
+Next-step and queued messages sit at the bottom of the chat where you can **Send now**, **Bring in next step** (queued ones) or **Undo** back into the composer. When the composer is empty during a reply, Send becomes Stop; stopping lets queued messages start the next turn. If a turn fails mid-way, tap **Continue** or **Retry** directly; when a file search cannot read some folders, the step notes that results may be **Incomplete**.
 
 ## Timeline (task tree and mid-run controls)
 

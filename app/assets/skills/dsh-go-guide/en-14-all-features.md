@@ -13,8 +13,8 @@ These require an open conversation; otherwise the page shows **No chat open**:
 
 - Chat details: trajectory, changes, files, progress, context, subagents and background jobs in one view.
 - Produced files: deliverables from this conversation, with preview, share and save.
-- Files: browse, search and preview files in the current workspace; see [Workspaces](17-workspaces.md).
-- Terminal: open the workspace terminal; see [Terminal](16-terminal.md).
+- Files: swipe left over a chat to pull in the files drawer and browse, search and preview files in the current workspace; see [Workspaces](17-workspaces.md).
+- Terminal: tap **Terminal** in the bottom bar to open the current chat's terminal; see [Terminal](16-terminal.md).
 - Export chat log: pack the whole conversation into a ZIP.
 - Background jobs: view live output and stop running jobs.
 - Plan and goals, skills, subagents, referenced files and chats.
@@ -23,6 +23,6 @@ These require an open conversation; otherwise the page shows **No chat open**:
 
 - Automations: scheduled and recurring tasks; see [Automations](18-schedules.md) ([Open](dshgo://open/schedules)).
 - Plugins: plugin manager and marketplace ([Open](dshgo://open/plugins)), Cordis ([Open](dshgo://open/cordis)), **Agent team** (see [Subagents and agent teams](15-agents.md)), **Translate thinking** and **Voice input**; plugins with a native UI append their own panels at the end of this group.
-- Sharing: DS Bot ([Open](dshgo://open/ds-bot)) and share profile (pack chosen settings, plugins, Workshop items, skills and personal preferences into a link, QR code or file).
+- Sharing: share profile (pack chosen settings, plugins, Workshop items, skills and personal preferences into a link, QR code or file).
 - Tools: search chats, workspaces ([Open](dshgo://open/workspaces)) and web version.
-- Settings: shortcuts to common settings pages (Models, Permissions, Phone control / System actions on HarmonyOS, Remote host), followed by all settings ([Open](dshgo://open/settings)).
+- Settings: shortcuts to common settings pages (Permissions, Phone control / System actions on HarmonyOS, Remote host), followed by all settings ([Open](dshgo://open/settings)).

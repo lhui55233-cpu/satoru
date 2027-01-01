@@ -22,10 +22,7 @@ Tap **Add workspace** to pick a folder on the host and make it the active worksp
 
 ## Browsing and previewing files
 
-<!-- nav: catalogAllFeatures,catalogFiles -->
-`All features › Files`
-
-Open **Files** from All features or the Files tab in **Chat details** to browse folders, search filenames, and upload files to the workspace root. Folders refresh automatically while the AI writes files.
+Swipe right to left over a chat to pull in the files drawer: this chat's produced files and workspace files, following the conversation; swipe right or tap the scrim to close it. The Files tab in **Chat details** shows the same files. Browse folders, search filenames, and upload files to the workspace root; folders refresh automatically while the AI writes files.
 
 Tap any file for built-in preview:
 

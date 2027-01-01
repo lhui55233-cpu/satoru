@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n.dart';
 import '../state/android_features.dart';
 import '../ui/features/feature_catalog.dart';
+import '../ui/features/schedules_page.dart';
 import '../ui/settings/index/settings_pages.dart';
 import 'link_router.dart';
 
@@ -56,6 +57,7 @@ String? pageLinkId(Uri uri) {
 /// The page for [id] ([pageLinkIds]); [sessionId] is the conversation open in
 /// the chat, as 全部功能 passes it.
 Widget? pageForId(String id, String? sessionId) {
+  if (id == 'schedules') return const SchedulesPage();
   if (settingsPageForLink(id, sessionId: sessionId) case final page?) return page;
   if (_registeredPages[id] case final page?) return page();
   if (!catalogPageLinks.contains(id)) return null;
