@@ -156,6 +156,7 @@ export class AgentHub {
   #logger;
   #appVersion;
   #maxLive;
+  #slotTimeoutMs;
   #idleMs;
   #phone;
   #module;
@@ -240,7 +241,7 @@ export class AgentHub {
    * `mcpLenders`: optional per-session MCP lenders with lifecycle hooks (`lend(cwd, mcpKey)` -> `{ servers, bind?, onTurnStart?, onTurnEnd?, onCancel?, end? }`).
    * `peers`: its sessions may talk to each other, and to those of these further drivers (peers.js).
    */
-  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, installTimeoutMs, load, gatewayFactory, mcpServers, mcpLenders, onSessionEvent, peers, cliEnv, wslScanner } = {}) {
+  constructor({ dataRoot, logger, appVersion, maxLive, idleMs, installTimeoutMs, slotTimeoutMs = 30_000, load, gatewayFactory, mcpServers, mcpLenders, onSessionEvent, peers, cliEnv, wslScanner } = {}) {
     // Native phone launchers set these paths; an observer's platform cannot identify this host.
     this.#phone = Boolean(process.env.DSH_GO_RUNTIME_ROOT?.trim() || process.env.DSH_GO_OHOS_NATIVE_LIBRARY_DIR?.trim());
     // Phone launchers run inside the OS app sandbox, even when parent Node has a non-root UID
@@ -259,6 +260,7 @@ export class AgentHub {
     this.#logger = logger;
     this.#appVersion = appVersion;
     this.#installTimeoutMs = installTimeoutMs;
+    this.#slotTimeoutMs = slotTimeoutMs;
     this.#maxLive = maxLive ?? (this.#phone ? 2 : 4);
     this.#idleMs = idleMs ?? (this.#phone ? 10 : 30) * 60_000;
     this.#settings = new SessionSettings(dataRoot, { idleMinutes: this.#idleMs / 60_000, maxLive: this.#maxLive });
@@ -1101,6 +1103,14 @@ export class AgentHub {
     }
   }
 
+  // An observer is outside the transaction: a broken socket cannot fail a
+  // delivery receipt, prevent another observer from seeing it or block cleanup.
+  #notify(listener, ...args) {
+    const failed = () => this.#logger?.warn?.('agents: listener failed');
+    try { listener(...args)?.catch?.(failed); }
+    catch { failed(); }
+  }
+
   /** Each backend owns one install job; joining callers share only that job's progress. */
   async install(backendId, onProgress) {
     const { module, backends } = await this.#backends();
@@ -1119,7 +1129,7 @@ export class AgentHub {
     }
     if (onProgress) {
       job.listeners.add(onProgress);
-      if (job.progress) onProgress(job.progress);
+      if (job.progress) this.#notify(onProgress, job.progress);
     }
     try { return await job.promise; }
     finally { job.listeners.delete(onProgress); }
@@ -1140,7 +1150,7 @@ export class AgentHub {
       onProgress: progress => {
         if (progress.stage === 'output') this.#logger?.debug?.(`agents[${backend.id}] install: ${progress.text}`);
         job.progress = progress;
-        for (const listener of job.listeners) listener(progress);
+        for (const listener of job.listeners) this.#notify(listener, progress);
       },
     });
     if (result.ok && !this.#disposed && backend.id === 'claude') useInstalledClaudeSdk(module, this.#dataRoot);
@@ -1181,7 +1191,13 @@ export class AgentHub {
         await this.#channelOp(channels =>
           channels.syncGatewayForBackend(backendId, target => this.#ensureGateway(target)));
       }
-      const query = backend.catalog.list(cwd ? { cwd } : { allProjects: true });
+      // Cached refreshes are shared. Only a private read belongs to one RPC.
+      const options = cwd ? { cwd } : { allProjects: true };
+      if (!cached && signal) {
+        signal.throwIfAborted();
+        options.signal = signal;
+      }
+      const query = backend.catalog.list(options);
       const querying = query.catch(() => {}).finally(() => this.#querying.delete(querying));
       this.#querying.add(querying);
       const rows = (await query).map(row => ({
@@ -1207,7 +1223,7 @@ export class AgentHub {
       refresh.promise = query().then(result => {
         // A reentrant request starts a new refresh after this one has finished.
         if (entry.refresh === refresh) entry.refresh = undefined;
-        if (current()) for (const receive of refresh.listeners.values()) receive(entry.rows);
+        if (current()) for (const receive of refresh.listeners.values()) this.#notify(receive, entry.rows);
         return result;
       }).finally(() => {
         if (entry.refresh === refresh) entry.refresh = undefined;
@@ -1229,11 +1245,39 @@ export class AgentHub {
   }
 
   /** Open a session (or find the live one) and return its key; attach to receive its events. */
-  async start(options) {
+  start(options) {
+    // A direct attach must get the initial snapshot before asynchronous context events.
+    return options.waitForSlot ? this.#waitAndOpen(options) : this.#openWhenReady(options);
+  }
+
+  async #waitAndOpen(options) {
+    // The same budget covers a queued #opening, process retirement and every
+    // wakeup. Once capacity is reserved, backend startup has its own lifetime.
+    const timeout = new AbortController();
+    const signal = options.signal ? AbortSignal.any([options.signal, timeout.signal]) : timeout.signal;
+    signal.throwIfAborted();
+    const timer = setTimeout(() => timeout.abort(
+      new AgentError('peer-slot-timeout', 'timed out waiting for an agent session slot'),
+    ), this.#slotTimeoutMs);
+    const acquired = () => clearTimeout(timer);
+    let abort;
+    const stopped = new Promise((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+    });
+    try {
+      return await Promise.race([this.#openWhenReady({ ...options, signal }, acquired), stopped]);
+    } finally {
+      acquired();
+      signal.removeEventListener('abort', abort);
+    }
+  }
+
+  async #openWhenReady(options, acquired) {
     for (;;) {
       // One start at a time: capacity check, eviction, open and publish cannot interleave,
       // but waiting for a busy slot releases `#opening` so other starts/reattaches are never blocked.
-      const step = this.#opening.then(() => this.#start(options));
+      const step = this.#opening.then(() => this.#start(options, acquired));
       this.#opening = step.catch(() => {});
       const result = await step;
       if (typeof result === 'string') return result;
@@ -1245,14 +1289,17 @@ export class AgentHub {
           else this.#waitingRequesters.set(options.requesterKey, left);
         }
       }
+      options.signal.throwIfAborted();
       if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
     }
   }
 
-  async #start({ backendId, target, locale, mode, waitForSlot = false, requesterKey }) {
+  async #start({ backendId, target, locale, mode, waitForSlot = false, requesterKey, signal }, acquired) {
+    signal?.throwIfAborted();
     // Removing a registration only prevents future processes, not reattachment.
     const requestedKey = target.kind === 'resume' ? `${backendId}/${target.sessionId}` : undefined;
     if (this.#live.has(requestedKey)) {
+      acquired?.();
       if (mode) await this.#applyStartMode(requestedKey, mode, true);
       return requestedKey;
     }
@@ -1261,11 +1308,15 @@ export class AgentHub {
     if (backend === undefined) throw new AgentError('unknown-backend', `unknown backend ${backendId}`);
     // A closing process keeps its slot until its dispose resolves.
     for (;;) {
+      signal?.throwIfAborted();
       if (this.#closing.size > 0) {
         await Promise.all(this.#closing);
         continue;
       }
-      if (this.#live.size < this.#maxLive) break;
+      if (this.#live.size < this.#maxLive) {
+        acquired?.();
+        break;
+      }
       const victim = [...this.#live.values()].filter(live => this.#idle(live)).sort((a, b) => a.lastActive - b.lastActive)[0]
         ?? [...this.#live.values()].filter(live => this.#parkable(live)).sort((a, b) => a.lastActive - b.lastActive)[0];
       if (victim === undefined) {
@@ -1278,7 +1329,7 @@ export class AgentHub {
           this.#notifySlot();
         }
         // Register the waiter before releasing `#opening` so no slot notification between unlock and await is missed.
-        return { wait: this.#waitForSlot() };
+        return { wait: this.#waitForSlot(signal) };
       }
       await this.close(victim.key, { park: !this.#idle(victim) });
     }
@@ -1329,9 +1380,19 @@ export class AgentHub {
       throw new AgentError('disposed', 'agent hub is closed');
     }
     let session;
-    try { session = await backend.open(target, this.#host(backendId, cwd, locale, servers, { envSnapshot })); }
+    try {
+      signal?.throwIfAborted();
+      const host = this.#host(backendId, cwd, locale, servers, { envSnapshot });
+      if (signal) host.signal = signal;
+      session = await backend.open(target, host);
+    }
     catch (error) { endLeases(); throw error; }
     const key = `${backendId}/${session.ref.sessionId}`;
+    if (signal?.aborted) {
+      endLeases();
+      await this.#disposeSession(key, session);
+      signal.throwIfAborted();
+    }
     if (this.#live.has(key)) {
       endLeases();
       // The backend resolved the target to a session that is already live.
@@ -1360,6 +1421,7 @@ export class AgentHub {
     try {
       live.unsubscribe = session.subscribe(batch => (buffered ? buffered.push(batch) : this.#receive(live, batch)));
       history = await session.history();
+      signal?.throwIfAborted();
       if (this.#disposed) throw new AgentError('disposed', 'agent hub is closed');
     } catch (error) {
       live.unsubscribe?.();
@@ -1501,7 +1563,8 @@ export class AgentHub {
     return { ...settings, phone: this.#phone };
   }
 
-  async submit(key, input, placement = 'turn') {
+  async submit(key, input, placement = 'turn', signal) {
+    signal?.throwIfAborted();
     const live = this.#require(key);
     live.lastActive = Date.now();
     const fingerprint = createHash('sha256').update(JSON.stringify([placement, input.text, input.images])).digest('hex');
@@ -1519,7 +1582,7 @@ export class AgentHub {
     };
     // Reserve the id before staging or invoking the backend, including synchronous callbacks.
     // Keep it for this live session even after the replay log is trimmed.
-    entry.promise = Promise.resolve().then(() => this.#deliver(live, input, images, placement)).then(result => {
+    entry.promise = Promise.resolve().then(() => this.#deliver(live, input, images, placement, signal)).then(result => {
       record(result.accepted ? 'accepted' : 'refused', { result });
       return result;
     }, error => {
@@ -1533,7 +1596,7 @@ export class AgentHub {
   }
 
   /** Stage the images, then hand the input to the backend unless the session closed or a cancel fences it. */
-  async #deliver(live, input, images, placement) {
+  async #deliver(live, input, images, placement, signal) {
     const refuse = async (reason, staged) => {
       await staged?.release();
       if (live.claiming) { live.claiming = false; this.#notifySlot(); }
@@ -1541,11 +1604,13 @@ export class AgentHub {
     };
     let staged;
     try {
+      if (signal?.aborted) return refuse('submission cancelled before staging');
       if (images.length > 0) staged = await live.staged.stage(images);
     } catch (error) {
       return refuse(String(error?.message ?? error));
     }
     if (this.#live.get(live.key) !== live) return refuse('this session is no longer running on the host', staged);
+    if (signal?.aborted) return refuse('submission cancelled before delivery', staged);
     if (live.cancellation) return refuse('a cancellation is still unsettled for this session', staged);
     if (kindOf(live.backendId) === 'acp' && (placement === 'followup' || placement === 'steer')) {
       if (live.queue.length > 0 || live.session.status !== 'idle') {
@@ -2013,7 +2078,7 @@ export class AgentHub {
       if (this.#onSessionEvent) {
         const info = { key: live.key, backendId: live.backendId, cwd: live.session?.cwd };
         for (const event of batch) {
-          try { this.#onSessionEvent(info, event); } catch {}
+          this.#notify(this.#onSessionEvent, info, event);
         }
       }
       if (batch.some(event => CONTEXT_MOVES.has(event.type))) this.#readContext(live);
@@ -2191,7 +2256,7 @@ export class AgentHub {
     this.#tellState(live, message);
     for (const client of live.clients) {
       if (this.#live.get(live.key) !== live) break;
-      client(message);
+      this.#notify(client, message);
     }
     // Prompt preparation may restore idle without a backend event; receipts observe it too.
     if (this.#idleMs === 0 && live.session.status === 'idle') this.#reap();
@@ -2278,13 +2343,13 @@ export class AgentHub {
     return {
       owns: key => !key.startsWith('dsh/'),
       agents,
-      open: async (backendId, cwd, sessionId, { mode, requesterKey } = {}) => {
+      open: async (backendId, cwd, sessionId, { mode, requesterKey, signal } = {}) => {
         const key = await this.start({
           backendId,
           target: { kind: sessionId ? 'resume' : 'create', cwd: cwd ?? process.cwd(), ...(sessionId ? { sessionId } : {}) },
           ...(mode ? { mode } : {}),
           waitForSlot: true,
-          requesterKey,
+          requesterKey, signal,
         });
         try {
           if (!sessionId) {
@@ -2297,18 +2362,18 @@ export class AgentHub {
         }
       },
       // Re-open an evicted/asleep `<backend>/<sessionId>` address rather than failing `send` on stale live keys.
-      resume: async (key, folder, fallbackCwd, requesterKey) => {
+      resume: async (key, folder, fallbackCwd, requesterKey, signal) => {
         const slash = key.indexOf('/');
         if (slash <= 0 || slash === key.length - 1) return undefined;
         const backendId = key.slice(0, slash), sessionId = key.slice(slash + 1);
         if (!(await agents()).some(({ id }) => id === backendId)) return undefined;
         const targetCwd = folder ?? this.#closedLogs.get(key)?.cwd ?? fallbackCwd ?? process.cwd();
         try {
-          const resumed = await this.start({ backendId, target: { kind: 'resume', sessionId, cwd: targetCwd }, waitForSlot: true, requesterKey });
+          const resumed = await this.start({ backendId, target: { kind: 'resume', sessionId, cwd: targetCwd }, waitForSlot: true, requesterKey, signal });
           setImmediate(() => unclaim(resumed));
           return resumed;
         } catch (error) {
-          if (error instanceof AgentError && error.code === 'too-many-sessions') throw error;
+          if (signal?.aborted || ['too-many-sessions', 'peer-slot-timeout'].includes(error?.code)) throw error;
           return undefined;
         }
       },
@@ -2380,7 +2445,7 @@ export class AgentHub {
     if (park) this.#peers?.parked(live.key); else this.#peers?.gone(live.key);
     live.feed.append({ type: 'host.closed', reason });
     this.node.feeds.delete(`s/${live.key}`);
-    for (const client of live.clients) client({ op: 'closed', key: live.key, reason });
+    for (const client of live.clients) this.#notify(client, { op: 'closed', key: live.key, reason });
     this.#notifySlot();
   }
 
@@ -2521,8 +2586,18 @@ export class AgentHub {
       && !this.#peers?.waiting?.(live.key));
   }
 
-  #waitForSlot() {
-    return new Promise(resolve => { this.#slotWaiters.add(resolve); });
+  #waitForSlot(signal) {
+    return new Promise(resolve => {
+      // Waking also releases the requester in #openWhenReady's finally.
+      // A cancelled waiter will fail before the next capacity check.
+      const wake = () => {
+        this.#slotWaiters.delete(wake);
+        signal.removeEventListener('abort', wake);
+        resolve();
+      };
+      this.#slotWaiters.add(wake);
+      signal.addEventListener('abort', wake, { once: true });
+    });
   }
 
   #notifySlot() {

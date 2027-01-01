@@ -2,7 +2,7 @@
 // 点开看全文,长按信封出复制/编辑/转发菜单。
 import 'package:dsh_client/dsh_client.dart';
 import 'package:dsh_app/l10n/l10n.dart';
-import 'package:dsh_app/state/companion_lane.dart' show companionPrompt;
+import 'package:dsh_app/state/companion_lane.dart' show companionPromptMarker;
 import 'package:dsh_app/ui/chat/widgets/long_text_envelope.dart';
 import 'package:dsh_app/ui/chat/widgets/user_bubble.dart';
 import 'package:dsh_app/ui/theme/app_theme.dart';
@@ -46,7 +46,7 @@ void main() {
 
   testWidgets('companion prompt and synthetic sources never fold as her letter', (tester) async {
     final summary = List.filled(6, '她:${'背景' * 80}').join('\n');
-    final prompt = companionPrompt(contextSummary: summary, text: '在吗');
+    final prompt = '$companionPromptMarker\n$summary\n她说:在吗';
     await tester.pumpWidget(_app(UserBubble(text: prompt)));
     expect(find.byType(LongTextEnvelope), findsNothing);
     expect(find.textContaining('我发的长文'), findsNothing);

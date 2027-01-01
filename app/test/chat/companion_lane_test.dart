@@ -11,6 +11,11 @@ void main() {
     expect(isCancelInterjection('停下'), isTrue);
     expect(isCancelInterjection('别做了'), isTrue);
     expect(isCancelInterjection('先停一下'), isTrue);
+    expect(isCancelInterjection('请先停下来，换个方案'), isTrue);
+    expect(isCancelInterjection('取消当前任务'), isTrue);
+    expect(isCancelInterjection('不要停下，继续做'), isFalse);
+    expect(isCancelInterjection('请解释“取消任务”会发生什么'), isFalse);
+    expect(isCancelInterjection('取消任务按钮改成红色'), isFalse);
     expect(isCancelInterjection('在吗'), isFalse);
     expect(isCancelInterjection('你发的6题我都已经问了，你去看日志吧'), isFalse);
     expect(isCancelInterjection('改成红色'), isFalse);

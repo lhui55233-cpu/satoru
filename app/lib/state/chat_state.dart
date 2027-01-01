@@ -15,6 +15,7 @@ import 'attachments.dart';
 import 'branch_origin_state.dart';
 import 'browser_agent_state.dart';
 import 'chat_error_text.dart';
+import 'chat_send_queue.dart';
 import 'companion_lane.dart';
 import 'connection_state.dart';
 import 'dsh_control_state.dart';
@@ -618,6 +619,7 @@ class ChatController extends Notifier<ChatState> {
   var _stopAttempt = 0;
   Object _listenOwner = Object();
   Object _syncScope = Object();
+  ChatSendQueue _sendQueue = ChatSendQueue();
   SessionFollowEpoch? _followEpoch;
   MuxGeneration? _snapshotGeneration;
   SessionSnapshotEvent? _followSnapshot;
@@ -769,6 +771,7 @@ class ChatController extends Notifier<ChatState> {
     _delivering.clear();
     _synchronized = false;
     _syncScope = Object();
+    _sendQueue = ChatSendQueue();
     _resyncFuture = null;
     _resyncOwner = null;
     // Kept a minute after the last screen leaves (a quick switch back reuses
@@ -954,6 +957,7 @@ class ChatController extends Notifier<ChatState> {
     _followEpoch?.retire();
     _followEpoch = epoch;
     _syncScope = Object();
+    _sendQueue = ChatSendQueue();
     _historyRead = null;
     _synchronized = false;
     if (_syncReady.isCompleted) _syncReady = Completer<bool>();
@@ -1833,6 +1837,32 @@ class ChatController extends Notifier<ChatState> {
     List<DraftAttachment> attachments = const [],
     SendMode mode = SendMode.now,
     bool verbatim = false,
+    String? originalRequestId,
+    Future<bool> Function(String requestId)? beforeDeliver,
+    bool Function()? deliveryAllowed,
+  }) {
+    final owner = ref;
+    final queue = _sendQueue;
+    final client = _client;
+    return queue.run(() async {
+      if (!owner.mounted || queue != _sendQueue || client != _client) return false;
+      return _sendInOrder(
+        text,
+        attachments: attachments,
+        mode: mode,
+        verbatim: verbatim,
+        originalRequestId: originalRequestId,
+        beforeDeliver: beforeDeliver,
+        deliveryAllowed: deliveryAllowed,
+      );
+    });
+  }
+
+  Future<bool> _sendInOrder(
+    String text, {
+    required List<DraftAttachment> attachments,
+    required SendMode mode,
+    required bool verbatim,
     String? originalRequestId,
     Future<bool> Function(String requestId)? beforeDeliver,
     bool Function()? deliveryAllowed,

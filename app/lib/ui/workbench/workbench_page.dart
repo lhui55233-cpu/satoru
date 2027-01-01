@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../state/agent_live_state.dart';
 import '../../state/work_accounts.dart';
 import '../../state/workbench.dart';
+import '../remote/agent_live_card.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import 'work_accounts_page.dart';
@@ -15,6 +17,7 @@ class WorkbenchPage extends ConsumerWidget {
   const WorkbenchPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final live = ref.watch(workbenchLiveProvider);
     final tasks = ref.watch(workbenchProvider).value ?? const <WorkTask>[];
     final accounts = ref.watch(workAccountsProvider).value ?? const <WorkAccount>[];
     final running = workbenchByStatus(tasks, WorkTaskStatus.running).length;
@@ -62,6 +65,16 @@ class WorkbenchPage extends ConsumerWidget {
                   subtitle: auto == 0 ? '自动唤醒 / 自动刷新 / MFA 开关' : '$auto 个账号已开自动化或 MFA',
                   onTap: () => push(const WorkAutomationPage()),
                 ),
+                if (live.hasError)
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(agentLiveProvider),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('实时会话同步失败，点击重试'),
+                  )
+                else if (live.value case final sessions? when sessions.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  AgentLiveCard(live: sessions, labelOf: (id) => id),
+                ],
               ],
             ),
           ),

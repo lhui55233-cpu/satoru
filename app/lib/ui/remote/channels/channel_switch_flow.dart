@@ -10,7 +10,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
+import '../../../state/agent_backends_scan_state.dart' show agentBackendsConnectionProvider;
 import '../../../state/agent_channel_switch.dart';
+import '../../../state/agent_live_state.dart' show needsAgentEndConfirmation;
 import '../../common/app_dialog.dart';
 import '../agent_live_card.dart' show confirmEndAgentSessions;
 
@@ -27,6 +29,8 @@ Future<bool> switchChannelWithNotice(
   final l10n = context.l10n;
   final messenger = ScaffoldMessenger.maybeOf(context);
   void say(String text) => messenger?.showSnackBar(SnackBar(content: Text(text)));
+  final connection = ref.read(agentBackendsConnectionProvider);
+  bool sameHost() => identical(connection, ref.read(agentBackendsConnectionProvider));
   final ModelChannelUseResult result;
   try {
     result = await switchAgentChannel(ref, backend: backend, channel: channel, current: current);
@@ -40,6 +44,7 @@ Future<bool> switchChannelWithNotice(
     say(l10n.channelSwitchedHot(name));
     return true;
   }
+  if (!context.mounted || !sameHost()) return true;
   List<AgentLiveSession> live;
   try {
     live = result.restartRequired ? await agentLiveSessionsOf(ref, backend) : const [];
@@ -47,7 +52,7 @@ Future<bool> switchChannelWithNotice(
     // Not known what runs: the switch stands, for new chats.
     live = const [];
   }
-  if (live.isEmpty || !context.mounted) {
+  if (live.isEmpty || !context.mounted || !sameHost()) {
     say(l10n.channelSwitchedNewChats(name));
     return true;
   }
@@ -62,12 +67,14 @@ Future<bool> switchChannelWithNotice(
       ],
     ),
   );
-  if (restart != true || !context.mounted) {
+  if (restart != true || !context.mounted || !sameHost()) {
     say(l10n.channelSwitchedNewChats(name));
     return true;
   }
-  final working = live.any((session) => session.status == 'running');
-  if (!await confirmEndAgentSessions(context, count: live.length, working: working) || !context.mounted) {
+  final working = needsAgentEndConfirmation(live);
+  if (!await confirmEndAgentSessions(context, count: live.length, working: working) ||
+      !context.mounted ||
+      !sameHost()) {
     say(l10n.channelSwitchedNewChats(name));
     return true;
   }

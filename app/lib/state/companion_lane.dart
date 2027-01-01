@@ -22,7 +22,12 @@ bool isCompanionPrompt(String text) =>
 bool isCompanionInternalText(String text) => isCompanionInject(text) || isCompanionPrompt(text);
 
 final _cancelPattern = RegExp(r'^(停|停下|停下来|别做了|不要做了|取消|算了别|先停|stop\b|cancel\b)[吧呀啊。！!？?\s]*$', caseSensitive: false);
-final _cancelPhrase = RegExp(r'(停下|别做了|不要做了|取消(这个|当前|任务)|先停一下|停掉这个任务)');
+// A quoted control label or “不要停下” is ordinary input. Only a direct
+// request at a clause boundary should interrupt the active turn.
+final _cancelPhrase = RegExp(
+  r'(?:^|[，,。！!；;\n])\s*(?:麻烦|请)?你?先?(?:停下(?:来)?|停一下|别做了|不要做了|取消(?:这个|当前)?任务|取消这个|停掉这个任务)'
+  r'[吧呀啊]*(?=$|[，,。！!；;\s])',
+);
 
 /// 生成中普通发送里唯一离开 steer 的情形:明确叫停。
 bool isCancelInterjection(String text) {

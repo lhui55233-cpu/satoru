@@ -121,6 +121,10 @@ export function createAgentRoutes({ send, getHub }) {
 /** One client's channel: its attachments end with the socket, the sessions do not. */
 export function serve(connection, hub) {
   const attached = new Map();
+  // Wait for the previous write's receipt, never for the end of its turn.
+  // Cancellation, approvals and attachment ownership must remain independent.
+  const writes = new Map();
+  const ordered = new Set(['submit', 'model', 'mode', 'effort', 'rename', 'goal', 'compact', 'init']);
   const catalogStop = new AbortController();
   // Per key, the newest attach still waiting for capabilities: a later
   // attach, detach or close supersedes it.
@@ -179,8 +183,16 @@ export function serve(connection, hub) {
     } };
   };
 
+  const commands = createAgentCommands(hub, { attach, push, catalog });
   const ops = {
-    ...createAgentCommands(hub, { attach, push, catalog }),
+    ...commands,
+    'close-all'(message) {
+      const backend = str(message.backend, 128);
+      for (const key of writes.keys()) {
+        if (message.backend === undefined || (backend && key.startsWith(backend + '/'))) writes.delete(key);
+      }
+      return commands['close-all'](message);
+    },
     link(message) {
       const peer = str(message.node, 64);
       if (!peer) throw new AgentError('bad-request', 'node is required');
@@ -198,6 +210,7 @@ export function serve(connection, hub) {
       const key = str(message.key, 1024) ?? '';
       attaching.delete(key);
       attached.delete(key);
+      writes.delete(key);
       await hub.close(key);
       return {};
     },
@@ -218,7 +231,21 @@ export function serve(connection, hub) {
       push({ id, ok: false, error: { code: 'unknown-op', message: `unknown op ${String(message?.op)}` } });
       return;
     }
+    const key = ordered.has(message.op) && str(message.key, 1024);
+    let write;
+    if (key) {
+      write = writes.get(key) ?? {};
+      writes.set(key, write);
+    }
+    const previous = write?.tail;
+    let release;
+    const tail = write && (write.tail = new Promise(resolve => { release = resolve; }));
     try {
+      if (previous) {
+        await previous;
+        if (closed) return;
+        if (writes.get(key) !== write) throw new AgentError('not-live', 'session was closed');
+      }
       const result = await op(message);
       const snapshot = result?.[SNAPSHOT];
       if (snapshot && !snapshot.current()) throw cancelled();
@@ -226,10 +253,16 @@ export function serve(connection, hub) {
       snapshot?.release();
     } catch (error) {
       push({ id, ok: false, error: { code: error instanceof AgentError ? error.code : 'failed', message: String(error?.message ?? error) } });
+    } finally {
+      if (write) {
+        if (writes.get(key) === write && write.tail === tail) writes.delete(key);
+        release();
+      }
     }
   });
   connection.once('close', () => {
     closed = true;
+    writes.clear();
     link?.down();
     catalogStop.abort();
     for (const attachment of attached.values()) attachment.detach();

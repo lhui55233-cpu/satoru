@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:dsh_app/l10n/l10n.dart';
+import 'package:dsh_app/state/agent_live_state.dart';
 import 'package:dsh_app/state/work_accounts.dart';
 import 'package:dsh_app/state/workbench.dart';
 import 'package:dsh_app/ui/theme/app_theme.dart';
@@ -102,6 +103,7 @@ void main() {
         overrides: [
           workAccountsProvider.overrideWith(() => _FakeAccounts(accounts)),
           workbenchProvider.overrideWith(() => _FakeTasks(tasks)),
+          workbenchLiveProvider.overrideWith((ref) => const AsyncData([])),
           workGatewayKeyProvider.overrideWith((ref) async => ''),
         ],
         child: MaterialApp(

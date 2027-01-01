@@ -8,6 +8,23 @@ import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'agent_backend_state.dart';
+import 'notify_state.dart' show appForegroundProvider;
+
+bool needsAgentEndConfirmation(Iterable<AgentLiveSession> sessions) =>
+    sessions.any((session) => session.status == 'running' || session.status == 'requires-action');
+
+/// Another client can start a turn or answer an approval without a local
+/// chat event. Refresh after a completed read, only while the workbench is visible.
+final workbenchLiveProvider = Provider.autoDispose<AsyncValue<List<AgentLiveSession>>>((ref) {
+  if (!ref.watch(appForegroundProvider)) return const AsyncData([]);
+  final live = ref.watch(agentLiveProvider);
+  if (!live.isLoading && ref.watch(agentBackendsConnectionProvider)?.client.canReachAgentBackends == true) {
+    final timer = Timer(const Duration(seconds: 5), () => ref.invalidate(agentLiveProvider));
+    ref.onDispose(timer.cancel);
+  }
+  // A new dependency can be a different Host. Never expose its predecessor's end buttons.
+  return live.isReloading ? const AsyncLoading() : live;
+});
 
 /// The agent sessions alive on the active Host. Read without detecting any
 /// agent (detecting one may start it), so it is cheap to ask again; watched
@@ -16,7 +33,7 @@ final agentLiveProvider = FutureProvider.autoDispose<List<AgentLiveSession>>((re
   final connection = ref.watch(agentBackendsConnectionProvider);
   if (connection == null || !connection.client.canReachAgentBackends) return const [];
   // A turn starting or ending here changes a row.
-  ref.watch(agentChatProvider.select((v) => (v.session?.key, v.running)));
+  ref.watch(agentChatProvider.select((v) => (v.session?.key, v.transcript.status)));
   return (await connection.client.agentBackends(only: const [])).live;
 });
 

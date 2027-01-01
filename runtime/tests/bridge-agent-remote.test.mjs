@@ -176,13 +176,17 @@ test('disposing borrowed HTTP routes does not dispose the plugin lifetime hub', 
 
 test('Remote image reads only a registered session reference and returns exact bytes', async () => {
   const { hub, remote } = await fixture(), view = await opened(remote), abort = new AbortController();
+  let readSignal;
   const requests = [], bytes = Uint8Array.of(1, 3, 5, 7);
   hub.image = (key, id) => {
     requests.push([key, id]);
-    return { bytes: bytes.byteLength, async read(signal) { assert.equal(signal, abort.signal); return bytes; } };
+    return { bytes: bytes.byteLength, async read(signal) { readSignal = signal; return bytes; } };
   };
   assert.deepEqual(await remote.image({ key: view.key, id: 'registered-image', path: '/must-not-be-read' }, abort.signal),
     { base64: Buffer.from(bytes).toString('base64') });
+  assert.equal(readSignal.aborted, false);
+  abort.abort();
+  assert.equal(readSignal.aborted, true);
   assert.deepEqual(requests, [[view.key, 'registered-image']]);
   assert.equal(hub.submissions.length, 0);
   assert.deepEqual(hub.closes, []);
