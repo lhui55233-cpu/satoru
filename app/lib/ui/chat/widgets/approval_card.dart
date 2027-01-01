@@ -6,11 +6,14 @@
 
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../feel/feel.dart';
 import '../../../l10n/host_text.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/approval_policy.dart';
+import '../../../state/main_session_state.dart' show mainSessionProvider;
+import '../../../state/side_chat_state.dart' show SideChatStatus, sideChatLinksProvider;
 import '../../common/fluid_bits.dart';
 import '../../common/risk_notice.dart';
 import '../../theme/app_icons.dart';
@@ -63,7 +66,7 @@ String formatAllowAlwaysLabel(L10n l10n, String? rawLabel) {
 /// │           本对话都允许           │  更宽的授权降为文字按钮,避免误触
 /// └──────────────────────────────────┘
 /// ```
-class ApprovalCard extends StatefulWidget {
+class ApprovalCard extends ConsumerStatefulWidget {
   const ApprovalCard({
     super.key,
     required this.request,
@@ -96,12 +99,12 @@ class ApprovalCard extends StatefulWidget {
   final ToolView? view;
 
   @override
-  State<ApprovalCard> createState() => _ApprovalCardState();
+  ConsumerState<ApprovalCard> createState() => _ApprovalCardState();
 }
 
 enum _ApprovalBusy { reject, allowOnce, allowAlways, allowForSession, grant }
 
-class _ApprovalCardState extends State<ApprovalCard> {
+class _ApprovalCardState extends ConsumerState<ApprovalCard> {
   _ApprovalBusy? _busy;
 
   Future<void> _respond(ApprovalDecision decision) async {
@@ -166,7 +169,7 @@ class _ApprovalCardState extends State<ApprovalCard> {
     if (mounted) setState(() => _busy = null);
   }
 
-  /// 删对话、关引擎永远逐次;开旁聊、装插件、整任务同任务一次放行,
+  /// 删对话、关引擎永远逐次;装插件、整任务、改名、切对话逐次弹卡,
   /// 不给时长免问,换任务重新弹卡。动作读不到时也不给。
   bool get _grantable {
     if (!_isDshControl || widget.onGrantDshControl == null) return false;
@@ -174,7 +177,18 @@ class _ApprovalCardState extends State<ApprovalCard> {
     // 浏览器动作不给时长免问:放行只覆盖同一次浏览器会话,卡上已写清。
     return action != null &&
         !action.startsWith('browser_') &&
-        !const {'delete_session', 'stop_engine', 'create_session', 'install_plugin', 'task'}.contains(action);
+        !const {
+          'delete_session',
+          'stop_engine',
+          'create_session',
+          'install_plugin',
+          'task',
+          'rename_session',
+          'switch_session',
+          'set_engine_setting',
+          'set_plugin_config',
+          'set_shell_setting',
+        }.contains(action);
   }
 
   Future<void> _grant(Duration duration) async {
@@ -203,6 +217,19 @@ class _ApprovalCardState extends State<ApprovalCard> {
 
   String? _reason(String locale) =>
       localizedHostText(widget.request.displayReason, locale: locale, fallback: widget.request.reason);
+
+  /// 开旁聊防重复:同主对话下已有同名 running 旁聊,卡上标注,她批准才再开。
+  String? get _duplicateSideChatNote {
+    if (!_isDshControl || widget.view?.arg('action') != 'create_session') return null;
+    final title = widget.view?.arg('title');
+    if (title == null || title.isEmpty) return null;
+    final parents = {widget.request.sessionId, ref.watch(mainSessionProvider)};
+    final dup = ref
+        .watch(sideChatLinksProvider)
+        .values
+        .any((l) => l.title == title && l.status == SideChatStatus.running && parents.contains(l.parentId));
+    return dup ? '已有同名旁聊「$title」在跑，批准会再开一个。' : null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +266,14 @@ class _ApprovalCardState extends State<ApprovalCard> {
               ],
               if (reason != null && reason.trim().isNotEmpty) ...[
                 Text(reason.trim(), style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant)),
+                const SizedBox(height: 4),
+              ],
+              if (_duplicateSideChatNote case final note?) ...[
+                Text(
+                  note,
+                  key: const ValueKey('approval-duplicate-side-chat'),
+                  style: theme.textTheme.bodyMedium?.copyWith(color: dsh.warning, fontWeight: FontWeight.w700),
+                ),
                 const SizedBox(height: 4),
               ],
               const SizedBox(height: 16),

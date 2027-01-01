@@ -18,6 +18,7 @@ import '../../state/browser_agent_state.dart';
 import '../theme/app_icons.dart';
 import 'browser_accounts.dart';
 import 'browser_current.dart';
+import 'browser_fingerprint.dart';
 import 'web_view_guard.dart';
 
 /// AI 读页的正文上限:够判断页面,又不把整站塞进上下文;结果里明说。
@@ -171,6 +172,11 @@ abstract final class BrowserAgent {
     );
     _guard = guard;
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted).catchError((_) {});
+    // 后台页与手动页同一环境同一指纹,别让 AI 操作时露真实设备。
+    final fingerprint = BrowserFingerprint.forAccount(account);
+    if (fingerprint != null) {
+      await controller.setUserAgent(fingerprint.userAgent).catchError((_) {});
+    }
     final id = WebViewGuard.identifierOf(controller);
     if (id != null) await WebProfileChannel.setProfile(id, account.profileName);
     await controller
@@ -185,6 +191,9 @@ abstract final class BrowserAgent {
             },
             onPageStarted: (url) {
               if (generation != _generation) return;
+              if (fingerprint != null) {
+                unawaited(controller.runJavaScript(fingerprint.script).catchError((_) {}));
+              }
               _loadStarted = true;
               final uri = Uri.tryParse(url);
               if (uri != null) _current = uri;

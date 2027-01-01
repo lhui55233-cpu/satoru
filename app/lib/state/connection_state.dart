@@ -151,13 +151,15 @@ class LocalConnectionController extends AsyncNotifier<HostConnection?> {
         unawaited(client.clearProviderKey().catchError((_) {}));
       }
     });
-    final apiKey = r.read(settingsProvider).apiKey;
-    if (apiKey.isNotEmpty) await _pushKey(client, apiKey);
-    if (!r.mounted) return null;
     if (readyFailure case final failure?) Error.throwWithStackTrace(failure.$1, failure.$2);
     final connection = HostConnection(client: client, isLocal: true);
-    // HTTP is usable now; keep build pending so ready failures retain Riverpod's retry policy.
+    // HTTP is usable now; publish before syncing the saved key so the session
+    // list and the open chat start loading at once after an engine restart
+    // instead of waiting behind a credential RPC. Keep build pending so
+    // ready failures retain Riverpod's retry policy.
     state = AsyncData(connection);
+    final apiKey = r.read(settingsProvider).apiKey;
+    if (apiKey.isNotEmpty) unawaited(_pushKey(client, apiKey));
     await ready;
     if (!r.mounted) return null;
     // Custom providers' keys kept on the phone go back in where the engine

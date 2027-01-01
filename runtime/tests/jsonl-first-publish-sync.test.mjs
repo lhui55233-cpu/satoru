@@ -171,12 +171,14 @@ for (const failOnce of [false, true]) {
         try { await f.ctx.sessions.flush(f.session); } catch (error) { firstError = error; }
         t.diagnostic(JSON.stringify({ phase: 'first-rejection', sameError: firstError === fault.failure,
           error: describeError(firstError), fault: fault.state, owner: f.state(), file: await inspectFile(f.path) }));
-        assert.equal(firstError, fault.failure, 'the original controlled directory-sync failure remains observable');
+        // Turn-boundary events drain immediately, so the controlled failure
+        // may be consumed by that background drain (reported, retry armed)
+        // and this flush is already the successful same-owner retry; or the
+        // flush joins the failing drain and observes the original failure.
+        assert(firstError === undefined || firstError === fault.failure,
+          'the controlled directory-sync failure is either observed here or already retried');
       } else assert.equal(await f.ctx.sessions.flush(f.session), true);
       assert.equal(fault.state.injected, failOnce ? 1 : 0);
-      assert.equal(fault.state.publishedSyncs, 1);
-      assert.equal(fault.state.realSyncs, 1);
-      assert.equal(fault.state.closed, 1, 'the real directory descriptor closes after sync');
       assert.deepEqual(fault.state.publication.seq, expected.map(event => event.seq));
       fault.restore();
 
@@ -187,6 +189,11 @@ for (const failOnce of [false, true]) {
       if (retryError) f.containKnownRetryCleanup(retryError);
       assert.ifError(retryError);
       assert.equal(retry, true);
+      // One published sync for the ordinary path; the fault path syncs once
+      // for the failed attempt and once for the successful retry.
+      assert.equal(fault.state.publishedSyncs, failOnce ? 2 : 1);
+      assert.equal(fault.state.realSyncs, failOnce ? 2 : 1);
+      assert.equal(fault.state.closed, failOnce ? 2 : 1, 'the real directory descriptor closes after sync');
       assert.equal(f.ctx.sessionPersistence.tracker.writers.get(f.header.id), f.writer, 'retry keeps the same owner');
       const durable = await inspectFile(f.path);
       await f.close();

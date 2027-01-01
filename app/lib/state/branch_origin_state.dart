@@ -49,33 +49,62 @@ class BranchOriginLinksController extends Notifier<Map<String, String>> {
   static const maxLinks = 500;
 
   bool _loaded = false;
+  Future<void>? _loading;
+
+  /// Saves run one at a time behind the load: a record made before the
+  /// archive arrived must not overwrite it with only the new link, or
+  /// every older branch loses its parent evidence at once.
+  Future<void> _saving = Future.value();
+
+  /// The archive could not be read or decoded. Unreadable text is copied
+  /// aside before the first overwrite; an unread archive is read again
+  /// before saving, so records this session never saw are not replaced.
+  String? _unreadRaw;
+  bool _unreadArchive = false;
+  bool _dirty = false;
 
   @override
   Map<String, String> build() {
-    unawaited(_load());
+    _loading ??= _load();
     return const {};
   }
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!ref.mounted || _loaded) return;
+    if (_loaded) return;
     _loaded = true;
-    final raw = prefs.getString(_prefsKey);
-    if (raw == null) return;
+    String? raw;
+    try {
+      raw = (await SharedPreferences.getInstance()).getString(_prefsKey);
+    } catch (_) {
+      _unreadArchive = true;
+      return;
+    }
+    if (raw == null || !ref.mounted) return;
+    final links = _decode(raw);
+    if (links == null) {
+      // 存档坏了就当没有关系,分支本身还在,不猜;原文留待首次覆盖前备份。
+      _unreadRaw = raw;
+      return;
+    }
+    // 加载完成前刚分叉记下的关系不被旧存档盖掉。
+    state = _bounded({...links, ...state});
+  }
+
+  Map<String, String>? _decode(String raw) {
     try {
       final decoded = jsonDecode(raw);
-      if (decoded is! Map) return;
-      final links = <String, String>{};
-      for (final entry in decoded.entries) {
-        final child = entry.key, parent = entry.value;
-        if (child is String && parent is String && child.isNotEmpty && parent.isNotEmpty && child != parent) {
-          links[child] = parent;
-        }
-      }
-      // 加载完成前刚分叉记下的关系不被旧存档盖掉。
-      state = _bounded({...links, ...state});
+      if (decoded is! Map) return null;
+      return {
+        for (final entry in decoded.entries)
+          if (entry.key is String &&
+              entry.value is String &&
+              (entry.key as String).isNotEmpty &&
+              (entry.value as String).isNotEmpty &&
+              entry.key != entry.value)
+            entry.key as String: entry.value as String,
+      };
     } on FormatException {
-      // 存档坏了就当没有关系,分支本身还在,不猜。
+      return null;
     }
   }
 
@@ -88,7 +117,7 @@ class BranchOriginLinksController extends Notifier<Map<String, String>> {
     final next = {...state}..remove(childId);
     next[childId] = parentId;
     state = _bounded(next);
-    unawaited(_save());
+    _queueSave();
   }
 
   /// 对话删除时顺带清:被删的是分支就清它的记录,被删的是原对话就清
@@ -99,9 +128,9 @@ class BranchOriginLinksController extends Notifier<Map<String, String>> {
       for (final entry in state.entries)
         if (!sessionIds.contains(entry.key) && !sessionIds.contains(entry.value)) entry.key: entry.value,
     };
-    if (next.length == state.length) return;
+    if (next.length == state.length && !_dirty) return;
     state = next;
-    unawaited(_save());
+    _queueSave();
   }
 
   Map<String, String> _bounded(Map<String, String> links) {
@@ -109,9 +138,40 @@ class BranchOriginLinksController extends Notifier<Map<String, String>> {
     return Map.fromEntries(links.entries.skip(links.length - maxLinks));
   }
 
+  void _queueSave() {
+    _saving = _saving.then((_) => _save());
+    unawaited(_saving);
+  }
+
+  /// One write attempt plus one retry; a failure stays dirty and the next
+  /// record/forget rewrites the whole map, so it heals instead of leaving
+  /// branches parentless after a restart. Never throws into callers.
   Future<void> _save() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_prefsKey, jsonEncode(state));
+    await _loading;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (_unreadArchive) {
+          final raw = prefs.getString(_prefsKey);
+          final links = raw == null ? null : _decode(raw);
+          if (raw != null && links == null) _unreadRaw = raw;
+          if (links != null && ref.mounted) state = _bounded({...links, ...state});
+          _unreadArchive = false;
+        }
+        final unread = _unreadRaw;
+        if (unread != null) {
+          if (!await prefs.setString('$_prefsKey.unread-backup', unread)) continue;
+          _unreadRaw = null;
+        }
+        if (await prefs.setString(_prefsKey, jsonEncode(state))) {
+          _dirty = false;
+          return;
+        }
+      } catch (_) {
+        // 落盘失败留脏标记,下次记录时整表重写。
+      }
+    }
+    _dirty = true;
   }
 }
 

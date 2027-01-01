@@ -97,4 +97,35 @@ void main() {
     expect(resolveBranchParentId(localParentId: 'origin', knownSessionIds: null), 'origin');
     expect(resolveBranchParentId(engineParentId: 'main', knownSessionIds: null), 'main');
   });
+
+  test('加载未完成就记新分支:旧存档不被只含新记录的写覆盖', () async {
+    SharedPreferences.setMockInitialValues({'branch_origin_links_v1': '{"old-branch":"origin"}'});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final links = container.read(branchOriginLinksProvider.notifier);
+    // 不等加载完成立刻记一条(冷启动马上分叉)。
+    links.record(childId: 'new-branch', parentId: 'origin');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(links.parentOf('old-branch'), 'origin');
+    expect(links.parentOf('new-branch'), 'origin');
+
+    final fresh = ProviderContainer();
+    addTearDown(fresh.dispose);
+    final restored = fresh.read(branchOriginLinksProvider.notifier);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(restored.parentOf('old-branch'), 'origin');
+    expect(restored.parentOf('new-branch'), 'origin');
+  });
+
+  test('存档损坏:覆盖前先备份原文,新记录照常落盘', () async {
+    SharedPreferences.setMockInitialValues({'branch_origin_links_v1': '{broken'});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final links = container.read(branchOriginLinksProvider.notifier);
+    links.record(childId: 'branch1', parentId: 'origin');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('branch_origin_links_v1.unread-backup'), '{broken');
+    expect(prefs.getString('branch_origin_links_v1'), contains('branch1'));
+  });
 }

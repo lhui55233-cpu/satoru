@@ -91,7 +91,7 @@ export function mountReadWeb(ctx, { skips = () => false, store = createReadWebSt
                 reason: REASON_ZH,
                 displayReason: { en: REASON_EN, zh: REASON_ZH },
                 signal: exec.signal,
-              }, () => 'unavailable');
+              }, () => Promise.resolve('unavailable'));
               if (decision !== 'allowed-once') {
                 throw new Error('用户没有授权,没读当前页');
               }

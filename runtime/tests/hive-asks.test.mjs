@@ -281,3 +281,14 @@ test('DSH on a phone: a subagent, the companion and a host nobody else is on pas
   assert.equal(await alone.ctx.waterfall('approval/request', { agent: alone.agent('s1'), toolName: 'x', signal: new AbortController().signal }, () => 'unavailable'), 'rejected');
   assert.deepEqual(dsh.driver.sessions(), [{ key: 'dsh/s1', agent: 'dsh', label: 'DSH', title: null, cwd: '/phone', busy: true, mode: 'default' }], 'no asks field without asks');
 });
+
+test('DSH on a phone: synchronous downstream and fallback answers settle the held request', async () => {
+  const p = phone(), agent = p.agent('s1');
+  p.ctx.on('approval/request', () => 'allowed-once');
+  assert.equal(await p.ctx.waterfall('approval/request', { agent, toolName: 'dsh_control', signal: new AbortController().signal }, () => 'unavailable'), 'allowed-once');
+  assert.deepEqual(await p.asks(), []);
+
+  const bare = phone(), bareAgent = bare.agent('s2');
+  assert.equal(await bare.ctx.waterfall('approval/request', { agent: bareAgent, toolName: 'dsh_control', signal: new AbortController().signal }, () => 'unavailable'), 'unavailable');
+  assert.deepEqual(await bare.asks(), []);
+});

@@ -531,6 +531,11 @@ class _SelectTextSheetState extends State<_SelectTextSheet> {
 }
 
 /// 删除一条消息的确认:引擎历史删不掉单条,删除是本地隐藏,明说。
+/// [removesContext] 为假(外部 Agent 对话,没有上下文过滤登记)时不谎称
+/// AI 不再读它,只说界面消失。
 /// 文案中文硬编码(l10n 生成器不在快照里,同新对话设置先例)。
-Future<bool> confirmDeleteMessage(BuildContext context) =>
-    confirmDelete(context, title: '删除这条消息？', body: '只从这台设备上移除，重启也不会回来。引擎里的对话记录还在，AI 仍能看到它。');
+Future<bool> confirmDeleteMessage(BuildContext context, {bool removesContext = true}) => confirmDelete(
+  context,
+  title: '删除这条消息？',
+  body: removesContext ? '界面消失，重启也不会回来，AI 上下文也不再读它。删错可以撤回。' : '只从这台设备的界面移除，重启也不会回来；对方 Agent 那边仍记得。删错可以撤回。',
+);

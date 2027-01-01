@@ -49,9 +49,10 @@ const _firstTextIn = Duration(milliseconds: 200);
 ///                    ↻ 重新回答同此)
 /// ```
 ///
-/// ⇪ 和菜单里的「分享」打开同一个分享面板。⋯:消息菜单(复制 / 选择文字 / 引用 /
-/// 分享 / 本轮轨迹 / 重新回答 / 从这里分叉)。旧回复没有操作行,正文长按就地
-/// 选字([MessageSelection]),选区上的「更多」打开同一个菜单。
+/// ⋯:消息菜单只放外面没有的(选择文字 / 翻译 / 引用 / 转发等),复制 / 分享 /
+/// 朗读 / 分叉 / 重新回答 / 轨迹已在操作行与脚注,不重复。旧回复没有操作行,正文下方
+/// 小三点进同一个菜单;正文长按就地选字([MessageSelection]),选区上的
+/// 「更多」也打开同一个菜单。
 class AssistantMessage extends StatefulWidget {
   const AssistantMessage({
     super.key,
@@ -70,6 +71,8 @@ class AssistantMessage extends StatefulWidget {
     this.stamp,
     this.bubble = false,
     this.onDelete,
+    this.onEdit,
+    this.deleteRemovesContext = true,
   });
 
   final AssistantChatItem item;
@@ -109,6 +112,9 @@ class AssistantMessage extends StatefulWidget {
   /// opens [stamp].
   final VoidCallback? onTap;
 
+  /// 编辑这条 AI 消息(原地改、落盘);null 不给编辑。
+  final VoidCallback? onEdit;
+
   /// The line under the text that a tap opens (when it was answered, by which
   /// model), above the actions.
   final Widget? stamp;
@@ -118,6 +124,9 @@ class AssistantMessage extends StatefulWidget {
 
   /// 「删除」:本地隐藏这条回复;null = 还没落盘(生成中)或只读场合,不给删。
   final VoidCallback? onDelete;
+
+  /// 删除确认里能不能说「AI 上下文也不再读它」;外部 Agent 对话为假。
+  final bool deleteRemovesContext;
 
   @override
   State<AssistantMessage> createState() => _AssistantMessageState();
@@ -290,8 +299,20 @@ class _AssistantMessageState extends State<AssistantMessage> {
               child: textAfterThinking ? _FirstTextIn(child: _markdown(text, streaming)) : _markdown(text, streaming),
             ),
           ),
-        if (item.interrupted) const _InterruptedMark(),
+        // Resumed streaming can still carry the old interrupted flag;
+        // the mark belongs only to a terminal reply, never live text.
+        if (item.interrupted && !streaming) const _InterruptedMark(),
         ?widget.stamp,
+        // 旧回复没有操作行:正文下方小三点进同一套菜单(复制/转发/删除…)。
+        // 最后一轮已有操作行的 ⋯,不叠第二个;生成中、只读场合不露。
+        if (!widget.showActions &&
+            !streaming &&
+            text.isNotEmpty &&
+            (widget.onForward != null || widget.onDelete != null))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: MessageMoreButton(onTap: () => _menu(text)),
+          ),
         // 一轮结束时和输入条上的胶囊同一节奏展开:胶囊收回多少,这里长出
         // 多少,回答不会先被顶上去再落回来。打开对话时已结束的轮直接展开。
         ExpandReveal(
@@ -470,17 +491,21 @@ class _AssistantMessageState extends State<AssistantMessage> {
       // Plugins' items for this reply, under each plugin's name.
       extra: nativeMessageMenuGroups(context, widget.item, text: markdown),
       actions: [
-        MessageAction.copy,
+        if (widget.onEdit != null && !widget.item.streaming) MessageAction.edit,
+        // 操作行在外面时,复制/分享/朗读/分叉/重新回答与轨迹脚注不进菜单;
+        // 旧回复没有操作行,这些只能从菜单进,保留。
+        if (!widget.showActions) MessageAction.copy,
         MessageAction.selectText,
         MessageAction.translate,
         if (onQuote != null) MessageAction.quote,
         if (widget.onForward != null && !widget.item.streaming) MessageAction.forward,
-        MessageAction.share,
-        if (!isDesktop) MessageAction.readAloud,
+        if (!widget.showActions) MessageAction.share,
+        if (!widget.showActions && !isDesktop) MessageAction.readAloud,
         if (widget.onSecondLook != null) MessageAction.secondLook,
-        if (widget.onTurnDetail != null) MessageAction.turnDetail,
-        if (onRegenerate != null && !widget.regenerating) MessageAction.regenerate,
-        if (onBranch != null && !widget.branching) MessageAction.branch,
+        if (widget.onTurnDetail != null && !(widget.showActions && widget.footnote != null))
+          MessageAction.turnDetail,
+        if (!widget.showActions && onRegenerate != null && !widget.regenerating) MessageAction.regenerate,
+        if (!widget.showActions && onBranch != null && !widget.branching) MessageAction.branch,
         if (widget.onDelete != null) MessageAction.delete,
       ],
     );
@@ -509,9 +534,11 @@ class _AssistantMessageState extends State<AssistantMessage> {
       case MessageAction.branch:
         onBranch?.call();
       case MessageAction.edit:
-        break;
+        widget.onEdit?.call();
       case MessageAction.delete:
-        if (await confirmDeleteMessage(context)) widget.onDelete?.call();
+        if (await confirmDeleteMessage(context, removesContext: widget.deleteRemovesContext)) {
+          widget.onDelete?.call();
+        }
     }
   }
 }

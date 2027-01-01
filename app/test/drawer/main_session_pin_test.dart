@@ -2,17 +2,37 @@
 // 多选/只读回列表最前;Chat/Work 都露面;状态筛选符合条件时排第一。
 import 'package:dsh_app/state/chat_mode.dart';
 import 'package:dsh_app/state/drawer_view_state.dart';
+import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/main_session_state.dart';
+import 'package:dsh_app/state/reply_versions_state.dart';
+import 'package:dsh_app/state/sessions_state.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:dsh_client/dsh_client.dart' show SessionProjections, SessionSummary;
 import 'package:flutter_test/flutter_test.dart';
 
-SessionSummary session(String id, DateTime updatedAt, {String? preset, bool running = false}) => SessionSummary(
-  sessionId: id,
-  updatedAt: updatedAt,
-  running: running,
-  blank: false,
-  agentAvailable: true,
-  projections: preset == null ? SessionProjections.empty : SessionProjections(0, {'agentPreset': preset}),
-);
+SessionSummary session(String id, DateTime updatedAt, {String? preset, bool running = false, String? title}) =>
+    SessionSummary(
+      sessionId: id,
+      updatedAt: updatedAt,
+      running: running,
+      blank: false,
+      agentAvailable: true,
+      projections: SessionProjections(0, {'agentPreset': ?preset, 'title': ?title}),
+    );
+
+class _EmptySessions extends SessionsController {
+  @override
+  Future<List<SessionSummary>> build() async => const [];
+}
+
+class _Scope extends Notifier<DrawerScope?> {
+  _Scope(this.initial);
+  final DrawerScope? initial;
+  @override
+  DrawerScope? build() => initial;
+  void set(DrawerScope? next) => state = next;
+}
 
 List<DrawerBlock> blocks({
   required List<SessionSummary> sessions,
@@ -23,6 +43,7 @@ List<DrawerBlock> blocks({
   ChatMode mode = ChatMode.work,
   String? mainSessionId = 'main',
   bool mainAtDrawerTop = true,
+  ReplyVersionsState? versions,
 }) => drawerBlocks(
   sessions: sessions,
   pinnedIds: pinnedIds,
@@ -35,6 +56,7 @@ List<DrawerBlock> blocks({
   mode: mode,
   mainSessionId: mainSessionId,
   mainAtDrawerTop: mainAtDrawerTop,
+  versions: versions,
 );
 
 List<String> idsOf(List<DrawerBlock> blocks) => [
@@ -106,8 +128,8 @@ void main() {
   test('main is extracted in both Chat and Work', () {
     // 主对话是 Work 预设,顶部行在 Chat 模式也露面;列表两边都不重复。
     final sessions = [
-      session('main', yesterday),
-      session('work-other', today),
+      session('main', yesterday, preset: 'standard'),
+      session('work-other', today, preset: 'standard'),
       session('chat-other', today, preset: 'chat'),
     ];
     final chat = blocks(sessions: sessions, mode: ChatMode.chat);
@@ -130,6 +152,66 @@ void main() {
 
     final unreadMain = blocks(sessions: sessions, filter: DrawerFilter.unread, unread: {'idle', 'main'});
     expect(idsOf(unreadMain), ['main', 'idle']);
+  });
+
+  test('forked main group leaves no second main row in the list', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await container.read(replyVersionsProvider.future);
+    final versions = container.read(replyVersionsProvider.notifier);
+    // 主对话 main 编辑重发 fork 出 main-v2 并绑上 prompt:组代表行是 v2。
+    await versions.recordFork(HostRef.local, parentSessionId: 'main', parentPromptSeq: 10, childSessionId: 'main-v2');
+    await versions.bindChildPrompt(HostRef.local, 'main-v2', 12);
+    final index = container.read(replyVersionsProvider).value!;
+    final sessions = [session('main-v2', today), session('main', yesterday), session('other', today)];
+    // 顶部已有主对话行:列表里整组抽掉,只剩 other。
+    expect(idsOf(blocks(sessions: sessions, versions: index)), ['other']);
+    // 多选回列表:组代表行当唯一主行,不出现两行。
+    final inList = blocks(sessions: sessions, versions: index, mainAtDrawerTop: false);
+    expect(idsOf(inList).where((id) => id.startsWith('main')), hasLength(1));
+    expect(inList.whereType<MainBlock>(), hasLength(1));
+  });
+
+  test('main summary survives engine restart until the live list confirms it gone', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final scope = NotifierProvider<_Scope, DrawerScope?>(
+      () => _Scope(DrawerScope(sessions: [session('main', today, title: '主聊天')], scoped: false)),
+    );
+    final container = ProviderContainer(
+      overrides: [
+        drawerScopeProvider.overrideWith((ref) => ref.watch(scope)),
+        sessionsProvider.overrideWith(_EmptySessions.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(mainSessionProvider.notifier).setMain('main');
+    expect(container.read(mainSessionSummaryProvider)?.title, '主聊天');
+
+    // 引擎重启:列表变只读缓存且暂时没有主行,顶部行保留上次摘要不消失。
+    container.read(scope.notifier).set(const DrawerScope(sessions: [], scoped: false, readOnly: true));
+    expect(container.read(mainSessionSummaryProvider)?.title, '主聊天');
+
+    // 列表还没回来(scope 为 null)也照常露行。
+    container.read(scope.notifier).set(null);
+    expect(container.read(mainSessionSummaryProvider)?.sessionId, 'main');
+
+    // 实时列表回来确认没有它(删了/归档了):才消失,不冒充还存在。
+    container.read(scope.notifier).set(const DrawerScope(sessions: [], scoped: false));
+    expect(container.read(mainSessionSummaryProvider), isNull);
+  });
+
+  test('main row shows before any list arrives on a cold start', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [drawerScopeProvider.overrideWithValue(null), sessionsProvider.overrideWith(_EmptySessions.new)],
+    );
+    addTearDown(container.dispose);
+    container.read(mainSessionProvider.notifier).setMain('main');
+    expect(container.read(mainSessionSummaryProvider)?.sessionId, 'main');
   });
 
   test('no main set keeps the old order', () {

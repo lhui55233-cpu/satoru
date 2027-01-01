@@ -28,7 +28,7 @@ void main() {
         theme: buildLightTheme(),
         home: MediaQuery(
           data: MediaQueryData(disableAnimations: disableAnimations),
-          child: const PetHomePage(),
+          child: PetHomePage(clock: () => DateTime(2026, 12, 26, 10)),
         ),
       ),
     );
@@ -40,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(scaleOf(tester, 'gojo'), closeTo(1.0, 0.01));
-    expect(scaleOf(tester, 'pink-fish'), lessThan(0.9));
+    expect(scaleOf(tester, 'whale-girl'), lessThan(0.9));
   });
 
   testWidgets('tap cartridge switches pet and recentres enlarged', (tester) async {
@@ -48,13 +48,13 @@ void main() {
     await tester.pumpWidget(buildApp(tester));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('pet_home_cartridge_pink-fish')));
+    await tester.tap(find.byKey(const ValueKey('pet_home_cartridge_whale-girl')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('喂食 0'), findsOneWidget);
-    expect(scaleOf(tester, 'pink-fish'), closeTo(1.0, 0.01));
+    expect(find.text('鲸娘'), findsWidgets);
+    expect(scaleOf(tester, 'whale-girl'), closeTo(1.0, 0.01));
     final prefs = await SharedPreferences.getInstance();
-    expect(PetHomeState.decode(prefs.getString(kPetHomePrefsKey)).cartridge, 'pink-fish');
+    expect(PetHomeState.decode(prefs.getString(kPetHomePrefsKey)).cartridge, 'whale-girl');
   });
 
   testWidgets('dragging carousel selects the centred cartridge on settle', (tester) async {
@@ -75,13 +75,13 @@ void main() {
     await tester.pumpWidget(buildApp(tester, disableAnimations: true));
     await tester.pump();
 
-    await tester.tap(find.byKey(const ValueKey('pet_home_cartridge_pink-fish')));
+    await tester.tap(find.byKey(const ValueKey('pet_home_cartridge_whale-girl')));
     await tester.pump();
     await tester.pump();
 
-    expect(scaleOf(tester, 'pink-fish'), closeTo(1.0, 0.01));
+    expect(scaleOf(tester, 'whale-girl'), closeTo(1.0, 0.01));
     final prefs = await SharedPreferences.getInstance();
-    expect(PetHomeState.decode(prefs.getString(kPetHomePrefsKey)).cartridge, 'pink-fish');
+    expect(PetHomeState.decode(prefs.getString(kPetHomePrefsKey)).cartridge, 'whale-girl');
   });
 
   test('palette covers every cartridge with pastel shell', () {

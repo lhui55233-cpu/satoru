@@ -65,6 +65,7 @@ import '../../state/settings_state.dart';
 import '../../state/usage_state.dart';
 import '../../state/voice_state.dart';
 import '../../state/workspaces_state.dart' show selectedWorkspaceProvider, workspaceTitle;
+import '../common/app_sheet.dart' show showAppSheet;
 import '../common/brief_notice.dart';
 import '../common/expandable_toolbar.dart';
 import '../common/fluid_bits.dart';
@@ -135,6 +136,7 @@ import 'usage_sheet.dart';
 import 'voice/chat_voice.dart';
 import 'voice/voice_controller.dart';
 import 'widgets/attachments.dart';
+import 'widgets/conversation_share.dart' show showShareToMainSheet;
 import 'widgets/notice_row.dart';
 import 'widgets/plus_panel.dart';
 import 'widgets/quote_chip.dart';
@@ -720,7 +722,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
           ref.read(permissionStateProvider(null)).value,
           ref.read(pendingNewChatModesProvider).permission,
         ),
-        model: ref.read(pendingModelProvider),
+        // A deleted pick/default must not poison this new chat: stale pick
+        // drops, stale engine default is bypassed with an explicit model.
+        model: newChatModelOverride(
+          modelPickAllowed(ref.read(modelListViewProvider)) ? ref.read(modelListViewProvider).value : null,
+          ref.read(pendingModelProvider),
+        ),
       );
       _draftKey = sessionId;
       _saveDraft();
@@ -785,6 +792,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         if (!current()) return false;
       }
       if (owed.model case final model?) {
+        // An owed pick naming a deleted model would block every send in
+        // this session forever; drop it and let the session default run.
+        final view = ref.read(modelListViewProvider);
+        if (modelPickAllowed(view) && isStaleModelSelection(view.value, model)) {
+          setups.settled(host, sessionId, model: model);
+          return true;
+        }
         // setModel says itself what went wrong.
         if (!await ref.read(chatProvider(sessionId).notifier).setModel(model)) return false;
         setups.settled(host, sessionId, model: model);
@@ -858,6 +872,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         } else {
           await _runSlash(command, line);
         }
+        return;
+      }
+    }
+
+    // The bound model was deleted from its provider: sending would only
+    // fail in the engine (UNKNOWN_MODEL). Keep the draft, prompt to switch.
+    // A running turn already proved its model; steer/companion go through.
+    final boundSession = ref.read(currentSessionProvider);
+    final boundState = boundSession == null ? null : ref.read(chatProvider(boundSession));
+    // Only an existing conversation can be blocked here: its bound model was
+    // deleted. A new chat must reach _ensureSession, where
+    // newChatModelOverride drops a stale pending pick / bypasses a stale
+    // default instead of this gate making that override unreachable. The
+    // pending pick never counts as an existing session's effective model.
+    if (boundSession != null && boundState?.running != true) {
+      final catalog = pickableModelCatalog(ref.read(modelListViewProvider));
+      if (isStaleModelSelection(catalog, boundState?.model)) {
+        _toast(appL10n.chatErrModelUnsupported);
+        _switchModel();
         return;
       }
     }
@@ -1045,9 +1078,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (send) {
       final client = ref.read(activeConnectionProvider).value?.client;
       if (client == null) return;
-      final chat = ref.read(chatProvider(sessionId).notifier);
-      final ok = await _sendVersionPrompt(chat, sessionId, text, client, attachments: images);
-      if (ok || !_sameHost(client)) return;
+      // Regenerate forks inherit the bound model; a deleted one must prompt
+      // a switch (draft kept below) instead of sending into UNKNOWN_MODEL.
+      final catalog = pickableModelCatalog(ref.read(modelListViewProvider));
+      if (isStaleModelSelection(catalog, ref.read(chatProvider(sessionId)).model)) {
+        _toast(appL10n.chatErrModelUnsupported);
+        _switchModel();
+      } else {
+        final chat = ref.read(chatProvider(sessionId).notifier);
+        final ok = await _sendVersionPrompt(chat, sessionId, text, client, attachments: images);
+        if (ok || !_sameHost(client)) return;
+      }
     }
     final (:quote, :body) = splitQuote(text);
     _giveBack(sessionId, quote == null ? text : body, images, quote: quote);
@@ -1760,6 +1801,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     showUsageSheet(context, sessionId: sessionId, model: model, speed: speedFigure(tracesTokensPerSecond(turns)));
   }
 
+  /// 顶栏「更多」:旁聊可分享到主对话(整段/选几条),详情照常进。
+  void _sessionMore(String sessionId, String title) {
+    unawaited(
+      showAppSheet<void>(
+        context,
+        builder: (sheet) => SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(AppIcons.chat),
+                title: const Text('分享到主对话'),
+                subtitle: const Text('整段或选几条，主对话里成卡片'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  unawaited(showShareToMainSheet(context, sessionId: sessionId, title: title));
+                },
+              ),
+              ListTile(
+                leading: const Icon(AppIcons.more),
+                title: const Text('对话详情'),
+                onTap: () {
+                  Navigator.pop(sheet);
+                  SessionDetailPage.open(context, sessionId, toggle: true);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// The header's 语音通话 key: a call with the conversation on screen.
   void _callFromHeader() {
     Feel.tick();
@@ -2345,7 +2420,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                             onFolder: _pickNewChatFolder,
                           ),
                         )
-                      : () => SessionDetailPage.open(context, sessionId, toggle: true),
+                      : () => _sessionMore(sessionId, title),
                   // The title pill opens the whole session's details (on a
                   // wide window it folds and unfolds the panel beside us).
                   onTitleTap: sessionId == null ? null : () => SessionDetailPage.open(context, sessionId, toggle: true),

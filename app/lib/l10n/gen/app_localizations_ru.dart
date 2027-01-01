@@ -5760,9 +5760,6 @@ class L10nRu extends L10n {
   String get botsPetWhaleGirl => 'Девушка-кит';
 
   @override
-  String get botsPetPinkFish => 'Розовая рыбка';
-
-  @override
   String get botsPetNone => 'Не показывать';
 
   @override
@@ -7636,8 +7633,7 @@ class L10nRu extends L10n {
   String get chatBranchHint => 'Продолжает в новом чате, не меняя исходный.';
 
   @override
-  String get chatEditResendHint =>
-      'Измените текст в поле ввода и отправьте как новую версию. Вложения нужно добавить заново.';
+  String get chatEditResendHint => 'Изменить и переслать на месте, без ветки. Вложения добавьте заново.';
 
   @override
   String get chatSaveToPhotos => 'Сохранить в галерею';
@@ -14298,6 +14294,51 @@ class L10nRu extends L10n {
 
   @override
   String get featuresPermissionsReadFailed => 'Не удалось загрузить настройки разрешений';
+
+  @override
+  String get featuresSideChatAutoAllow => '开旁聊授权';
+
+  @override
+  String get featuresSideChatAutoAllowHint => '打开后 AI 开旁聊直接执行，不弹授权卡；关掉后每次先问你';
+
+  @override
+  String get featuresAiGrants => 'AI 授权';
+
+  @override
+  String get featuresBrowserAutoAllow => '内置浏览器授权';
+
+  @override
+  String get featuresBrowserAutoAllowHint => '打开后 AI 打开、点击、填写内置浏览器直接执行；提交和填密钥仍每次问你';
+
+  @override
+  String get featuresReadWebAutoAllow => '读当前页授权';
+
+  @override
+  String get featuresReadWebAutoAllowHint => '打开后 AI 读内置浏览器当前页不弹卡；当前页可能是你登录着的页面';
+
+  @override
+  String get featuresImageGenerateAutoAllow => '生成图片授权';
+
+  @override
+  String get featuresImageGenerateAutoAllowHint => '打开后 AI 生成图片不弹卡；生成会产生费用';
+
+  @override
+  String get featuresFileDropAutoAllow => '素材箱授权';
+
+  @override
+  String get featuresFileDropAutoAllowHint => '打开后 AI 读写素材箱不弹卡；只能碰素材箱里的文件';
+
+  @override
+  String get featuresSessionManageAutoAllow => '改名和切换对话授权';
+
+  @override
+  String get featuresSessionManageAutoAllowHint => '打开后 AI 改名、切换对话不弹卡；删对话仍每次问你';
+
+  @override
+  String get featuresHiveAcross => '设备间 Agent 互通';
+
+  @override
+  String get featuresHiveAcrossHint => '打开后你设备上的 Agent 可以互相派活和回话';
 
   @override
   String get featuresTaskGrants => 'Активные пакетные разрешения';
@@ -41381,4 +41422,102 @@ class L10nRu extends L10n {
 
   @override
   String get petHomePlay => 'Играть';
+
+  @override
+  String get petHomeEntrySummary => 'Корм, ласка и картриджи';
+
+  @override
+  String get petHomeTitle => 'Тамагочи';
+
+  @override
+  String get petHomeSatiety => 'Сытость';
+
+  @override
+  String get petHomeMood => 'Настроение';
+
+  @override
+  String get petHomeAffection => 'Привязанность';
+
+  @override
+  String get petHomeMenu => 'Меню';
+
+  @override
+  String get petHomeRename => 'Переименовать';
+
+  @override
+  String get petHomeSelectIngredient => 'Выбери еду';
+
+  @override
+  String get petHomeSelectBowl => 'Выбери миску по вкусу';
+
+  @override
+  String get petHomeMilk => 'Молоко';
+
+  @override
+  String get petHomeBread => 'Хлеб';
+
+  @override
+  String get petHomeCake => 'Торт';
+
+  @override
+  String get petHomeCeramicBowl => 'Керамическая миска';
+
+  @override
+  String get petHomeFishPlate => 'Тарелка-рыбка';
+
+  @override
+  String get petHomeGoblet => 'Кубок';
+
+  @override
+  String get petHomeNavHint => '◀ ▶ выбор · средняя кнопка — подтвердить';
+
+  @override
+  String get petHomeRenameTitle => 'Переименовать питомца';
+
+  @override
+  String get petHomeRenameHint => 'Введи имя, средняя кнопка сохраняет · боковые — назад';
+
+  @override
+  String get petHomeStatusHungry => 'Голодный, покорми меня!';
+
+  @override
+  String get petHomeStatusSad => 'Немного грустно, поиграй со мной.';
+
+  @override
+  String get petHomeStatusLove => 'Ты мой любимый человек~';
+
+  @override
+  String get petHomeStatusHello => 'Давай и сегодня дружить.';
+
+  @override
+  String get petHomeStatusSleeping => 'Спит, Z z z…';
+
+  @override
+  String get petHomeBubbleFull => 'Больше не влезает';
+
+  @override
+  String get petHomeBubbleFeedDone => '«Делюкс-корм Лёгкий ветер» готов!';
+
+  @override
+  String petHomeBubbleRenamed(String name) {
+    return 'У меня новое имя: $name';
+  }
+
+  @override
+  String get petHomeBubblePat1 => 'Мур-мур';
+
+  @override
+  String get petHomeBubblePat2 => 'Погладь ещё';
+
+  @override
+  String get petHomeBubblePat3 => 'Хе-хе';
+
+  @override
+  String get petHomeBubblePlay1 => 'Ещё раз!';
+
+  @override
+  String get petHomeBubblePlay2 => 'Поймал!';
+
+  @override
+  String get petHomeBubblePlay3 => 'Оп!';
 }

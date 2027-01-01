@@ -47,6 +47,9 @@ import { createReadWebStore, mountReadWeb } from './control/read-web.js';
 import { gitStatus } from './control/git-status.js';
 import { mountImageGenerate } from './control/image-generate.js';
 import { mountTurnContinuation } from './turn-continuation.js';
+import { createCockpitRoutes } from './cockpit/routes.js';
+import { mountSteerReply } from './steer-reply.js';
+import { createDeletedMessages } from './deleted-messages.js';
 
 export const name = "dsh-go-bridge";
 
@@ -60,6 +63,7 @@ const CAPABILITIES = [
   "native-mentions", "native-fences", "native-hooks", "native-storage", "native-canvas", "native-attachments",
   "plugin-config", "session-deletion", "companion", "companion-prompt-context", "companion-recall", "companion-signals",
   "speech", "exec-hosts", "agent-backends", "file-drop", "read-web", "browser-agent",
+  "cockpit-account-pool-wakeup",
 ];
 const ORIGINAL = Symbol.for("cordis.original");
 const GUARDED = Symbol.for("dsh-go.guarded");
@@ -391,6 +395,8 @@ export function apply(ctx, config) {
   // read_web:读内置浏览器当前页,逐次授权,壳提取后按 callId 交文字(见 control/read-web.js)。
   // 一轮不能停在开场白:工具结果回来/只说要查就停,同轮自动续上(见 turn-continuation.js)。
   mountTurnContinuation(ctx, { skips: agent => isCompanion(agent) });
+  // 干活时插话:先回她一句再继续原活,不许把插话当新任务丢下原活。
+  mountSteerReply(ctx, { skips: agent => isCompanion(agent) });
   const readWeb = createReadWebStore();
   mountReadWeb(ctx, { skips: agent => isCompanion(agent), store: readWeb });
   // image_generate:AI 主动生图,走设置里的图片服务,逐次授权(见 control/image-generate.js)。
@@ -530,6 +536,7 @@ export function apply(ctx, config) {
     const nativeRoutes = createNativeRoutes(native, { beginUsage: usage.beginPlugin });
     const execHostRoutes = createExecHostRoutes(webCtx, { enabled: options.appExecHosts === true, send });
     const agentRoutes = createAgentRoutes({ send, getHub: agentHost.getHub });
+    const cockpitRoutes = createCockpitRoutes({ send, readBody });
     let webDisposed = false;
     let pluginConfigPromise;
     let sessionDeletionPromise;
@@ -579,6 +586,7 @@ export function apply(ctx, config) {
     webCtx.effect(() => () => nativeRoutes.dispose(), "dsh-go-bridge: native routes");
     webCtx.effect(() => () => execHostRoutes.dispose(), 'dsh-go-bridge: execution host channel');
     webCtx.effect(() => () => agentRoutes.dispose(), 'dsh-go-bridge: agent routes');
+    webCtx.effect(() => () => cockpitRoutes.dispose(), 'dsh-go-bridge: cockpit routes');
     webCtx.effect(() => webCtx.webServer.registerUpgrade({
       path: AGENTS_CHANNEL_PATH,
       handler: (req, socket, head, peer) => {
@@ -626,6 +634,9 @@ export function apply(ctx, config) {
         const body = await readBody(req, 16).catch(() => null);
         if (body?.toString() !== "on" && body?.toString() !== "off") return send(res, 400);
         return send(res, 200, usage.pull(body.toString() === "on"));
+      }
+      if (path === `${PREFIX}/v1/deleted-messages`) {
+        if (await createDeletedMessages({ readBody, send }).handle(req, res, path)) return;
       }
       if (path === `${SESSIONS_ROOT}/deletion` || path === `${SESSIONS_ROOT}/delete`) {
         if (await (await getSessionDeletion()).handle(req, res, path)) return;
@@ -677,7 +688,7 @@ export function apply(ctx, config) {
           return send(res, error?.status ?? 400, { error: { code: "read-web", message: String(error?.message ?? error) } });
         }
       }
-      if (path === `${PREFIX}/v1/browser-result`) {
+      if (path === `${PREFIX}/v1/browser-result` || path === `${PREFIX}/v1/control-result`) {
         // 壳执行完 browser_* 交结果(成功 text/失败 error),按 callId 给等着的工具。
         if (req.method !== "POST") return send(res, 405, { error: { code: "method-not-allowed", message: "method not allowed" } });
         try {
@@ -687,6 +698,9 @@ export function apply(ctx, config) {
         } catch (error) {
           return send(res, error?.status ?? 400, { error: { code: "browser-result", message: String(error?.message ?? error) } });
         }
+      }
+      if (path === `${PREFIX}/v1/cockpit` || path.startsWith(`${PREFIX}/v1/cockpit/`)) {
+        if (await cockpitRoutes.handle(req, res, path, url)) return;
       }
       if (path.startsWith(`${PREFIX}/v1/`) && await nativeRoutes.handle(req, res, path, url)) return;
       if (path === `${PREFIX}/v1/capabilities`) {

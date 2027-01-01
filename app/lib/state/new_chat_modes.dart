@@ -190,6 +190,27 @@ class OwedSetups extends Notifier<Map<String, OwedSetup>> {
     put(host, sessionId, OwedSetup(preset: owed!.preset, permission: owed.permission));
   }
 
+  /// Models deleted from their provider: owed picks naming one are moot,
+  /// applying them would bind the session to a model that no longer exists.
+  void dropModels(Set<String> removedKeys) {
+    var changed = false;
+    final next = <String, OwedSetup>{};
+    for (final entry in state.entries) {
+      final model = entry.value.model;
+      if (model != null && removedKeys.contains('${model.provider}\u0000${model.model}')) {
+        changed = true;
+        final kept = OwedSetup(preset: entry.value.preset, permission: entry.value.permission);
+        if (!kept.isEmpty) next[entry.key] = kept;
+      } else {
+        next[entry.key] = entry.value;
+      }
+    }
+    if (!changed) return;
+    _touched.addAll(state.keys);
+    state = Map.unmodifiable(next);
+    unawaited(_write());
+  }
+
   Future<void> _write() async {
     // Writing before the saved setups are in would drop them.
     await _restored;

@@ -13,7 +13,7 @@ import 'pet_library.dart';
 import 'pet_state.dart';
 
 /// The pets that ship with the app, in picker order.
-const builtInPets = ['gojo-playful-large-fix', 'whale-girl', 'pink-fish'];
+const builtInPets = ['gojo-playful-large-fix', 'whale-girl'];
 
 /// The default pet.
 const defaultPetId = 'gojo-playful-large-fix';
@@ -261,10 +261,14 @@ class PetPrefsController extends Notifier<PetPrefs> {
           ? defaultPetId
           : noPetId;
       final storedIdentity = prefs.getString(keys.identityPack);
+      final identityValid =
+          storedIdentity != null &&
+          storedIdentity != noPetId &&
+          (builtInPets.contains(storedIdentity) || isUserPet(storedIdentity));
       state = PetPrefs(
         packId: chosenPack,
         packExplicit: explicit,
-        identityPackId: storedIdentity != null && storedIdentity != noPetId
+        identityPackId: identityValid
             ? storedIdentity
             : chosenPack != noPetId
             ? chosenPack

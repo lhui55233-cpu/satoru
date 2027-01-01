@@ -384,10 +384,10 @@ final featureSections = <FeatureSection>[
       native: (_) => const AgentsPage(),
     ),
     FeatureItem.localized(
-      id: 'pet',
+      id: 'pet-home',
       tab: FeatureTab.toolkit,
-      title: (_) => AppLocale.isChinese ? '桌宠' : 'Desk pet',
-      summary: (_) => AppLocale.isChinese ? '换宠、大小与悬浮窗' : 'Pet, size and overlay',
+      title: (l10n) => l10n.petHomeTitle,
+      summary: (l10n) => l10n.petHomeEntrySummary,
       icon: AppIcons.pet,
       native: (_) => const PetSettingsPage(),
     ),
