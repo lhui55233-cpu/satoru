@@ -1,15 +1,16 @@
+import { androidSource } from './fixtures/android-source.mjs';
 // Real pinned preset registry, MCP client, prompt and LLM transport. No model
 // network or program execution: the existing fixture enforces that boundary.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createFixture, requestSystemText } from './fixtures/companion-recall-engine.mjs';
 
-const source = await readFile(new URL('../../app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/phone/PhoneGuest.kt', import.meta.url), 'utf8');
+const source = androidSource('phone/PhoneGuest.kt');
 function constant(name) {
   const marker = 'const val ' + name + ' = """';
   const start = source.indexOf(marker);

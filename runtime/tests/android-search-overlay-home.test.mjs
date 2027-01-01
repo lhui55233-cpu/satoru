@@ -1,6 +1,7 @@
+import { androidSource } from './fixtures/android-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -12,7 +13,7 @@ const load = (name, file = 'index') => import(pathToFileURL(join(base, name, 'li
 const { parseEntryYaml } = await load('cordis-plugin-include');
 const { interpolate } = await load('cordis-plugin-loader');
 const { dshHomePath } = await load('dsh-home-paths');
-const source = await readFile(new URL('../../app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/SessionSearchGuest.kt', import.meta.url), 'utf8');
+const source = androidSource('runtime/SessionSearchGuest.kt');
 // writeFiles writes this raw constant unchanged; reject Kotlin interpolation in this extraction.
 const templates = [...source.matchAll(/\bval PATCH_YAML = """([\s\S]*?)"""/gu)];
 assert.equal(templates.length, 1);

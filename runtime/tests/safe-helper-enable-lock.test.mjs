@@ -1,3 +1,4 @@
+import { androidSource } from './fixtures/android-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -8,7 +9,7 @@ import { runInNewContext } from 'node:vm';
 import { spawnSync } from 'node:child_process';
 
 const require = createRequire(import.meta.url);
-const source = fs.readFileSync(new URL('../../app/android/app/src/main/kotlin/io/github/ccch1mneyyy/dsh_app/runtime/SafeMode.kt', import.meta.url), 'utf8');
+const source = androidSource('runtime/SafeMode.kt');
 const script = source.match(/const val PLUGINS_SCRIPT = """([\s\S]*?)"""/)[1];
 
 function run(t, { uninstall = false, names = ['local-plugin'] } = {}) {

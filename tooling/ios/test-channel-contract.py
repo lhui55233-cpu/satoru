@@ -9,6 +9,13 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def setUpModule():
+    ios = ROOT / 'app/ios'
+    if not (ios / 'Runner.xcodeproj/project.pbxproj').exists() and not any((ios / 'Runner').glob('*.swift')):
+        raise unittest.SkipTest('Android distribution: no iOS project or Runner sources supplied. '
+                                'Run this contract in the complete iOS tree.')
+
+
 class SpeechChannelContract(unittest.TestCase):
     def test_every_new_shared_channel_has_ios_or_an_explicit_platform_exception(self):
         dart_channels = set()
