@@ -1245,8 +1245,12 @@ export class AgentHub {
   }
 
   /** Open a session (or find the live one) and return its key; attach to receive its events. */
-  async start(options) {
-    if (!options.waitForSlot) return this.#openWhenReady(options);
+  start(options) {
+    // A direct attach must get the initial snapshot before asynchronous context events.
+    return options.waitForSlot ? this.#waitAndOpen(options) : this.#openWhenReady(options);
+  }
+
+  async #waitAndOpen(options) {
     // The same budget covers a queued #opening, process retirement and every
     // wakeup. Once capacity is reserved, backend startup has its own lifetime.
     const timeout = new AbortController();
