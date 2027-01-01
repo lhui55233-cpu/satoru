@@ -10,39 +10,90 @@ import '../../state/spaces_state.dart';
 import '../chat/dsh_ui/dsh_ui_app_block.dart';
 import '../theme/app_icons.dart';
 
-/// Name + description form; returns the created space, or null.
-Future<SpaceEntry?> showCreateSpaceDialog(BuildContext context) async {
-  final l10n = context.l10n;
-  final name = TextEditingController();
-  final description = TextEditingController();
-  final saved = await showDialog<bool>(
-    context: context,
-    builder: (dialog) => AlertDialog(
-      title: Text(l10n.spaceCreate),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            key: const ValueKey('space-create-name'),
-            controller: name,
-            autofocus: true,
-            decoration: InputDecoration(labelText: l10n.spaceName),
-          ),
-          TextField(
-            key: const ValueKey('space-create-description'),
-            controller: description,
-            decoration: InputDecoration(labelText: l10n.spaceDescription),
-          ),
+Future<SpaceEntry?> showCreateSpaceDialog(BuildContext context) =>
+    showDialog<SpaceEntry>(context: context, builder: (_) => const _SpaceForm<SpaceEntry>());
+
+class _SpaceForm<T> extends StatefulWidget {
+  const _SpaceForm({this.spaceId});
+
+  final String? spaceId;
+
+  @override
+  State<_SpaceForm<T>> createState() => _SpaceFormState<T>();
+}
+
+class _SpaceFormState<T> extends State<_SpaceForm<T>> {
+  final _title = TextEditingController();
+  final _content = TextEditingController();
+  bool _saving = false;
+  bool _failed = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _content.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (_saving || _title.text.trim().isEmpty) return;
+    setState(() => _saving = true);
+    try {
+      final id = widget.spaceId;
+      final store = SpacesStore();
+      final result = id == null
+          ? await store.createSpace(_title.text, description: _content.text)
+          : await store.addItem(spaceId: id, title: _title.text, kind: SpaceItemKind.doc, source: _content.text);
+      if (mounted) Navigator.pop(context, result as T);
+    } catch (_) {
+      if (mounted)
+        setState(() {
+          _saving = false;
+          _failed = true;
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final space = widget.spaceId == null;
+    return PopScope(
+      canPop: !_saving,
+      child: AlertDialog(
+        title: Text(space ? l10n.spaceCreate : l10n.spaceAddDoc),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: space ? const ValueKey('space-create-name') : null,
+              controller: _title,
+              autofocus: true,
+              enabled: !_saving,
+              decoration: InputDecoration(labelText: space ? l10n.spaceName : l10n.spaceDocTitle),
+            ),
+            TextField(
+              key: space ? const ValueKey('space-create-description') : null,
+              controller: _content,
+              enabled: !_saving,
+              maxLines: space ? 1 : 5,
+              decoration: InputDecoration(labelText: space ? l10n.spaceDescription : l10n.spaceDocBody),
+            ),
+            if (_failed) Text(l10n.commonSaveFailedRetry),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: Text(l10n.commonCancel)),
+          FilledButton(onPressed: _saving ? null : _save, child: Text(l10n.commonSave)),
         ],
       ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
-        FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(l10n.commonSave)),
-      ],
-    ),
-  );
-  if (saved != true || name.text.trim().isEmpty) return null;
-  return SpacesStore().createSpace(name.text, description: description.text);
+    );
+  }
+}
+
+void _writeError(BuildContext context) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.commonSaveFailedRetry)));
 }
 
 /// Pick a space (creating one inline when there are none) and save an item
@@ -54,7 +105,13 @@ Future<bool> saveToSpace(
   required String source,
 }) async {
   final store = SpacesStore();
-  var (spaces, _) = await store.load();
+  final List<SpaceEntry> spaces;
+  try {
+    spaces = (await store.load()).$1;
+  } catch (_) {
+    if (context.mounted) _writeError(context);
+    return false;
+  }
   if (!context.mounted) return false;
   SpaceEntry? target;
   if (spaces.isEmpty) {
@@ -96,7 +153,12 @@ Future<bool> saveToSpace(
     );
   }
   if (target == null) return false;
-  await store.addItem(spaceId: target.id, title: title, kind: kind, source: source);
+  try {
+    await store.addItem(spaceId: target.id, title: title, kind: kind, source: source);
+  } catch (_) {
+    if (context.mounted) _writeError(context);
+    return false;
+  }
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.spaceSaved)));
   }
@@ -128,42 +190,44 @@ class _SpacePageState extends State<SpacePage> {
   }
 
   Future<void> _addDoc() async {
-    final l10n = context.l10n;
-    final title = TextEditingController();
-    final body = TextEditingController();
-    final saved = await showDialog<bool>(
+    final item = await showDialog<SpaceItem>(
       context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l10n.spaceAddDoc),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: title,
-              autofocus: true,
-              decoration: InputDecoration(labelText: l10n.spaceDocTitle),
-            ),
-            TextField(
-              controller: body,
-              maxLines: 5,
-              decoration: InputDecoration(labelText: l10n.spaceDocBody),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(l10n.commonSave)),
-        ],
-      ),
+      builder: (_) => _SpaceForm<SpaceItem>(spaceId: widget.space.id),
     );
-    if (saved != true || title.text.trim().isEmpty) return;
-    await _store.addItem(spaceId: widget.space.id, title: title.text, kind: SpaceItemKind.doc, source: body.text);
-    await _reload();
+    if (item != null && mounted) await _reload();
   }
 
-  Future<void> _deleteSpace() async {
-    await _store.deleteSpace(widget.space.id);
-    if (mounted) Navigator.of(context).pop();
+  bool _deleting = false;
+
+  Future<void> _delete([SpaceItem? item]) async {
+    if (_deleting || _items == null) return;
+    setState(() => _deleting = true);
+    final l10n = context.l10n;
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(item == null ? l10n.spaceDelete : l10n.commonDelete),
+          content: Text(item?.title ?? '${widget.space.name} · ${l10n.commonItemCount(_items!.length)}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(l10n.commonDelete)),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      if (item == null) {
+        await _store.deleteSpace(widget.space.id);
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop();
+      } else {
+        await _store.deleteItem(item.id);
+        if (mounted) await _reload();
+      }
+    } catch (_) {
+      if (mounted) _writeError(context);
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
   }
 
   @override
@@ -183,13 +247,13 @@ class _SpacePageState extends State<SpacePage> {
             key: const ValueKey('space-add-doc'),
             icon: const Icon(AppIcons.add),
             tooltip: l10n.spaceAddDoc,
-            onPressed: items == null ? null : () => unawaited(_addDoc()),
+            onPressed: items == null || _deleting ? null : () => unawaited(_addDoc()),
           ),
           IconButton(
             key: const ValueKey('space-delete'),
             icon: const Icon(AppIcons.delete),
             tooltip: l10n.spaceDelete,
-            onPressed: () => unawaited(_deleteSpace()),
+            onPressed: items == null || _deleting ? null : () => unawaited(_delete()),
           ),
         ],
       ),
@@ -217,10 +281,7 @@ class _SpacePageState extends State<SpacePage> {
                       trailing: IconButton(
                         icon: const Icon(AppIcons.delete, size: 20),
                         tooltip: l10n.commonDelete,
-                        onPressed: () async {
-                          await _store.deleteItem(item.id);
-                          await _reload();
-                        },
+                        onPressed: _deleting ? null : () => unawaited(_delete(item)),
                       ),
                       onTap: () =>
                           Navigator.of(context)

@@ -81,6 +81,8 @@ class SpaceItem {
   }
 }
 
+enum SpaceWriteFailure implements Exception { damaged, io, partial }
+
 class SpacesStore {
   static const _key = 'spaces.entries.v1';
   static const _selectedKey = 'spaces.selected.v1';
@@ -100,18 +102,64 @@ class SpacesStore {
     return (spaces, selected);
   }
 
-  Future<void> save(List<SpaceEntry> entries, String? selectedId) async {
-    final prefs = await SharedPreferences.getInstance();
-    // A corrupt stored list is quarantined and left in place; the in-memory
-    // list (empty/default after a damaged load) must not replace it.
-    final invalidRaw = await guardPrefsArchiveSave(prefs, _key, archiveListEntries, SpaceEntry.fromJson);
-    if (invalidRaw == null) return;
-    await prefs.setString(_key, jsonEncode([for (final e in entries) e.toJson(), ...invalidRaw]));
-    if (selectedId == null) {
-      await prefs.remove(_selectedKey);
-    } else {
-      await prefs.setString(_selectedKey, selectedId);
+  // SharedPreferences changes its cache before the platform acknowledges a write.
+  // Check both the acknowledgement and the stored snapshot after a failed batch.
+  Future<void> _commit(SharedPreferences prefs, Map<String, String?> changes) async {
+    final before = <String, String?>{};
+    for (final key in changes.keys) {
+      final raw = prefs.get(key);
+      if (raw != null && raw is! String) throw SpaceWriteFailure.damaged;
+      before[key] = raw as String?;
     }
+    Future<bool> write(String key, String? value) => value == null ? prefs.remove(key) : prefs.setString(key, value);
+    final attempted = <String>[];
+    try {
+      for (final change in changes.entries) {
+        if (before[change.key] == change.value) continue;
+        attempted.add(change.key);
+        if (!await write(change.key, change.value)) throw SpaceWriteFailure.io;
+      }
+    } catch (_) {
+      try {
+        await prefs.reload();
+        for (final key in attempted.reversed) {
+          if (prefs.get(key) == before[key]) continue;
+          if (prefs.get(key) != changes[key] || !await write(key, before[key])) {
+            throw SpaceWriteFailure.partial;
+          }
+        }
+      } catch (_) {
+        await prefs.reload();
+        throw SpaceWriteFailure.partial;
+      }
+      throw SpaceWriteFailure.io;
+    }
+  }
+
+  Future<void> select(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _commit(prefs, {_selectedKey: id});
+  }
+
+  Future<String> _encode<T>(
+    SharedPreferences prefs,
+    String key,
+    T? Function(Object?) parse,
+    List<Object?> values,
+  ) async {
+    final invalid = await guardPrefsArchiveSave(prefs, key, archiveListEntries, parse);
+    if (invalid == null) throw SpaceWriteFailure.damaged;
+    return jsonEncode([...values, ...invalid]);
+  }
+
+  Future<void> save(List<SpaceEntry> entries, String? selectedId, {List<SpaceItem>? remaining}) async {
+    final prefs = await SharedPreferences.getInstance();
+    await _commit(prefs, {
+      _key: await _encode(prefs, _key, SpaceEntry.fromJson, [for (final e in entries) e.toJson()]),
+      _selectedKey: selectedId,
+      if (remaining != null)
+        _itemsKey: await _encode(prefs, _itemsKey, SpaceItem.fromJson, [for (final i in remaining) i.toJson()]),
+    });
   }
 
   /// Creates a space and makes it the selected one.
@@ -130,15 +178,12 @@ class SpacesStore {
   /// Deletes the space and everything in it.
   Future<void> deleteSpace(String spaceId) async {
     final (spaces, selected) = await load();
-    await save([
-      for (final s in spaces)
-        if (s.id != spaceId) s,
-    ], selected == spaceId ? null : selected);
     final items = await loadAllItems();
-    await _saveItems([
-      for (final i in items)
-        if (i.spaceId != spaceId) i,
-    ]);
+    await save(
+      spaces.where((s) => s.id != spaceId).toList(),
+      selected == spaceId ? null : selected,
+      remaining: items.where((i) => i.spaceId != spaceId).toList(),
+    );
   }
 
   Future<List<SpaceItem>> loadAllItems() async {
@@ -164,6 +209,8 @@ class SpacesStore {
     required SpaceItemKind kind,
     required String source,
   }) async {
+    final (spaces, _) = await load();
+    if (!spaces.any((space) => space.id == spaceId)) throw SpaceWriteFailure.damaged;
     final item = SpaceItem(
       id: newId(),
       spaceId: spaceId,
@@ -191,9 +238,9 @@ class SpacesStore {
 
   Future<void> _saveItems(List<SpaceItem> items) async {
     final prefs = await SharedPreferences.getInstance();
-    final invalidRaw = await guardPrefsArchiveSave(prefs, _itemsKey, archiveListEntries, SpaceItem.fromJson);
-    if (invalidRaw == null) return;
-    await prefs.setString(_itemsKey, jsonEncode([for (final i in items) i.toJson(), ...invalidRaw]));
+    await _commit(prefs, {
+      _itemsKey: await _encode(prefs, _itemsKey, SpaceItem.fromJson, [for (final i in items) i.toJson()]),
+    });
   }
 
   /// Absent reads empty; corrupt reads empty in memory but is quarantined

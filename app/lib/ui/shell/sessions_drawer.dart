@@ -1117,9 +1117,14 @@ class _DrawerTopState extends ConsumerState<_DrawerTop> {
   }
 
   Future<void> _open(SpaceEntry entry) async {
-    setState(() => _selected = entry.id);
-    await _store.save(_spaces, _selected);
+    try {
+      await _store.select(entry.id);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.l10n.commonSaveFailedRetry)));
+      return;
+    }
     if (!mounted) return;
+    setState(() => _selected = entry.id);
     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SpacePage(space: entry)));
     await _load();
   }
