@@ -51,10 +51,8 @@ export function classifyUsageFailure(status, body) {
 }
 
 function windowView(window, nowMs) {
-  if (!window || typeof window !== 'object') return undefined;
-  const used = Number.isFinite(window.used_percent)
-    ? Math.max(0, Math.min(100, Math.trunc(window.used_percent)))
-    : 0;
+  if (!Number.isFinite(window?.used_percent)) return undefined;
+  const used = Math.max(0, Math.min(100, Math.trunc(window.used_percent)));
   const seconds = Number.isFinite(window.limit_window_seconds) && window.limit_window_seconds > 0
     ? Math.trunc(window.limit_window_seconds)
     : undefined;
@@ -119,7 +117,7 @@ export async function fetchCodexUsage({ accessToken, accountId, fetchImpl = fetc
   return normalizeCodexUsage(body, now());
 }
 
-export async function refreshCodexAccessToken({ refreshToken, fetchImpl = fetch }) {
+export async function refreshCodexAccessToken({ refreshToken, fetchImpl = fetch, now = Date.now }) {
   if (typeof refreshToken !== 'string' || refreshToken.trim() === '') {
     throw new CockpitUsageHttpError(400, 'missing-refresh-credential');
   }
@@ -149,6 +147,7 @@ export async function refreshCodexAccessToken({ refreshToken, fetchImpl = fetch 
   return {
     accessToken,
     refreshToken: typeof body.refresh_token === 'string' && body.refresh_token ? body.refresh_token : refreshToken,
+    ...(Number.isFinite(body.expires_in) && body.expires_in > 0 ? { expiresAt: now() + body.expires_in * 1000 } : {}),
     ...(typeof body.id_token === 'string' && body.id_token ? { idToken: body.id_token } : {}),
   };
 }

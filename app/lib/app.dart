@@ -14,6 +14,7 @@ import 'performance/refresh_rate.dart';
 import 'plugins/native/native_state.dart' show emitNativeLifecycleEvent;
 import 'remote/remote_background.dart';
 import 'state/app_info.dart';
+import 'state/work_services.dart' show workAutomationProvider;
 import 'state/exec_host_bridge_state.dart' show execHostBridgeStatusProvider;
 import 'state/appearance_state.dart';
 import 'state/dsh_control_state.dart' show sideChatRecoveryProvider;
@@ -258,6 +259,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     if (widget.home == null) ref.watch(engineLocaleSyncProvider);
     // 杀 App 后 running 旁聊的结论盯梢恢复,补发不双发。
     if (widget.home == null) ref.watch(sideChatRecoveryProvider);
+    if (widget.home == null) ref.watch(workAutomationProvider);
     // Only Android's native phone control knows her sessions.
     if (Platform.isAndroid) {
       ref.watch(phoneOperatorBridgeProvider);

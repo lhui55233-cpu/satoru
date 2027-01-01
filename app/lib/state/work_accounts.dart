@@ -10,6 +10,7 @@ import 'archive_guard.dart';
 /// 工作台账号库:借 cockpit-tools 的信息架构自研(不抄代码,CC BY-NC-SA)。
 /// 只存本机:账号标签/套餐/工作空间/额度快照手动登记,密钥只存本机面板填入,
 /// 界面只露掩码,绝不进聊天与仓库。ChatGPT/Codex 走 wham/usage 真刷新;OpenAI 兼容账号走真请求唤醒与本地网关转发。
+const workAutomationInterval = Duration(hours: 1);
 const String kWorkAccountsPrefsKey = 'workbench.accounts.v1';
 const String kWorkGatewayKeyPrefsKey = 'workbench.gatewayKey.v1';
 const String kWorkPoolPrefsKey = 'workbench.pool.v1';
@@ -63,6 +64,7 @@ class WorkAccount {
     this.loginExpiresAt,
     this.autoWakeup = false,
     this.autoRefresh = false,
+    this.nextAutomationAt,
     this.mfaEnabled = false,
     this.baseUrl = '',
     this.model = '',
@@ -113,6 +115,7 @@ class WorkAccount {
   final DateTime? loginExpiresAt;
   final bool autoWakeup;
   final bool autoRefresh;
+  final DateTime? nextAutomationAt;
   final bool mfaEnabled;
   final String baseUrl;
   final String model;
@@ -129,6 +132,23 @@ class WorkAccount {
   /// bridge 健康态:available/cooldown/error/auth-required/forbidden;空未判定。
   final String health;
 
+  String get switchTarget => instanceLabel.isEmpty ? provider : jsonEncode([provider, instanceLabel]);
+
+  int? get remaining {
+    if (primaryRemainingPercent < 0) return weeklyRemainingPercent < 0 ? null : weeklyRemainingPercent;
+    if (weeklyRemainingPercent < 0 || primaryRemainingPercent < weeklyRemainingPercent) return primaryRemainingPercent;
+    return weeklyRemainingPercent;
+  }
+
+  bool sameLogin(WorkAccount other) =>
+      id == other.id &&
+      switchTarget == other.switchTarget &&
+      accountId == other.accountId &&
+      apiKey == other.apiKey &&
+      refreshToken == other.refreshToken &&
+      baseUrl == other.baseUrl &&
+      model == other.model;
+
   String get maskedKey => maskSecret(apiKey);
   String get maskedRefreshToken => maskSecret(refreshToken);
 
@@ -141,8 +161,11 @@ class WorkAccount {
     String? apiKey,
     bool? autoWakeup,
     bool? autoRefresh,
+    DateTime? nextAutomationAt,
     bool? mfaEnabled,
     DateTime? loginExpiresAt,
+    bool replaceLoginExpiry = false,
+    bool replaceQuotaWindows = false,
     String? plan,
     String? lastStatus,
     String? refreshToken,
@@ -156,7 +179,7 @@ class WorkAccount {
     plan: plan ?? this.plan,
     workspace: workspace,
     weeklyRemainingPercent: weeklyRemainingPercent ?? this.weeklyRemainingPercent,
-    resetAt: resetAt ?? this.resetAt,
+    resetAt: replaceQuotaWindows ? resetAt : resetAt ?? this.resetAt,
     subscriptionEndsAt: subscriptionEndsAt,
     resetCount: resetCount ?? this.resetCount,
     inApiPool: inApiPool ?? this.inApiPool,
@@ -164,9 +187,10 @@ class WorkAccount {
     isActive: isActive ?? this.isActive,
     apiKey: apiKey ?? this.apiKey,
     instanceLabel: instanceLabel,
-    loginExpiresAt: loginExpiresAt ?? this.loginExpiresAt,
+    loginExpiresAt: replaceLoginExpiry ? loginExpiresAt : loginExpiresAt ?? this.loginExpiresAt,
     autoWakeup: autoWakeup ?? this.autoWakeup,
     autoRefresh: autoRefresh ?? this.autoRefresh,
+    nextAutomationAt: nextAutomationAt ?? this.nextAutomationAt,
     mfaEnabled: mfaEnabled ?? this.mfaEnabled,
     baseUrl: baseUrl,
     model: model,
@@ -174,7 +198,7 @@ class WorkAccount {
     lastStatus: lastStatus ?? this.lastStatus,
     refreshToken: refreshToken ?? this.refreshToken,
     primaryRemainingPercent: primaryRemainingPercent ?? this.primaryRemainingPercent,
-    primaryResetAt: primaryResetAt ?? this.primaryResetAt,
+    primaryResetAt: replaceQuotaWindows ? primaryResetAt : primaryResetAt ?? this.primaryResetAt,
     health: health ?? this.health,
   );
 
@@ -195,6 +219,7 @@ class WorkAccount {
     'loginExpiresAt': loginExpiresAt?.toIso8601String(),
     'autoWakeup': autoWakeup,
     'autoRefresh': autoRefresh,
+    'nextAutomationAt': nextAutomationAt?.toUtc().toIso8601String(),
     'mfaEnabled': mfaEnabled,
     'baseUrl': baseUrl,
     'model': model,
@@ -231,6 +256,7 @@ class WorkAccount {
       loginExpiresAt: d('loginExpiresAt'),
       autoWakeup: raw['autoWakeup'] == true,
       autoRefresh: raw['autoRefresh'] == true,
+      nextAutomationAt: d('nextAutomationAt')?.toLocal(),
       mfaEnabled: raw['mfaEnabled'] == true,
       baseUrl: s('baseUrl').isEmpty ? s('base_url') : s('baseUrl'),
       model: s('model'),
@@ -272,7 +298,7 @@ List<WorkAccount> accountsByQuota(Iterable<WorkAccount> accounts) {
   final list = accounts.toList()
     ..sort((a, b) {
       if (a.isActive != b.isActive) return a.isActive ? -1 : 1;
-      return b.weeklyRemainingPercent.compareTo(a.weeklyRemainingPercent);
+      return (b.remaining ?? -1).compareTo(a.remaining ?? -1);
     });
   return List.unmodifiable(list);
 }
@@ -281,38 +307,29 @@ List<WorkAccount> accountsByQuota(Iterable<WorkAccount> accounts) {
 List<WorkAccount> parseWorkAccountsImport(String raw, DateTime now) {
   final decoded = jsonDecode(raw);
   final list = decoded is List ? decoded : [decoded];
-  return [
-    for (var i = 0; i < list.length; i++)
-      if (WorkAccount.fromJson(list[i]) case final a?)
-        WorkAccount(
-          id: a.id.isEmpty ? '${now.microsecondsSinceEpoch}-$i' : a.id,
-          provider: a.provider,
-          label: a.label,
-          plan: a.plan,
-          workspace: a.workspace,
-          weeklyRemainingPercent: a.weeklyRemainingPercent,
-          resetAt: a.resetAt,
-          subscriptionEndsAt: a.subscriptionEndsAt,
-          resetCount: a.resetCount,
-          inApiPool: a.inApiPool,
-          proxyNote: a.proxyNote,
-          isActive: a.isActive,
-          apiKey: a.apiKey.isEmpty && list[i] is Map ? ((list[i] as Map)['token']?.toString() ?? '') : a.apiKey,
-          instanceLabel: a.instanceLabel,
-          loginExpiresAt: a.loginExpiresAt,
-          autoWakeup: a.autoWakeup,
-          autoRefresh: a.autoRefresh,
-          mfaEnabled: a.mfaEnabled,
-          baseUrl: a.baseUrl,
-          model: a.model,
-          accountId: a.accountId,
-          lastStatus: a.lastStatus,
-          refreshToken: a.refreshToken,
-          primaryRemainingPercent: a.primaryRemainingPercent,
-          primaryResetAt: a.primaryResetAt,
-          health: a.health,
-        ),
-  ];
+  final ids = <String>{};
+  final normalized = <Map<String, Object?>>[];
+  for (var i = 0; i < list.length; i++) {
+    final entry = list[i];
+    if (entry is! Map<String, Object?>) throw const FormatException('账号格式不对');
+    final id = entry['id']?.toString().trim();
+    final key = id == null || id.isEmpty ? '${now.microsecondsSinceEpoch}-$i' : id;
+    if (!ids.add(key)) throw const FormatException('账号 ID 重复');
+    normalized.add({
+      ...entry,
+      'id': key,
+      'apiKey': entry['apiKey'] ?? entry['access_token'] ?? entry['accessToken'] ?? entry['token'],
+      // An imported file cannot opt a device into billable actions.
+      'autoWakeup': false,
+      'autoRefresh': false,
+      'nextAutomationAt': null,
+    });
+  }
+  final accounts = [for (final item in normalized) ?WorkAccount.fromJson(item)];
+  if (accounts.isEmpty || accounts.length != list.length || accounts.any((a) => a.provider.isEmpty)) {
+    throw const FormatException('需要平台和账号名');
+  }
+  return accounts;
 }
 
 bool loginNeedsRenewal(WorkAccount a, DateTime now) =>
@@ -328,14 +345,16 @@ class WorkAccountsRepository {
     try {
       return await _secure.read(key: k) ?? '';
     } catch (_) {
-      return '';
+      throw StateError('无法读取本机安全存储');
     }
   }
 
   Future<void> _writeSecure(String k, String v) async {
     try {
       v.isEmpty ? await _secure.delete(key: k) : await _secure.write(key: k, value: v);
-    } catch (_) {}
+    } catch (_) {
+      throw StateError('无法写入本机安全存储');
+    }
   }
 
   Future<List<WorkAccount>> load() async {
@@ -365,7 +384,7 @@ class WorkAccountsRepository {
     return List.unmodifiable(out);
   }
 
-  Future<void> save(List<WorkAccount> accounts) async {
+  Future<void> save(List<WorkAccount> accounts, {List<WorkAccount> previous = const []}) async {
     final preferences = await _preferencesLoader();
     final invalidRaw = await guardPrefsArchiveSave(
       preferences,
@@ -373,15 +392,18 @@ class WorkAccountsRepository {
       archiveListEntries,
       WorkAccount.fromJson,
     );
-    if (invalidRaw == null) return;
+    if (invalidRaw == null) throw StateError('账号库损坏，未覆盖原数据');
+    final existing = {for (final a in previous) a.id: a};
     for (final a in accounts) {
-      await _writeSecure('workbench.accountKey.${a.id}', a.apiKey);
-      await _writeSecure('workbench.accountRefresh.${a.id}', a.refreshToken);
+      final old = existing[a.id];
+      if (a.refreshToken != old?.refreshToken) await _writeSecure('workbench.accountRefresh.${a.id}', a.refreshToken);
+      if (a.apiKey != old?.apiKey) await _writeSecure('workbench.accountKey.${a.id}', a.apiKey);
     }
-    await preferences.setString(
+    final saved = await preferences.setString(
       kWorkAccountsPrefsKey,
       jsonEncode(<Object?>[for (final a in accounts) a.toJson(), ...invalidRaw]),
     );
+    if (!saved) throw StateError('账号信息未能保存');
   }
 
   Future<void> deleteSecrets(String id) async {
@@ -406,7 +428,10 @@ class WorkAccountsRepository {
     final v = await _readSecure(kWorkGatewayKeyPrefsKey);
     if (v.isNotEmpty) return v;
     final old = (await _preferencesLoader()).getString(kWorkGatewayKeyPrefsKey) ?? '';
-    if (old.isNotEmpty) await _writeSecure(kWorkGatewayKeyPrefsKey, old);
+    if (old.isNotEmpty) {
+      await _writeSecure(kWorkGatewayKeyPrefsKey, old);
+      await (await _preferencesLoader()).remove(kWorkGatewayKeyPrefsKey);
+    }
     return old;
   }
 
@@ -420,22 +445,41 @@ class WorkAccountsNotifier extends AsyncNotifier<List<WorkAccount>> {
   @override
   Future<List<WorkAccount>> build() => ref.read(workAccountsRepositoryProvider).load();
 
+  Future<void> _writes = Future.value();
+
   Future<void> _commit(List<WorkAccount> accounts) async {
-    state = AsyncData(List.unmodifiable(accounts));
-    await ref.read(workAccountsRepositoryProvider).save(accounts);
+    final previous = state;
+    final repo = ref.read(workAccountsRepositoryProvider);
+    final next = AsyncData<List<WorkAccount>>(List.unmodifiable(accounts));
+    state = next;
+    final write = _writes.then((_) => repo.save(accounts, previous: previous.value ?? const []));
+    _writes = write.catchError((Object _) {});
+    try {
+      await write;
+    } catch (_) {
+      if (ref.mounted && identical(state, next)) state = previous;
+      rethrow;
+    }
   }
 
   Future<void> add(WorkAccount account) async {
     final current = state.value ?? await future;
-    await _commit([account, ...current]);
+    await _commit([
+      account,
+      for (final a in current)
+        if (a.id != account.id)
+          account.isActive && account.switchTarget == a.switchTarget ? a.copyWith(isActive: false) : a,
+    ]);
   }
 
-  /// 切换:同服务商只许一个启用。
+  /// 切换:同一平台的每个实例分别启用一个账号。
   Future<void> activate(String id) async {
     final current = state.value ?? await future;
     final target = current.where((a) => a.id == id).firstOrNull;
     if (target == null) return;
-    await _commit([for (final a in current) a.provider == target.provider ? a.copyWith(isActive: a.id == id) : a]);
+    await _commit([
+      for (final a in current) a.switchTarget == target.switchTarget ? a.copyWith(isActive: a.id == id) : a,
+    ]);
   }
 
   Future<void> togglePool(String id, bool inPool) async {
@@ -446,30 +490,58 @@ class WorkAccountsNotifier extends AsyncNotifier<List<WorkAccount>> {
   Future<void> importAccounts(List<WorkAccount> imported) async {
     final current = state.value ?? await future;
     final ids = imported.map((a) => a.id).toSet();
+    final active = <String>{};
+    WorkAccount unique(WorkAccount a) => a.isActive && !active.add(a.switchTarget) ? a.copyWith(isActive: false) : a;
     await _commit([
-      ...imported,
+      for (final a in imported) unique(a),
       for (final a in current)
-        if (!ids.contains(a.id)) a,
-    ]);
-  }
-
-  Future<void> renewLogin(String id, int days) async {
-    final current = state.value ?? await future;
-    await _commit([
-      for (final a in current) a.id == id ? a.copyWith(loginExpiresAt: DateTime.now().add(Duration(days: days))) : a,
+        if (!ids.contains(a.id)) unique(a),
     ]);
   }
 
   Future<void> toggleAutomation(String id, {bool? wakeup, bool? refresh, bool? mfa}) async {
     final current = state.value ?? await future;
     await _commit([
-      for (final a in current) a.id == id ? a.copyWith(autoWakeup: wakeup, autoRefresh: refresh, mfaEnabled: mfa) : a,
+      for (final a in current)
+        a.id == id
+            ? a.copyWith(
+                autoWakeup: wakeup,
+                autoRefresh: refresh,
+                mfaEnabled: mfa,
+                nextAutomationAt: wakeup == true || refresh == true ? DateTime.now().add(workAutomationInterval) : null,
+              )
+            : a,
     ]);
   }
 
-  Future<void> replace(WorkAccount account) async {
-    final current = state.value ?? await future;
-    await _commit([for (final a in current) a.id == account.id ? account : a]);
+  List<WorkAccount> get accounts => state.value ?? const [];
+
+  WorkAccount? find(String id) => accounts.where((a) => a.id == id).firstOrNull;
+
+  Future<void> scheduleNext(String id, DateTime time) async {
+    await _commit([for (final a in accounts) a.id == id ? a.copyWith(nextAutomationAt: time) : a]);
+  }
+
+  // A network response can arrive after the user switched accounts, toggled
+  // automation or removed the entry. Preserve these newer local choices.
+  Future<void> replace(WorkAccount account, {WorkAccount? renewedFrom}) async {
+    final current = find(account.id);
+    if (current == null || (!current.sameLogin(account) && (renewedFrom == null || !current.sameLogin(renewedFrom)))) {
+      throw StateError('账号已变更，已忽略旧请求结果');
+    }
+    await _commit([
+      for (final a in accounts)
+        a.id == account.id
+            ? account.copyWith(
+                isActive: a.isActive,
+                inApiPool: a.inApiPool,
+                autoWakeup: a.autoWakeup,
+                autoRefresh: a.autoRefresh,
+                nextAutomationAt: a.nextAutomationAt,
+                mfaEnabled: a.mfaEnabled,
+              )
+            : a,
+    ]);
   }
 
   Future<void> remove(String id) async {

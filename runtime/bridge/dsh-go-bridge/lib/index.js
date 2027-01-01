@@ -700,7 +700,7 @@ export function apply(ctx, config) {
         }
       }
       if (path === `${PREFIX}/v1/cockpit` || path.startsWith(`${PREFIX}/v1/cockpit/`)) {
-        if (await cockpitRoutes.handle(req, res, path, url)) return;
+        if (await cockpitRoutes.handle(req, res, path, url) !== false) return;
       }
       if (path.startsWith(`${PREFIX}/v1/`) && await nativeRoutes.handle(req, res, path, url)) return;
       if (path === `${PREFIX}/v1/capabilities`) {

@@ -10,7 +10,7 @@ function remaining(account) {
 
 function enabled(account) {
   return account && account.disabled !== true && account.quotaError?.code !== 'forbidden'
-    && account.health !== 'cooldown' && account.health !== 'error';
+    && !['cooldown', 'error', 'forbidden', 'auth-required'].includes(account.health);
 }
 
 export function eligiblePoolAccounts(accounts, pool, { excludedIds = [] } = {}) {

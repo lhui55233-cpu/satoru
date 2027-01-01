@@ -5,176 +5,157 @@ import 'errors.dart';
 import 'json.dart';
 import 'session_api.dart';
 
-const _root = '/dsh-go/v1/cockpit';
-
-class CockpitWindow {
-  CockpitWindow(JsonMap json) : remainingPercent = asInt(json['remainingPercent']), resetAt = asInt(json['resetAt']);
-  final int? remainingPercent;
-  final int? resetAt;
-}
-
-class CockpitQuota {
-  CockpitQuota(JsonMap json)
-    : planType = asString(json['planType']),
-      primaryWindow = _window(json, 'primaryWindow'),
-      secondaryWindow = _window(json, 'secondaryWindow');
-
-  static CockpitWindow? _window(JsonMap json, String key) {
-    final window = asMap(asMap(json['rateLimit'])?[key]);
-    return window == null ? null : CockpitWindow(window);
-  }
-
-  final String? planType;
-  final CockpitWindow? primaryWindow;
-  final CockpitWindow? secondaryWindow;
-}
-
-class CockpitAccount {
-  CockpitAccount(JsonMap json)
-    : id = asString(json['id']) ?? '',
-      health = asString(json['health']) ?? '',
-      quota = switch (asMap(json['quota'])) {
-        final data? => CockpitQuota(data),
-        null => null,
-      };
-  final String id;
-  final String health;
-  final CockpitQuota? quota;
-}
-
-int _revision(JsonMap json) =>
-    asInt(json['revision']) ?? (throw const DshProtocolException('missing cockpit revision'));
-
-class CockpitAccountsSnapshot {
-  CockpitAccountsSnapshot(JsonMap json)
-    : revision = _revision(json),
-      accounts = asListOrEmpty(json['accounts']).whereType<JsonMap>().map(CockpitAccount.new).toList(),
-      currentByTarget = asMapOrEmpty(json['currentByTarget']);
-  final int revision;
-  final List<CockpitAccount> accounts;
-  final JsonMap currentByTarget;
-}
-
-class CockpitPool {
-  const CockpitPool({
-    required this.id,
-    required this.label,
-    required this.accountIds,
-    required this.priorityAccountIds,
-    required this.routingStrategy,
-    required this.quotaFloor,
-  });
-  final String id;
-  final String label;
-  final List<String> accountIds;
-  final List<String> priorityAccountIds;
-  final String routingStrategy;
-  final double quotaFloor;
-}
+typedef CockpitWindow = ({int remainingPercent, int? resetAt});
+typedef CockpitQuota = ({String? planType, CockpitWindow? primaryWindow, CockpitWindow? secondaryWindow});
+typedef CockpitAccount = ({String health, CockpitQuota? quota});
+typedef CockpitAccountsSnapshot = ({int revision, JsonMap currentByTarget});
+typedef CockpitTokens = ({String accessToken, String refreshToken, DateTime? expiresAt});
 
 class CockpitWakeupState {
   const CockpitWakeupState({required this.enabled, required this.revision, required this.tasks});
-  factory CockpitWakeupState.fromJson(JsonMap json) => CockpitWakeupState(
-    enabled: json['enabled'] == true,
-    revision: _revision(json),
-    tasks: (asList(json['tasks']) ?? (throw const DshProtocolException('missing wakeup tasks')))
-        .whereType<JsonMap>()
-        .toList(),
-  );
   final bool enabled;
   final int revision;
   final List<JsonMap> tasks;
+
+  factory CockpitWakeupState.fromJson(JsonMap body) {
+    final tasks = asList(body['tasks']);
+    if (tasks == null || body['enabled'] is! bool) throw _invalid;
+    return CockpitWakeupState(
+      enabled: body['enabled'] == true,
+      revision: asInt(body['revision']) ?? (throw _invalid),
+      tasks: [for (final task in tasks) asMap(task) ?? (throw _invalid)],
+    );
+  }
 }
 
-// Credentials travel in the request body only. Never follow a redirect or
-// echo a server response containing login data into diagnostics.
-Future<JsonMap> _bridge(DshClient client, String path, [JsonMap? body]) async {
-  final carrier = client.carrier;
-  if (carrier is! DshHttpCarrier) throw const DshProtocolException('HTTP bridge required');
-  const timeout = Duration(seconds: 30);
-  final response = body == null
-      ? await carrier.connection.get(path, followRedirects: false, timeout: timeout)
-      : await carrier.connection.postBytes(
-          path,
-          utf8.encode(jsonEncode(body)),
-          contentType: 'application/json',
-          followRedirects: false,
-          timeout: timeout,
-        );
-  final json = asMap(tryDecodeJson(response.text));
-  if (response.statusCode != 200) {
-    final code = asString(asMap(json?['error'])?['code']) ?? 'http-${response.statusCode}';
-    throw DshRemoteException('cockpit/$code', 'Bridge request failed (HTTP ${response.statusCode})');
-  }
-  if (json == null) throw const DshProtocolException('invalid bridge response');
-  return json;
+const _invalid = DshProtocolException('Invalid cockpit response');
+
+String _segment(String id) {
+  if (id.isEmpty || id == '.' || id == '..') throw const DshProtocolException('Invalid cockpit identifier');
+  return Uri.encodeComponent(id);
 }
+
+CockpitWindow? _window(Object? raw) {
+  final window = asMap(raw);
+  final remaining = asInt(window?['remainingPercent']);
+  if (remaining == null) return null;
+  if (remaining < 0 || remaining > 100) throw _invalid;
+  return (remainingPercent: remaining, resetAt: asInt(window?['resetAt']));
+}
+
+CockpitAccountsSnapshot _snapshot(JsonMap body) => (
+  revision: asInt(body['revision']) ?? (throw _invalid),
+  currentByTarget: asMap(body['currentByTarget']) ?? (throw _invalid),
+);
 
 extension CockpitApi on DshClient {
-  Future<CockpitAccountsSnapshot> cockpitAccounts() async =>
-      CockpitAccountsSnapshot(await _bridge(this, '$_root/accounts'));
+  // Credentials only travel in the body of the specific operation. Never
+  // follow redirects or include the response text in an exception.
+  Future<JsonMap> _cockpit(String path, [JsonMap? body]) async {
+    final transport = carrier;
+    if (transport is! DshHttpCarrier) {
+      throw const DshRemoteException('cockpit/unavailable', 'Cockpit requires HTTP');
+    }
+    final uri = '/dsh-go/v1/cockpit/$path';
+    final response = body == null
+        ? await transport.connection.get(uri, followRedirects: false)
+        : await transport.connection.postBytes(
+            uri,
+            utf8.encode(jsonEncode(body)),
+            contentType: 'application/json',
+            followRedirects: false,
+            timeout: const Duration(seconds: 60),
+          );
+    final data = response.contentType == 'application/json' ? asMap(tryDecodeJson(response.text)) : null;
+    if (response.statusCode != 200) {
+      final code = asString(asMap(data?['error'])?['code']) ?? 'http-${response.statusCode}';
+      throw DshRemoteException('cockpit/$code', 'Cockpit HTTP ${response.statusCode}');
+    }
+    return data ?? (throw _invalid);
+  }
+
+  Future<CockpitAccountsSnapshot> cockpitAccounts() async => _snapshot(await _cockpit('accounts'));
+
   Future<CockpitAccountsSnapshot> snapshotCockpitAccounts(List<JsonMap> accounts) async =>
-      CockpitAccountsSnapshot(await _bridge(this, '$_root/accounts/snapshot', {'accounts': accounts}));
-
-  Future<CockpitAccount> refreshCodexQuota({
-    required String accountId,
-    required String accessToken,
-    required String chatgptAccountId,
-  }) async {
-    final result = await _bridge(this, '$_root/accounts/${Uri.encodeComponent(accountId)}/quota', {
-      'accessToken': accessToken,
-      if (chatgptAccountId.isNotEmpty) 'accountId': chatgptAccountId,
-    });
-    final account = asMap(result['account']);
-    if (account == null || account['id'] != accountId) throw const DshProtocolException('invalid quota account');
-    return CockpitAccount(account);
-  }
-
-  Future<Map<String, String>> refreshCodexTokens({required String accountId, required String refreshToken}) async {
-    final result = await _bridge(this, '$_root/accounts/${Uri.encodeComponent(accountId)}/token/refresh', {
-      'refreshToken': refreshToken,
-    });
-    final tokens = asMap(result['tokens']);
-    final access = asString(tokens?['accessToken']);
-    if (access == null || access.isEmpty) throw const DshProtocolException('missing access token');
-    return {'accessToken': access, 'refreshToken': asString(tokens?['refreshToken']) ?? refreshToken};
-  }
+      _snapshot(await _cockpit('accounts/snapshot', {'accounts': accounts}));
 
   Future<void> switchCockpitAccount({
     required String accountId,
     required String target,
     required int expectedRevision,
   }) async {
-    await _bridge(this, '$_root/accounts/switch', {
-      'accountId': accountId,
-      'target': target,
-      'expectedRevision': expectedRevision,
-    });
+    final response = _snapshot(
+      await _cockpit('accounts/switch', {
+        'accountId': accountId,
+        'target': target,
+        'expectedRevision': expectedRevision,
+      }),
+    );
+    if (response.currentByTarget[target] != accountId) throw _invalid;
   }
 
-  Future<void> saveCockpitPool(CockpitPool pool) async {
-    await _bridge(this, '$_root/pools/${Uri.encodeComponent(pool.id)}', {
-      'label': pool.label,
-      'accountIds': pool.accountIds,
-      'priorityAccountIds': pool.priorityAccountIds,
-      'routingStrategy': pool.routingStrategy,
-      'quotaFloor': pool.quotaFloor,
+  Future<CockpitAccount> refreshCodexQuota({
+    required String accountId,
+    required String accessToken,
+    required String chatgptAccountId,
+  }) async {
+    final body = await _cockpit('accounts/${_segment(accountId)}/quota', {
+      'accessToken': accessToken,
+      if (chatgptAccountId.isNotEmpty) 'accountId': chatgptAccountId,
     });
+    final account = asMap(body['account']);
+    if (account == null || account['id'] != accountId) throw _invalid;
+    final quota = asMap(account['quota']);
+    final rate = asMap(quota?['rateLimit']);
+    return (
+      health: asString(account['health']) ?? '',
+      quota: (
+        planType: asString(quota?['planType']),
+        primaryWindow: _window(rate?['primaryWindow']),
+        secondaryWindow: _window(rate?['secondaryWindow']),
+      ),
+    );
   }
 
-  Future<JsonMap> routeCockpitGateway(String poolId) => _bridge(this, '$_root/gateway/route', {'poolId': poolId});
-  Future<CockpitWakeupState> cockpitWakeupState() async =>
-      CockpitWakeupState.fromJson(await _bridge(this, '$_root/wakeup/state'));
+  Future<CockpitTokens> refreshCodexTokens({required String accountId, required String refreshToken}) async {
+    final body = await _cockpit('accounts/${_segment(accountId)}/token/refresh', {'refreshToken': refreshToken});
+    final tokens = asMap(body['tokens']);
+    final access = asString(tokens?['accessToken']);
+    final refresh = asString(tokens?['refreshToken']);
+    if (access == null || access.isEmpty || refresh == null || refresh.isEmpty) throw _invalid;
+    return (accessToken: access, refreshToken: refresh, expiresAt: asEpochMs(tokens?['expiresAt']));
+  }
+
+  Future<void> saveCockpitPool({
+    required String id,
+    required List<String> accountIds,
+    required List<String> priorityAccountIds,
+    required String routingStrategy,
+    required num quotaFloor,
+  }) async {
+    final result = await _cockpit('pools/${_segment(id)}', {
+      'accountIds': accountIds,
+      'priorityAccountIds': priorityAccountIds,
+      'routingStrategy': routingStrategy,
+      'quotaFloor': quotaFloor,
+    });
+    if (asMap(result['pool'])?['id'] != id) throw _invalid;
+  }
+
+  Future<String> routeCockpitGateway(String poolId) async =>
+      asString((await _cockpit('gateway/route', {'poolId': poolId}))['accountId']) ?? (throw _invalid);
+
+  Future<CockpitWakeupState> cockpitWakeupState() async => CockpitWakeupState.fromJson(await _cockpit('wakeup/state'));
+
   Future<CockpitWakeupState> saveCockpitWakeupState(CockpitWakeupState state) async => CockpitWakeupState.fromJson(
-    await _bridge(this, '$_root/wakeup/state', {
-      'enabled': state.enabled,
-      'revision': state.revision,
-      'tasks': state.tasks,
-    }),
+    await _cockpit('wakeup/state', {'enabled': state.enabled, 'revision': state.revision, 'tasks': state.tasks}),
   );
+
   Future<JsonMap> runCockpitWakeupTask(String id, {required JsonMap credential}) =>
-      _bridge(this, '$_root/wakeup/tasks/${Uri.encodeComponent(id)}/run', credential);
+      _cockpit('wakeup/tasks/${_segment(id)}/run', credential);
+
   Future<void> cancelCockpitWakeupTask(String id) async {
-    await _bridge(this, '$_root/wakeup/tasks/${Uri.encodeComponent(id)}/cancel', {});
+    final task = await _cockpit('wakeup/tasks/${_segment(id)}/cancel', {});
+    if (task['id'] != id || (task['status'] != 'cancelled' && task['cancelRequested'] != true)) throw _invalid;
   }
 }

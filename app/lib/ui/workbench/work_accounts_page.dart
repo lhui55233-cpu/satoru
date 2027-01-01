@@ -1,11 +1,40 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../state/connection_state.dart';
+import '../../state/work_services.dart';
 import '../../state/work_account_runtime.dart';
 import '../../state/work_accounts.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
+
+final _clockProvider = Provider.autoDispose<DateTime>((ref) {
+  final timer = Timer(const Duration(minutes: 1), ref.invalidateSelf);
+  ref.onDispose(timer.cancel);
+  return clock.now();
+});
+
+enum _Filter {
+  all('全部状态'),
+  active('启用中'),
+  pool('已入池'),
+  low('低额度'),
+  renewal('待续期'),
+  abnormal('异常');
+
+  const _Filter(this.label);
+  final String label;
+  bool matches(WorkAccount a, DateTime now) => switch (this) {
+    all => true,
+    active => a.isActive,
+    pool => a.inApiPool,
+    low => (accountRemaining(a) ?? 100) < 10,
+    renewal => loginNeedsRenewal(a, now),
+    abnormal => a.health.isNotEmpty && a.health != 'available',
+  };
+}
 
 /// 二级:账号额度。搜索/排序/批量刷新 + 紧凑账号卡(双窗口/健康态/切换/入池)
 /// -> 账号详情 / 登记 / 导入。网关、ACP、自动化、MFA 不在本页堆,各有二级页。
@@ -19,25 +48,160 @@ class _WorkAccountsPageState extends ConsumerState<WorkAccountsPage> {
   String _query = '';
   String _sort = 'quota';
 
-  List<WorkAccount> _visible(List<WorkAccount> accounts) {
+  String? _platform;
+  _Filter _filter = _Filter.all;
+  bool _refreshing = false;
+
+  Future<void> _refreshVisible(List<WorkAccount> visible) async {
+    setState(() => _refreshing = true);
+    final notifier = ref.read(workAccountsProvider.notifier);
+    final runtime = ref.read(workRuntimeProvider);
+    final bridge = ref.read(workBridgeProvider);
+    var refreshed = 0;
+    try {
+      for (final item in visible) {
+        if (!mounted) return;
+        try {
+          if (await refreshWorkAccount(notifier, runtime, bridge, item.id)) refreshed++;
+        } catch (_) {
+          // One provider being unavailable must not stop the rest of the batch.
+        }
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('已刷新 $refreshed 个，未刷新 ${visible.length - refreshed} 个')));
+      }
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Widget _accounts(List<WorkAccount> accounts, DateTime now) {
+    if (accounts.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: Text('还没有登记账号，点右上加一个')),
+      );
+    }
+    final platforms = accounts.map((a) => a.provider).toSet().toList()..sort();
+    final platform = platforms.contains(_platform) ? _platform : null;
     final query = _query.trim().toLowerCase();
-    final visible = [
-      for (final a in accounts)
-        if (query.isEmpty || '${a.provider} ${a.label} ${a.workspace} ${a.plan}'.toLowerCase().contains(query)) a,
-    ];
-    return switch (_sort) {
-      'name' =>
-        visible
-          ..sort((a, b) => '${a.provider}${a.label}'.toLowerCase().compareTo('${b.provider}${b.label}'.toLowerCase())),
-      'status' => visible..sort((a, b) => a.health.compareTo(b.health)),
-      _ => accountsByQuota(visible),
+    final matches = accounts
+        .where(
+          (a) =>
+              (platform == null || a.provider == platform) &&
+              _filter.matches(a, now) &&
+              '${a.provider} ${a.label} ${a.workspace} ${a.instanceLabel} ${a.plan}'.toLowerCase().contains(query),
+        )
+        .toList();
+    final visible = switch (_sort) {
+      'name' => matches..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase())),
+      'status' => matches..sort((a, b) => a.health.compareTo(b.health)),
+      _ => accountsByQuota(matches),
     };
+    final groups = <String, List<WorkAccount>>{};
+    for (final a in visible) {
+      (groups[a.provider] ??= []).add(a);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+          child: TextField(
+            decoration: const InputDecoration(
+              isDense: true,
+              prefixIcon: Icon(Icons.search),
+              hintText: '搜索账号、实例、工作空间或套餐',
+              border: OutlineInputBorder(),
+            ),
+            onChanged: (value) => setState(() => _query = value),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  hint: const Text('全部平台'),
+                  value: platform,
+                  items: [
+                    const DropdownMenuItem(child: Text('全部平台')),
+                    for (final p in platforms)
+                      DropdownMenuItem(
+                        value: p,
+                        child: Text(p, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _platform = v),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButton<_Filter>(
+                  isExpanded: true,
+                  value: _filter,
+                  items: [
+                    for (final f in _Filter.values)
+                      DropdownMenuItem(
+                        value: f,
+                        child: Text(f.label, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _filter = v ?? _Filter.all),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButton<String>(
+                  isExpanded: true,
+                  value: _sort,
+                  items: const [
+                    DropdownMenuItem(value: 'quota', child: Text('剩余配额')),
+                    DropdownMenuItem(value: 'name', child: Text('名称')),
+                    DropdownMenuItem(value: 'status', child: Text('状态')),
+                  ],
+                  onChanged: (v) => setState(() => _sort = v ?? 'quota'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Expanded(child: Text('筛选结果 ${visible.length}/${accounts.length}')),
+              FilledButton.tonalIcon(
+                onPressed: _refreshing || visible.isEmpty ? null : () => _refreshVisible(visible),
+                icon: const Icon(Icons.refresh, size: 16),
+                label: Text(_refreshing ? '刷新中…' : '批量刷新'),
+              ),
+            ],
+          ),
+        ),
+        if (visible.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: Text('当前筛选无账号')),
+          ),
+        for (final group in groups.entries) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+            child: Text('${group.key} · ${group.value.length}', style: Theme.of(context).textTheme.titleSmall),
+          ),
+          for (final a in group.value) _AccountCard(account: a, now: now),
+        ],
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final accountsAsync = ref.watch(workAccountsProvider);
-    final now = DateTime.now();
+    final now = ref.watch(_clockProvider);
     return AppPage(
       title: '账号额度',
       showLargeTitle: false,
@@ -60,67 +224,7 @@ class _WorkAccountsPageState extends ConsumerState<WorkAccountsPage> {
                   child: Center(child: CircularProgressIndicator()),
                 ),
                 error: (e, _) => Padding(padding: const EdgeInsets.all(24), child: Text('账号库读不出来:$e')),
-                data: (accounts) => accounts.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Center(child: Text('还没有登记账号,点右上加一个')),
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-                            child: TextField(
-                              decoration: const InputDecoration(
-                                isDense: true,
-                                prefixIcon: Icon(Icons.search),
-                                hintText: '搜索账号、工作空间或套餐',
-                                border: OutlineInputBorder(),
-                              ),
-                              onChanged: (value) => setState(() => _query = value),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                            child: Row(
-                              children: [
-                                const Text('排序'),
-                                const SizedBox(width: 8),
-                                DropdownButton<String>(
-                                  value: _sort,
-                                  items: const [
-                                    DropdownMenuItem(value: 'quota', child: Text('剩余配额')),
-                                    DropdownMenuItem(value: 'name', child: Text('名称')),
-                                    DropdownMenuItem(value: 'status', child: Text('状态')),
-                                  ],
-                                  onChanged: (value) => setState(() => _sort = value ?? 'quota'),
-                                ),
-                                const Spacer(),
-                                Text('${_visible(accounts).length}/${accounts.length}'),
-                                const SizedBox(width: 8),
-                                FilledButton.icon(
-                                  onPressed: _visible(accounts).isEmpty
-                                      ? null
-                                      : () async {
-                                          for (final a in _visible(accounts)) {
-                                            if (context.mounted) await _refreshAccount(context, ref, a, accounts);
-                                          }
-                                        },
-                                  icon: const Icon(Icons.refresh, size: 15),
-                                  label: const Text('批量刷新'),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (_visible(accounts).isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(24),
-                              child: Center(child: Text('当前筛选无账号')),
-                            )
-                          else
-                            for (final a in _visible(accounts)) _AccountCard(account: a, now: now),
-                        ],
-                      ),
+                data: (accounts) => _accounts(accounts, now),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 2, 12, 24),
@@ -142,9 +246,14 @@ Future<void> _importAccounts(BuildContext context, WidgetRef ref) async {
       title: const Text('导入登录态'),
       content: TextField(
         controller: controller,
-        minLines: 4,
-        maxLines: 8,
-        decoration: const InputDecoration(labelText: '粘贴 JSON,密钥只进本机安全存储'),
+        obscureText: true,
+        enableSuggestions: false,
+        autocorrect: false,
+        decoration: const InputDecoration(
+          labelText: '粘贴 JSON，密钥只进本机安全存储',
+          helperText: '单个对象或数组，需提供 provider 和 label。可含 access_token 和 refresh_token。同一 ID 会覆盖原登记。',
+          helperMaxLines: 5,
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('取消')),
@@ -157,8 +266,12 @@ Future<void> _importAccounts(BuildContext context, WidgetRef ref) async {
       await ref
           .read(workAccountsProvider.notifier)
           .importAccounts(parseWorkAccountsImport(controller.text, DateTime.now()));
+    } on FormatException {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('请检查 JSON、平台、账号名和重复 ID')));
+      }
     } catch (_) {
-      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('JSON 格式不对')));
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('导入失败，请检查安全存储')));
     }
   }
   controller.dispose();
@@ -186,7 +299,7 @@ class WorkAccountDetailPage extends ConsumerWidget {
         ],
       );
     }
-    final now = DateTime.now();
+    final now = ref.watch(_clockProvider);
     final notifier = ref.read(workAccountsProvider.notifier);
     Widget row(String k, String v) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -229,13 +342,20 @@ class WorkAccountDetailPage extends ConsumerWidget {
                               : '${account.primaryRemainingPercent}% · ${resetCountdown(account.primaryResetAt, now)}',
                         ),
                         row('健康状态', account.health),
+                        if (canForward(account))
+                          SelectableText(
+                            '实例接口  ${workInstanceUrl(account)}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
                         row('接口地址', account.baseUrl),
                         row('模型', account.model),
                         row('密钥', account.maskedKey),
                         row('刷新令牌', account.maskedRefreshToken),
                         row(
                           '登录态',
-                          account.loginExpiresAt == null ? '' : (loginNeedsRenewal(account, now) ? '待续期' : '有效'),
+                          account.loginExpiresAt == null
+                              ? '到期时间未报告'
+                              : '${account.loginExpiresAt!.toLocal().toString().substring(0, 16)} 到期',
                         ),
                         row('最近状态', account.lastStatus),
                       ],
@@ -248,16 +368,19 @@ class WorkAccountDetailPage extends ConsumerWidget {
                     children: [
                       SwitchListTile(
                         title: const Text('自动唤醒'),
+                        subtitle: const Text('前台每小时执行，模型请求可能计费'),
                         value: account.autoWakeup,
                         onChanged: (v) => notifier.toggleAutomation(account.id, wakeup: v),
                       ),
                       SwitchListTile(
                         title: const Text('自动刷新额度'),
+                        subtitle: const Text('前台每小时刷新'),
                         value: account.autoRefresh,
                         onChanged: (v) => notifier.toggleAutomation(account.id, refresh: v),
                       ),
                       SwitchListTile(
-                        title: const Text('MFA 已登记'),
+                        title: const Text('MFA 备注'),
+                        subtitle: const Text('仅手动登记，验证接口未报告'),
                         value: account.mfaEnabled,
                         onChanged: (v) => notifier.toggleAutomation(account.id, mfa: v),
                       ),
@@ -270,8 +393,15 @@ class WorkAccountDetailPage extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       FilledButton.tonal(
-                        onPressed: () => notifier.renewLogin(account.id, 30),
-                        child: const Text('登录态续期 30 天'),
+                        onPressed: isCodexAccount(account) && account.refreshToken.isNotEmpty
+                            ? () => _run(
+                                context,
+                                ref,
+                                () => renewWorkLogin(ref.read(workBridgeProvider), account, accounts),
+                                renewedFrom: account,
+                              )
+                            : null,
+                        child: const Text('用刷新令牌续期'),
                       ),
                       TextButton(
                         onPressed: () async {
@@ -312,8 +442,8 @@ class _AccountCard extends ConsumerWidget {
       '重置 ${account.resetCount} 次',
       if (account.proxyNote.isNotEmpty) '代理 ${account.proxyNote}',
       '密钥 ${account.maskedKey}',
-      if (account.loginExpiresAt != null) loginNeedsRenewal(account, now) ? '登录态待续期' : '登录态有效',
-      if (account.mfaEnabled) 'MFA 已登记',
+      if (loginNeedsRenewal(account, now)) '登录态待续期',
+      if (account.mfaEnabled) 'MFA 手动备注',
       if (account.health.isNotEmpty && account.health != 'available') '状态 ${account.health}',
       if (account.lastStatus.isNotEmpty) account.lastStatus,
     ].join(' · ');
@@ -392,7 +522,7 @@ class _AccountCard extends ConsumerWidget {
                   backgroundColor: scheme.surfaceContainerHighest,
                 ),
               ),
-              if (account.primaryRemainingPercent >= 0) ...[
+              if (account.primaryRemainingPercent >= 0 || account.primaryResetAt != null) ...[
                 const SizedBox(height: 6),
                 Row(
                   children: [
@@ -402,7 +532,7 @@ class _AccountCard extends ConsumerWidget {
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(999),
                         child: LinearProgressIndicator(
-                          value: account.primaryRemainingPercent / 100,
+                          value: account.primaryRemainingPercent < 0 ? 0 : account.primaryRemainingPercent / 100,
                           minHeight: 6,
                           color: account.primaryRemainingPercent >= 30
                               ? Colors.green.shade600
@@ -415,7 +545,7 @@ class _AccountCard extends ConsumerWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${account.primaryRemainingPercent}%',
+                      account.primaryRemainingPercent < 0 ? '未报告' : '${account.primaryRemainingPercent}%',
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                     ),
                   ],
@@ -426,7 +556,7 @@ class _AccountCard extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      resetCountdown(account.resetAt, now),
+                      '每周 · ${resetCountdown(account.resetAt, now)}',
                       style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                     ),
                   ),
@@ -443,6 +573,11 @@ class _AccountCard extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (account.primaryRemainingPercent >= 0 || account.primaryResetAt != null)
+                Text(
+                  '5小时 · ${resetCountdown(account.primaryResetAt, now)}',
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
               const SizedBox(height: 4),
               Text(
                 meta,
@@ -473,11 +608,13 @@ class _AccountCard extends ConsumerWidget {
                     onPressed: () => _run(
                       context,
                       ref,
-                      () => WorkAccountRuntime().wakeup(
-                        account,
-                        bridge: ref.read(activeConnectionProvider).value?.client,
-                        all: ref.read(workAccountsProvider).value ?? [account],
-                      ),
+                      () => ref
+                          .read(workRuntimeProvider)
+                          .wakeup(
+                            account,
+                            bridge: ref.read(workBridgeProvider),
+                            all: ref.read(workAccountsProvider).value ?? [account],
+                          ),
                     ),
                     child: const Text('唤醒'),
                   ),
@@ -492,42 +629,56 @@ class _AccountCard extends ConsumerWidget {
 }
 
 Future<void> _switchAccount(BuildContext context, WidgetRef ref, WorkAccount account) async {
-  await ref.read(workAccountsProvider.notifier).activate(account.id);
-  final bridge = ref.read(activeConnectionProvider).value?.client;
+  try {
+    await ref.read(workAccountsProvider.notifier).activate(account.id);
+  } catch (_) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('切换未保存，请检查本机存储')));
+    return;
+  }
+  if (!context.mounted) return;
+  final bridge = ref.read(workBridgeProvider);
   if (bridge == null) return;
   try {
     final all = ref.read(workAccountsProvider).value ?? [account];
     await switchViaBridge(bridge, account.copyWith(isActive: true), all);
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('本机已切换,bridge 同步失败:$e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('本机已切换，桥接同步失败。请重新连接本机引擎。')));
     }
   }
 }
 
-Future<void> _refreshAccount(BuildContext context, WidgetRef ref, WorkAccount account, List<WorkAccount> all) => _run(
-  context,
-  ref,
-  () => WorkAccountRuntime().refreshQuota(
-    account,
-    bridge: ref.read(activeConnectionProvider).value?.client,
-    all: all,
-    onTokens: (access, refresh) async {
-      final current =
-          (ref.read(workAccountsProvider).value ?? all).where((a) => a.id == account.id).firstOrNull ?? account;
-      await ref.read(workAccountsProvider.notifier).replace(current.copyWith(apiKey: access, refreshToken: refresh));
-    },
-  ),
-);
+Future<void> _refreshAccount(BuildContext context, WidgetRef ref, WorkAccount account, List<WorkAccount> all) {
+  final notifier = ref.read(workAccountsProvider.notifier);
+  return _run(
+    context,
+    ref,
+    () => ref
+        .read(workRuntimeProvider)
+        .refreshQuota(
+          account,
+          bridge: ref.read(workBridgeProvider),
+          all: all,
+          onTokens: (renewed) => notifier.replace(renewed, renewedFrom: account),
+        ),
+  );
+}
 
-Future<void> _run(BuildContext context, WidgetRef ref, Future<WorkAccount> Function() action) async {
+Future<void> _run(
+  BuildContext context,
+  WidgetRef ref,
+  Future<WorkAccount> Function() action, {
+  WorkAccount? renewedFrom,
+}) async {
   try {
+    final notifier = ref.read(workAccountsProvider.notifier);
     final updated = await action();
-    await ref.read(workAccountsProvider.notifier).replace(updated);
+    await notifier.replace(updated, renewedFrom: renewedFrom);
     if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(updated.lastStatus)));
   } catch (e) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'.replaceFirst('Bad state: ', ''))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e is StateError ? e.message : '请求失败，请检查本机引擎、网络和账号配置')));
     }
   }
 }
@@ -720,31 +871,38 @@ class _WorkAccountCreatePageState extends ConsumerState<WorkAccountCreatePage> {
                       final now = DateTime.now();
                       final resetDays = int.tryParse(_resetDays.text.trim());
                       final subDays = int.tryParse(_subDays.text.trim());
-                      await ref
-                          .read(workAccountsProvider.notifier)
-                          .add(
-                            WorkAccount(
-                              id: '${now.microsecondsSinceEpoch}',
-                              provider: _provider,
-                              label: _label.text.trim(),
-                              plan: _plan.text.trim().toUpperCase(),
-                              workspace: _workspace.text.trim(),
-                              weeklyRemainingPercent: (int.tryParse(_percent.text.trim()) ?? -1).clamp(-1, 100),
-                              resetAt: resetDays == null ? null : now.add(Duration(days: resetDays)),
-                              subscriptionEndsAt: subDays == null ? null : now.add(Duration(days: subDays)),
-                              inApiPool: _inPool,
-                              proxyNote: _proxy.text.trim(),
-                              apiKey: _key.text.trim(),
-                              refreshToken: _refreshToken.text.trim(),
-                              baseUrl: _baseUrl.text.trim(),
-                              model: _model.text.trim(),
-                              accountId: _accountId.text.trim(),
-                              instanceLabel: _instance.text.trim(),
-                              loginExpiresAt: int.tryParse(_loginDays.text.trim()) == null
-                                  ? null
-                                  : now.add(Duration(days: int.parse(_loginDays.text.trim()))),
-                            ),
-                          );
+                      try {
+                        await ref
+                            .read(workAccountsProvider.notifier)
+                            .add(
+                              WorkAccount(
+                                id: '${now.microsecondsSinceEpoch}',
+                                provider: _provider,
+                                label: _label.text.trim(),
+                                plan: _plan.text.trim().toUpperCase(),
+                                workspace: _workspace.text.trim(),
+                                weeklyRemainingPercent: (int.tryParse(_percent.text.trim()) ?? -1).clamp(-1, 100),
+                                resetAt: resetDays == null ? null : now.add(Duration(days: resetDays)),
+                                subscriptionEndsAt: subDays == null ? null : now.add(Duration(days: subDays)),
+                                inApiPool: _inPool,
+                                proxyNote: _proxy.text.trim(),
+                                apiKey: _key.text.trim(),
+                                refreshToken: _refreshToken.text.trim(),
+                                baseUrl: _baseUrl.text.trim(),
+                                model: _model.text.trim(),
+                                accountId: _accountId.text.trim(),
+                                instanceLabel: _instance.text.trim(),
+                                loginExpiresAt: int.tryParse(_loginDays.text.trim()) == null
+                                    ? null
+                                    : now.add(Duration(days: int.parse(_loginDays.text.trim()))),
+                              ),
+                            );
+                      } catch (_) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('登记失败，请检查本机安全存储')));
+                        }
+                        return;
+                      }
                       if (context.mounted) Navigator.of(context).pop();
                     },
                     child: const Text('登记账号'),

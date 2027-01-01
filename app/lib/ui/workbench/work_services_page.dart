@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../state/connection_state.dart';
+import '../../state/work_services.dart';
 import '../../state/work_account_runtime.dart';
 import '../../state/work_accounts.dart';
 import '../remote/agent_custom_page.dart';
@@ -16,19 +16,31 @@ class WorkServicesPage extends ConsumerStatefulWidget {
 }
 
 class _WorkServicesPageState extends ConsumerState<WorkServicesPage> {
-  final _gateway = WorkGateway();
-  @override
-  void dispose() {
-    _gateway.stop();
-    super.dispose();
+  bool _changing = false;
+
+  Future<void> _toggleGateway(WorkGateway gateway) async {
+    setState(() => _changing = true);
+    try {
+      if (gateway.running) {
+        await gateway.stop();
+      } else {
+        await ref.read(startWorkGatewayProvider)();
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('网关启停失败，请检查本机存储和 8317 端口')));
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final accounts = ref.watch(workAccountsProvider).value ?? const <WorkAccount>[];
     final poolConfig = ref.watch(workPoolConfigProvider).value ?? const WorkPoolConfig();
-    final gatewayKey = ref.watch(workGatewayKeyProvider).value ?? '';
-    final pool = accounts.where((a) => a.inApiPool).length;
+    final gateway = ref.watch(workGatewayProvider);
+    final keyState = ref.watch(workGatewayKeyProvider);
+    final gatewayKey = keyState.value ?? '';
+    final pool = accounts.where(canForward).length;
     final active = accounts.where((a) => a.isActive).length;
     return AppPage(
       title: '网关与 ACP',
@@ -52,7 +64,7 @@ class _WorkServicesPageState extends ConsumerState<WorkServicesPage> {
                             Icon(
                               Icons.circle,
                               size: 8,
-                              color: _gateway.running ? Colors.green.shade600 : Theme.of(context).colorScheme.outline,
+                              color: gateway.running ? Colors.green.shade600 : Theme.of(context).colorScheme.outline,
                             ),
                             const SizedBox(width: 8),
                             const Expanded(
@@ -60,26 +72,28 @@ class _WorkServicesPageState extends ConsumerState<WorkServicesPage> {
                             ),
                             TextButton(onPressed: _editGatewayKey, child: const Text('填密钥')),
                             FilledButton.tonal(
-                              onPressed: () async {
-                                if (_gateway.running) {
-                                  await _gateway.stop();
-                                } else {
-                                  await _gateway.start(
-                                    () => ref.read(workAccountsProvider).value ?? const [],
-                                    gatewayKey,
-                                    config: () => ref.read(workPoolConfigProvider).value ?? const WorkPoolConfig(),
-                                  );
-                                }
-                                if (mounted) setState(() {});
-                              },
-                              child: Text(_gateway.running ? '停网关' : '启网关'),
+                              onPressed: _changing || !gateway.running && !keyState.hasValue
+                                  ? null
+                                  : () => _toggleGateway(gateway),
+                              child: Text(gateway.running ? '停网关' : '启网关'),
                             ),
                           ],
                         ),
                         Text(
-                          '账号池可用 $pool · 启用中 $active · 密钥 ${maskSecret(gatewayKey)} · ${_gateway.running ? '运行中 127.0.0.1:${_gateway.port}/v1 前台' : '未启动'}',
+                          '可转发 $pool · 启用中 $active · 密钥 ${maskSecret(gatewayKey)} · ${gateway.running ? '运行中 127.0.0.1:${gateway.port}/v1 前台' : '8317 未启动'}',
                           style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
+                        if (keyState.hasError) const Text('无法读取网关密钥，请检查本机安全存储'),
+                        if (gatewayKey.isEmpty && keyState.hasValue) const Text('未设密钥时，本机其他应用也可调用。'),
+                        const Text('通用接口使用账号池。实例接口仅使用该平台和实例下已启用的入池账号。'),
+                        for (final a in accounts.where((a) => a.isActive && canForward(a)))
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              '${a.provider} · ${a.instanceLabel.isEmpty ? '默认实例' : a.instanceLabel} · ${a.label}',
+                            ),
+                            subtitle: SelectableText(workInstanceUrl(a)),
+                          ),
                       ],
                     ),
                   ),
@@ -122,8 +136,14 @@ class _WorkServicesPageState extends ConsumerState<WorkServicesPage> {
       ),
     );
     if (saved == true) {
-      await ref.read(workAccountsRepositoryProvider).saveGatewayKey(controller.text);
-      ref.invalidate(workGatewayKeyProvider);
+      final gateway = ref.read(workGatewayProvider);
+      try {
+        await ref.read(workAccountsRepositoryProvider).saveGatewayKey(controller.text);
+        gateway.updateKey(controller.text.trim());
+        if (mounted) ref.invalidate(workGatewayKeyProvider);
+      } catch (_) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('密钥保存失败')));
+      }
     }
     controller.dispose();
   }
@@ -142,18 +162,19 @@ class _WorkAutomationPageState extends ConsumerState<WorkAutomationPage> {
   String _taskStatus = '';
 
   Future<void> _syncTasks(List<WorkAccount> accounts) async {
-    final bridge = ref.read(activeConnectionProvider).value?.client;
+    final bridge = ref.read(workBridgeProvider);
     if (bridge == null) {
       setState(() => _taskStatus = '没连上引擎,bridge 任务同步不了');
       return;
     }
     try {
       final state = await syncWakeupViaBridge(bridge, accounts);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _tasks = state.tasks;
           _taskStatus = '已同步 ${_tasks.length} 个唤醒任务';
         });
+      }
     } catch (e) {
       if (mounted) setState(() => _taskStatus = '同步失败:$e');
     }
@@ -161,26 +182,32 @@ class _WorkAutomationPageState extends ConsumerState<WorkAutomationPage> {
 
   Future<void> _runTask(Map<String, Object?> task, List<WorkAccount> accounts) async {
     final account = accounts.where((a) => a.id == task['accountId']).firstOrNull;
-    final bridge = ref.read(activeConnectionProvider).value?.client;
+    final bridge = ref.read(workBridgeProvider);
     if (account == null || bridge == null) return;
     try {
-      final updated = await WorkAccountRuntime().wakeup(account, bridge: bridge, all: accounts);
-      await ref.read(workAccountsProvider.notifier).replace(updated);
+      final notifier = ref.read(workAccountsProvider.notifier);
+      final updated = await ref.read(workRuntimeProvider).wakeup(account, bridge: bridge, all: accounts);
+      await notifier.replace(updated);
+      if (!mounted) return;
       await _syncTasks(ref.read(workAccountsProvider).value ?? accounts);
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(updated.lastStatus)));
     } catch (e) {
-      if (mounted)
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e'.replaceFirst('Bad state: ', ''))));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e is StateError ? e.message : '唤醒未成功，请检查本机引擎和网络')));
+      }
     }
   }
 
   Future<void> _cancelTask(Map<String, Object?> task, List<WorkAccount> accounts) async {
-    final bridge = ref.read(activeConnectionProvider).value?.client;
+    final bridge = ref.read(workBridgeProvider);
     final id = task['id'];
     if (bridge == null || id is! String) return;
     try {
+      final notifier = ref.read(workAccountsProvider.notifier);
       await bridge.cancelCockpitWakeupTask(id);
-      await _syncTasks(accounts);
+      await notifier.toggleAutomation(task['accountId'] as String, wakeup: false);
+      if (mounted) await _syncTasks(ref.read(workAccountsProvider).value ?? accounts);
     } catch (e) {
       if (mounted) setState(() => _taskStatus = '取消失败:$e');
     }
@@ -269,6 +296,10 @@ class _WorkAutomationPageState extends ConsumerState<WorkAutomationPage> {
                             ),
                           ),
                         ),
+                        const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Text('前台每小时执行，模型唤醒可能计费。Codex 使用额度查询唤醒。MFA 仅作备注，验证接口未报告。'),
+                        ),
                         for (final a in accounts)
                           Card(
                             margin: const EdgeInsets.only(bottom: 8),
@@ -281,6 +312,12 @@ class _WorkAutomationPageState extends ConsumerState<WorkAutomationPage> {
                                     '${a.provider} · ${a.label}',
                                     style: const TextStyle(fontWeight: FontWeight.w700),
                                   ),
+                                  if ((a.autoWakeup || a.autoRefresh) && a.nextAutomationAt != null)
+                                    Text(
+                                      '下次执行 ${a.nextAutomationAt.toString().substring(0, 16)}',
+                                      style: Theme.of(context).textTheme.bodySmall,
+                                    ),
+                                  if (a.lastStatus.isNotEmpty) Text(a.lastStatus),
                                   Wrap(
                                     spacing: 6,
                                     children: [
@@ -297,7 +334,7 @@ class _WorkAutomationPageState extends ConsumerState<WorkAutomationPage> {
                                             ref.read(workAccountsProvider.notifier).toggleAutomation(a.id, refresh: v),
                                       ),
                                       FilterChip(
-                                        label: const Text('MFA'),
+                                        label: const Text('MFA 备注'),
                                         selected: a.mfaEnabled,
                                         onSelected: (v) =>
                                             ref.read(workAccountsProvider.notifier).toggleAutomation(a.id, mfa: v),
@@ -414,13 +451,13 @@ class _PoolConfigCard extends ConsumerWidget {
   }
 
   Future<void> _testRoute(BuildContext context, WidgetRef ref) async {
-    final bridge = ref.read(activeConnectionProvider).value?.client;
+    final bridge = ref.read(workBridgeProvider);
     try {
       final String message;
       if (bridge != null) {
         message = await routeViaBridge(bridge, accounts, config);
       } else {
-        final candidates = selectPoolCandidates(accounts.where((a) => a.inApiPool).toList(), config);
+        final candidates = selectPoolCandidates(accounts.where(canForward).toList(), config);
         message = candidates.isEmpty
             ? '本机选号:池为空或额度低于下限'
             : '本机选中 ${candidates.first.provider} · ${candidates.first.label}';

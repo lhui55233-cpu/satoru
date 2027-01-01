@@ -78,3 +78,14 @@ test('Codex token refresh uses the source-verified OAuth request without persist
   });
   assert.deepEqual(result, { accessToken: 'access-new', refreshToken: 'refresh-new', idToken: 'id-new' });
 });
+
+test('an unreported window stays unknown and renewal expiry comes from the server', async () => {
+  const quota = normalizeCodexUsage({rate_limit: {primary_window: {reset_at: 123}}});
+  assert.equal(quota.rateLimit.primaryWindow, undefined);
+  const result = await refreshCodexAccessToken({
+    refreshToken: 'fixture',
+    now: () => 1000,
+    fetchImpl: async () => Response.json({access_token: 'example', expires_in: 1800}),
+  });
+  assert.equal(result.expiresAt, 1801000);
+});

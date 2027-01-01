@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../state/agent_live_state.dart';
 import '../../state/work_accounts.dart';
+import '../../state/work_account_runtime.dart';
 import '../../state/workbench.dart';
 import '../remote/agent_live_card.dart';
 import '../shell/page_frame.dart';
@@ -23,9 +24,9 @@ class WorkbenchPage extends ConsumerWidget {
     final running = workbenchByStatus(tasks, WorkTaskStatus.running).length;
     final review = workbenchByStatus(tasks, WorkTaskStatus.review).length;
     final active = accounts.where((a) => a.isActive).length;
-    final low = accounts.where((a) => a.weeklyRemainingPercent >= 0 && a.weeklyRemainingPercent < 10).length;
+    final low = accounts.where((a) => (accountRemaining(a) ?? 100) < 10).length;
     final pool = accounts.where((a) => a.inApiPool).length;
-    final auto = accounts.where((a) => a.autoWakeup || a.autoRefresh || a.mfaEnabled).length;
+    final auto = accounts.where((a) => a.autoWakeup || a.autoRefresh).length;
     void push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     return AppPage(
       title: '工作台',
@@ -56,13 +57,13 @@ class WorkbenchPage extends ConsumerWidget {
                 _Entry(
                   icon: Icons.hub_outlined,
                   title: '网关与 ACP',
-                  subtitle: 'API 池可用 $pool · 本地 Agent 登记',
+                  subtitle: '已入 API 池 $pool · 本地 Agent 登记',
                   onTap: () => push(const WorkServicesPage()),
                 ),
                 _Entry(
                   icon: Icons.schedule_outlined,
                   title: '自动化与 MFA',
-                  subtitle: auto == 0 ? '自动唤醒 / 自动刷新 / MFA 开关' : '$auto 个账号已开自动化或 MFA',
+                  subtitle: auto == 0 ? '自动唤醒 / 自动刷新 / MFA 备注' : '$auto 个账号已开自动化',
                   onTap: () => push(const WorkAutomationPage()),
                 ),
                 if (live.hasError)

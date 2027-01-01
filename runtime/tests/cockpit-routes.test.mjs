@@ -92,3 +92,23 @@ test('wakeup run without credential fails honestly, with Codex token really fetc
   assert.equal(usageCalls, 1);
   assert.doesNotMatch(JSON.stringify(responses.at(-1).body), /tok/);
 });
+
+test('a removed account no longer appears as current and invalidates old switch revisions', async () => {
+  const {routes, responses} = harness();
+  const post = (path, body) => routes.handle({method:'POST', body}, {}, '/dsh-go/v1/cockpit/accounts/' + path);
+  await post('snapshot', {accounts: [{id:'a'}, {id:'b'}]});
+  await post('switch', {accountId:'a', target:'codex', expectedRevision:0});
+  await post('snapshot', {accounts: [{id:'b'}]});
+  assert.deepEqual(responses.at(-1).body.currentByTarget, {});
+  await post('switch', {accountId:'b', target:'codex', expectedRevision:1});
+  assert.equal(responses.at(-1).status, 409);
+});
+
+test('non-Codex accounts cannot send login renewal to a Codex endpoint', async () => {
+  let requests = 0;
+  const {routes, responses} = harness(async () => { requests++; });
+  await routes.handle({method:'POST', body:{accounts:[{id:'a', provider:'gemini'}]}}, {}, '/dsh-go/v1/cockpit/accounts/snapshot');
+  await routes.handle({method:'POST', body:{refreshToken:'fixture'}}, {}, '/dsh-go/v1/cockpit/accounts/a/token/refresh');
+  assert.equal(responses.at(-1).status, 409);
+  assert.equal(requests, 0);
+});

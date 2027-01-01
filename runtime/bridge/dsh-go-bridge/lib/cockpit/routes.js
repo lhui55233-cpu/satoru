@@ -74,7 +74,7 @@ export function createCockpitRoutes({ send, readBody, fetchImpl = fetch, now = D
         && typeof credential?.model === 'string' && credential.model) {
       const base = credential.baseUrl.replace(/\/+$/, '');
       const response = await fetchImpl(`${base}/chat/completions`, {
-        method: 'POST',
+        method: 'POST', redirect: 'error',
         headers: { Authorization: `Bearer ${credential.apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: credential.model, messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 }),
       });
@@ -96,6 +96,12 @@ export function createCockpitRoutes({ send, readBody, fetchImpl = fetch, now = D
         const account = readAccount(input);
         if (!account) return send(res, 400, errorBody('bad-request', 'account id is required'));
         next.set(account.id, { ...accounts.get(account.id), ...account });
+      }
+      for (const [target, id] of Object.entries(currentByTarget)) {
+        if (!next.has(id)) {
+          delete currentByTarget[target];
+          accountRevision += 1;
+        }
       }
       accounts.clear();
       for (const [id, account] of next) accounts.set(id, account);
@@ -140,12 +146,14 @@ export function createCockpitRoutes({ send, readBody, fetchImpl = fetch, now = D
     const tokenMatch = path.match(new RegExp(`^${COCKPIT_ROOT}/accounts/([^/]+)/token/refresh$`));
     if (tokenMatch && req.method === 'POST') {
       const id = decodeURIComponent(tokenMatch[1]);
-      if (!accounts.has(id)) return send(res, 404, errorBody('account-not-found', 'account not found'));
+      const account = accounts.get(id);
+      if (!account) return send(res, 404, errorBody('account-not-found', 'account not found'));
+      if (!['codex', 'chatgpt'].includes(account.provider)) return send(res, 409, errorBody('unsupported-provider', 'Only Codex login renewal is supported'));
       const body = await bodyOf(req, readBody);
       let refreshToken = typeof body?.refreshToken === 'string' ? body.refreshToken : undefined;
       if (!refreshToken) return send(res, 400, errorBody('missing-refresh-credential', 'refreshToken is required for this request'));
       try {
-        const tokens = await refreshCodexAccessToken({ refreshToken, fetchImpl });
+        const tokens = await refreshCodexAccessToken({ refreshToken, fetchImpl, now });
         return send(res, 200, { tokens });
       } catch (error) {
         if (error instanceof CockpitUsageHttpError) {

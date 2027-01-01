@@ -223,7 +223,7 @@ test('capabilities advertise implemented families independently of service avail
     'inventory', 'occupancy', 'native-ui', 'native-stream', 'native-media', 'native-files',
     'native-mentions', 'native-fences', 'native-hooks', 'native-storage', 'native-canvas', 'native-attachments',
     'plugin-config', 'session-deletion', 'companion', 'companion-prompt-context', 'companion-recall', 'companion-signals',
-    'speech', 'exec-hosts', 'agent-backends',
+    'speech', 'exec-hosts', 'agent-backends', 'file-drop', 'read-web', 'browser-agent', 'cockpit-account-pool-wakeup',
   ]});
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -316,4 +316,14 @@ for (const guardRoutes of [false, true]) test(`missing Connection preserves rout
     assert.equal(external.status, 503);
     assert.equal(external.text, 'Service Unavailable\n');
   }
+});
+
+test('cockpit writes exactly one response through the bridge and leaves unknown routes to the router', async t => {
+  const request = await fixture(t, {admit: true});
+  const result = await request('/dsh-go/v1/cockpit/accounts');
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.accounts, []);
+  assert.equal((await request('/dsh-go/v1/cockpit/missing')).status, 404);
+  const denied = await fixture(t, {admit: true, rejection: 403});
+  assert.equal((await denied('/dsh-go/v1/cockpit/accounts')).status, 403);
 });
