@@ -3,9 +3,9 @@
 // 分级(桥 dsh-control.js 有同一份判定,两边都拦):
 // - browser_read / browser_list_environments / browser_close 只读免卡:
 //   读的是 AI 自己经授权打开的后台页,不是她手动开的页;列的只有环境名。
-// - browser_open / browser_click / browser_fill 先弹授权卡;她同意后同一次
+// - browser_open / browser_click / browser_fill 默认允许;关掉时同意后同一次
 //   浏览器会话(30 分钟无操作失效)内不再逐个弹,回执和状态标记照常有。
-// - 提交类点击、敏感字段填写永远逐次;密码框拒绝代填(执行层拦)。
+// - 选择器点击、提交类点击、敏感字段填写永远逐次;密码框拒绝代填(执行层拦)。
 // 状态标记在聊天页上方常显:正在操作哪个站、点开看进度、随时叫停,不无声。
 
 import 'package:dsh_client/dsh_client.dart';
@@ -27,28 +27,32 @@ const browserReadonlyActions = {'browser_read', 'browser_list_environments', 'br
 
 bool isBrowserAction(String action) => browserActions.contains(action);
 
-final _submitClick = RegExp(
+final browserSubmitPattern = RegExp(
   r'(提交|发送|发布|发表|确认支付|立即支付|付款|购买|下单|删除|注销|退出登录|保存|submit|send|publish|post|pay|buy|checkout|delete|confirm)',
   caseSensitive: false,
 );
-final _sensitiveField = RegExp(
-  r'(密码|口令|验证码|校验码|身份证|银行卡|卡号|密钥|秘钥|令牌|api[-_ ]?key|private[-_ ]?key|access[-_ ]?key|credential|authorization|one-time-code|password|passwd|otp|cvv|secret|token)',
+final browserSensitivePattern = RegExp(
+  r'(密码|口令|验证码|校验码|身份证|银行卡|卡号|密钥|秘钥|私钥|令牌|api[-_ ]?key|private[-_ ]?key|access[-_ ]?key|credential|authorization|auth\b|cookie|one-time-code|password|passwd|otp|cvv|secret|token)',
   caseSensitive: false,
 );
 
-/// 提交类点击 / 敏感字段填写 / 填入疑似密钥:逐次确认,会话放行不覆盖。
+// 与桥的敏感值检测一致，短凭据也须逐次确认，不等凑满显示遮挡阈值。
+final _sensitiveValue = RegExp(
+  r'\b(?:(?:sk|msk)-|ghp_|github_pat_|AIza|glpat-|npm_|hf_|AKIA|ASIA|xoxb-|sk_live_)[A-Za-z0-9_-]{8,}|\bbearer\s+\S+|(?:api[-_ ]?key|password|token|secret)\s*[:=]',
+  caseSensitive: false,
+);
+
+/// 选择器点击 / 提交类点击 / 敏感字段填写 / 填入疑似密钥:逐次确认,会话放行不覆盖。
 bool browserActionDangerous(String action, Map<String, Object?> args) {
   if (action == 'browser_click') {
     final text = args['text'];
-    return args['selector'] != null || (text is String && _submitClick.hasMatch(text));
+    return args['selector'] != null || (text is String && browserSubmitPattern.hasMatch(text));
   }
   if (action == 'browser_fill') {
     final field = args['field'];
-    if (field is String && _sensitiveField.hasMatch(field)) return true;
+    if (field is String && browserSensitivePattern.hasMatch(field)) return true;
     final value = args['value'];
-    // 填入场景比显示遮挡更严:短 sk- 也逐次确认,不等凑满遮挡阈值。
-    return value is String &&
-        (findSecrets(value).isNotEmpty || RegExp(r'\b(?:sk|msk)-[A-Za-z0-9_-]{8,}|\bbearer\s+\S+|(?:api[-_ ]?key|token|secret)\s*[:=]', caseSensitive: false).hasMatch(value));
+    return value is String && (_sensitiveValue.hasMatch(value) || findSecrets(value).isNotEmpty);
   }
   return false;
 }
@@ -104,14 +108,14 @@ class BrowserAgentStatus {
 /// 状态标记与展开层共用的状态;null 表示没有后台浏览器会话,标记不显示。
 final browserAgentStatus = ValueNotifier<BrowserAgentStatus?>(null);
 
-/// 执行一个 browser_* 动作并返回给 AI 的结果文字;失败抛 StateError(人话原因)。
+/// WebView 解析真实控件后发现需要单独授权。继续保留原请求，不能答成执行失败。
 class BrowserConfirmationRequired implements Exception {
   const BrowserConfirmationRequired();
+  @override
+  String toString() => '此操作涉及提交或敏感字段，请单独确认';
 }
 
-String get sensitiveFieldPattern => _sensitiveField.pattern;
-String get submitClickPattern => _submitClick.pattern;
-
+/// 执行一个 browser_* 动作并返回给 AI 的结果文字;失败抛 StateError(人话原因)。
 typedef BrowserAgentExecutor = Future<String> Function(String action, Map<String, Object?> args, {required bool confirmed});
 
 BrowserAgentExecutor? _executor;

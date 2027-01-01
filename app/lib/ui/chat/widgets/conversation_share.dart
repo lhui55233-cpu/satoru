@@ -15,6 +15,7 @@ import '../../../state/main_session_state.dart';
 import '../../../state/sessions_state.dart';
 import '../../common/app_sheet.dart';
 import '../../theme/app_icons.dart';
+import '../../theme/motion.dart';
 
 /// 分享进主对话的正文首行标记:卡片渲染与 AI 都认它。
 const sharedConversationMark = '【分享的对话】';
@@ -237,9 +238,10 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-                child: FilledButton(
+                child: FilledButton.icon(
                   onPressed: _sending || _picked.isEmpty ? null : () => _share(mainId, messages),
-                  child: Text(_sending ? '分享中…' : '分享 ${_picked.length} 条到主对话'),
+                  icon: SharePlane(sending: _sending),
+                  label: Text(_sending ? '分享中…' : '分享 ${_picked.length} 条到主对话'),
                 ),
               ),
             ] else
@@ -277,6 +279,31 @@ class _ShareSheetState extends ConsumerState<_ShareSheet> {
         action: SnackBarAction(
           label: '去看看',
           onPressed: () => container.read(currentSessionProvider.notifier).select(mainId),
+        ),
+      ),
+    );
+  }
+}
+
+/// The sheet can close as soon as delivery succeeds. No timer delays sending.
+class SharePlane extends StatelessWidget {
+  const SharePlane({super.key, required this.sending});
+  final bool sending;
+
+  @override
+  Widget build(BuildContext context) {
+    const plane = Icon(Icons.send_rounded, size: 18);
+    if (!sending || AppMotion.reduced(context)) return plane;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppMotion.standard,
+      curve: Curves.easeIn,
+      child: plane,
+      builder: (context, t, child) => Opacity(
+        opacity: 1 - t,
+        child: Transform.translate(
+          offset: Offset(22 * t, -20 * t * t),
+          child: Transform.rotate(angle: -0.65 * t, child: child),
         ),
       ),
     );

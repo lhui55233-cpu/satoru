@@ -1,14 +1,15 @@
 import 'dart:convert';
+import 'dart:io' show InternetAddress;
 
 import 'carrier.dart';
 import 'errors.dart';
 import 'json.dart';
 import 'session_api.dart';
 
-typedef CockpitWindow = ({int remainingPercent, int? resetAt});
+typedef CockpitWindow = ({int? remainingPercent, int? resetAt});
 typedef CockpitQuota = ({String? planType, CockpitWindow? primaryWindow, CockpitWindow? secondaryWindow});
-typedef CockpitAccount = ({String health, CockpitQuota? quota});
-typedef CockpitAccountsSnapshot = ({int revision, JsonMap currentByTarget});
+typedef CockpitAccount = ({String id, String health, CockpitQuota? quota});
+typedef CockpitAccountsSnapshot = ({int revision, List<CockpitAccount> accounts, JsonMap currentByTarget});
 typedef CockpitTokens = ({String accessToken, String refreshToken, DateTime? expiresAt});
 
 class CockpitWakeupState {
@@ -38,14 +39,31 @@ String _segment(String id) {
 CockpitWindow? _window(Object? raw) {
   final window = asMap(raw);
   final remaining = asInt(window?['remainingPercent']);
-  if (remaining == null) return null;
-  if (remaining < 0 || remaining > 100) throw _invalid;
-  return (remainingPercent: remaining, resetAt: asInt(window?['resetAt']));
+  if (window == null) return null;
+  if (remaining != null && (remaining < 0 || remaining > 100)) throw _invalid;
+  return (remainingPercent: remaining, resetAt: asInt(window['resetAt']));
+}
+
+CockpitAccount _account(JsonMap account) {
+  final quota = asMap(account['quota']);
+  final rate = asMap(quota?['rateLimit']);
+  return (
+    id: asString(account['id']) ?? (throw _invalid),
+    health: asString(account['health']) ?? '',
+    quota: quota == null
+        ? null
+        : (
+            planType: asString(quota['planType']),
+            primaryWindow: _window(rate?['primaryWindow']),
+            secondaryWindow: _window(rate?['secondaryWindow']),
+          ),
+  );
 }
 
 CockpitAccountsSnapshot _snapshot(JsonMap body) => (
+  accounts: [for (final row in asListOrEmpty(body['accounts'])) _account(asMap(row) ?? (throw _invalid))],
   revision: asInt(body['revision']) ?? (throw _invalid),
-  currentByTarget: asMap(body['currentByTarget']) ?? (throw _invalid),
+  currentByTarget: asMapOrEmpty(body['currentByTarget']),
 );
 
 extension CockpitApi on DshClient {
@@ -55,6 +73,10 @@ extension CockpitApi on DshClient {
     final transport = carrier;
     if (transport is! DshHttpCarrier) {
       throw const DshRemoteException('cockpit/unavailable', 'Cockpit requires HTTP');
+    }
+    final host = transport.connection.baseUri.host;
+    if (host != 'localhost' && InternetAddress.tryParse(host)?.isLoopback != true) {
+      throw const DshProtocolException('Cockpit needs a local bridge');
     }
     final uri = '/dsh-go/v1/cockpit/$path';
     final response = body == null
@@ -105,16 +127,7 @@ extension CockpitApi on DshClient {
     });
     final account = asMap(body['account']);
     if (account == null || account['id'] != accountId) throw _invalid;
-    final quota = asMap(account['quota']);
-    final rate = asMap(quota?['rateLimit']);
-    return (
-      health: asString(account['health']) ?? '',
-      quota: (
-        planType: asString(quota?['planType']),
-        primaryWindow: _window(rate?['primaryWindow']),
-        secondaryWindow: _window(rate?['secondaryWindow']),
-      ),
-    );
+    return _account(account);
   }
 
   Future<CockpitTokens> refreshCodexTokens({required String accountId, required String refreshToken}) async {

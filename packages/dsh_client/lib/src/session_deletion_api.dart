@@ -14,6 +14,7 @@ const sessionDeletionPath = '/dsh-go/v1/sessions/delete';
 const _maxReplyBytes = 8192;
 
 extension SessionDeletionApi on DshClient {
+  /// Keep the Host context filter in sync with a hidden message or its undo.
   Future<void> registerDeletedMessage(String sessionId, String text, {bool remove = false}) async {
     final transport = carrier;
     if (transport is! DshHttpCarrier) {

@@ -395,11 +395,11 @@ abstract final class BrowserAgent {
     }
   }
   if (!target) return JSON.stringify({ ok: false, candidates: [] });
-  const label = labelOf(target) || wantSelector || '';
-  const control = target.closest('button,input,[role="button"],label') || target;
+  const control = target.closest('button, input, [role="button"], label, a') || target;
+  const label = labelOf(control) || wantSelector || '';
   const submit = control.form || control.closest('form') || ['submit', 'image'].includes(control.type)
     || control.control?.form || control.hasAttribute('formaction')
-    || new RegExp(${jsonEncode(submitClickPattern)}, 'i').test(labelOf(control));
+    || new RegExp(${jsonEncode(browserSubmitPattern.pattern)}, 'i').test([label, control.innerText, control.title].join(' '));
   if (!$confirmed && submit) return JSON.stringify({ ok: false, confirm: true });
   target.scrollIntoView({ block: 'center' });
   target.click();
@@ -440,7 +440,7 @@ abstract final class BrowserAgent {
     return JSON.stringify({ ok: false, error: '「' + want + '」不是可填文字的输入框(type=' + type + '),没填' });
   }
   const label = labelOf(target) || want;
-  if (!$confirmed && new RegExp(${jsonEncode(sensitiveFieldPattern)}, 'i').test(label + ' ' + target.autocomplete)) {
+  if (!$confirmed && new RegExp(${jsonEncode(browserSensitivePattern.pattern)}, 'i').test(label + ' ' + target.autocomplete)) {
     return JSON.stringify({ ok: false, confirm: true });
   }
   target.scrollIntoView({ block: 'center' });

@@ -27,7 +27,7 @@ export const DSH_CONTROL_ACTIONS = [
   'task',
   // AI 操作内置浏览器(后台模式):壳里一个带她登录态的 WebView,聊天页有
   // 状态标记写清正在操作哪个站,可点开看、可随时叫停。只读动作壳免卡执行,
-  // 打开/点击/填写先弹卡,同意后同一次浏览器会话内不再逐个弹;提交类点击与
+  // 打开/点击/填写依照权限和会话放行;选择器点击、提交类点击与
   // 敏感字段填写永远逐次;密码框拒绝代填。结果经 /v1/browser-result 交回。
   'browser_open',
   'browser_read',
@@ -100,7 +100,8 @@ function settingChanges(args, action) {
 // 提交/不可逆类点击:授权卡逐次问,同会话放行不覆盖。壳侧有一份同样的判定。
 const SUBMIT_CLICK = /(提交|发送|发布|发表|确认支付|立即支付|付款|购买|下单|删除|注销|退出登录|保存|submit|send|publish|post|pay|buy|checkout|delete|confirm)/i;
 // 敏感字段:填写逐次问,卡上不回显值。密码框壳侧直接拒绝代填。
-const SENSITIVE_FIELD = /(密码|口令|验证码|校验码|身份证|银行卡|卡号|password|passwd|otp|cvv|secret|token)/i;
+const SENSITIVE_FIELD = /(密码|口令|验证码|校验码|身份证|银行卡|卡号|密钥|秘钥|私钥|令牌|api[-_ ]?key|private[-_ ]?key|access[-_ ]?key|credential|authorization|auth\b|cookie|one-time-code|password|passwd|otp|cvv|secret|token)/i;
+const SENSITIVE_VALUE = /\b(?:(?:sk|msk)-|ghp_|github_pat_|AIza|glpat-|npm_|hf_|AKIA|ASIA|xoxb-|sk_live_)[A-Za-z0-9_-]{8,}|\bbearer\s+\S+|(?:api[-_ ]?key|password|token|secret)\s*[:=]/i;
 
 export function browserDanger(action, args) {
   if (action === 'browser_click') {
@@ -110,7 +111,7 @@ export function browserDanger(action, args) {
   if (action === 'browser_fill') {
     const field = str(args?.field, 256);
     return (field !== undefined && (SENSITIVE_FIELD.test(field) || secretName.test(field))) ||
-      secretValue.test(args?.value ?? '');
+      (typeof args?.value === 'string' && (secretValue.test(args.value) || SENSITIVE_VALUE.test(args.value)));
   }
   return false;
 }
@@ -140,7 +141,7 @@ function browserParams(action, args) {
       const url = browserUrl(args.url);
       p.url = url.toString();
       p.environment = str(args.environment, 128);
-      summary = `在内置浏览器后台打开 ${url.host}${p.environment ? `（环境「${p.environment}」，用那个环境的登录态）` : '（当前环境，用你的登录态）'}${bg}。同意后这一次浏览器会话里的打开/点击/填写不再逐个弹卡，提交类点击和敏感字段仍逐次问`;
+      summary = `在内置浏览器后台打开 ${url.host}${p.environment ? `（环境「${p.environment}」，用那个环境的登录态）` : '（当前环境，用你的登录态）'}${bg}。同意后这一次浏览器会话里的打开/点击/填写不再逐个弹卡，选择器点击、提交类点击和敏感字段仍逐次问`;
       break;
     }
     case 'browser_read':
@@ -152,7 +153,7 @@ function browserParams(action, args) {
       if ((p.text === undefined) === (p.selector === undefined)) {
         throw new Error('dsh_control browser_click 需要 text（按钮/链接文字）或 selector，二选一');
       }
-      summary = `在内置浏览器后台页点「${p.text ?? p.selector}」${browserDanger(action, args) ? '（像提交类操作，每次都要你同意）' : ''}${bg}`;
+      summary = `在内置浏览器后台页点「${p.text ?? p.selector}」${browserDanger(action, args) ? '（选择器或提交类操作，每次都要你同意）' : ''}${bg}`;
       break;
     }
     case 'browser_fill': {
@@ -323,6 +324,7 @@ export function parseDshControl(args) {
           throw new Error(`task 第 ${i + 1} 步含密钥字段，填密钥永远逐次确认，不能进同任务批量`);
         }
         const parsed = parseDshControl(step);
+        if (parsed.danger) throw new Error(`task 第 ${i + 1} 步需要逐次确认，不能进同任务批量`);
         return { ...parsed.params, action: parsed.action, summary: parsed.summary };
       });
       summary = `一次做 ${p.steps.length} 步:${p.steps.map((step) => step.summary).join(';')}`;
@@ -344,9 +346,22 @@ export function parseDshControl(args) {
   return { action, params: p, summary, danger: ['delete_session', 'stop_engine', 'install_plugin', 'fill_api_key'].includes(action) || browserDanger(action, args) };
 }
 
+export const SIDE_CHAT_GUIDE = [
+  'create_session {title?, task?, mode?, agentPreset?, provider?, model?, reasoningEffort?} — open a side chat:',
+  'a real independent conversation that shows in her drawer. With title+task it dispatches the task into the',
+  'side chat; mode=background (default when task is given) runs it in the background and the shell reports',
+  'the conclusion back into the main conversation when done; mode=goto switches her into the side chat.',
+  'No title/task just creates a blank conversation. Unless disabled in Permissions, create_session needs no authorization',
+  'card, the shell opens it and leaves a receipt — one side chat per call, never batch several. Dangerous actions',
+  'inside a side chat still ask every time; a side chat never bypasses authorization, and task must not',
+  'carry secret/key fields. Choosing: use a subagent for short parallel lookups/scans/one-off chores;',
+  'open a side chat for long work, work she should watch, accept, or continue chatting in, or department-style',
+  'division of labor. When unsure, ask her in the main conversation first instead of opening one.',
+].join(' ');
+
 const DESCRIPTION = [
-  'Operate DSH itself, only with the user\'s authorization. Every call pops an authorization card in Satoru',
-  'showing exactly what will change; nothing happens until the user agrees, and dangerous actions',
+  'Operate DSH itself, only with the user\'s authorization. Satoru checks each action against the user\'s grants,',
+  'asking for approval when needed. Dangerous actions',
   '(delete_session, stop_engine) always ask. Use this when the user asks you to change DSH settings,',
   'switch the model, toggle a plugin or a family/switch in the plugin config, restart/stop the engine,',
   'or create/delete a session. Actions:',
@@ -357,16 +372,7 @@ const DESCRIPTION = [
   'set_shell_setting {field, value} — one Satoru shell setting; field must be one of: ' + Object.keys(SHELL_SETTINGS).join(', ') + ';',
   'For several changes in one task, pass changes: [{...}, {...}] (max 20) in ONE call of set_engine_setting / set_plugin_config / set_shell_setting: one authorization card lists every change and one approval executes them all. Do not call once per field within a task;',
   'restart_engine {} / stop_engine {} — restart or stop the local engine;',
-  'create_session {title?, task?, mode?, agentPreset?, provider?, model?, reasoningEffort?} — open a side chat:',
-  'a real independent conversation that shows in her drawer. With title+task it dispatches the task into the',
-  'side chat; mode=background (default when task is given) runs it in the background and the shell reports',
-  'the conclusion back into the main conversation when done; mode=goto switches her into the side chat.',
-  'No title/task just creates a blank conversation. create_session is allowed by default: no authorization',
-  'card, the shell opens it and leaves a receipt — one side chat per call, never batch several. Dangerous actions',
-  'inside a side chat still ask every time; a side chat never bypasses authorization, and task must not',
-  'carry secret/key fields. Choosing: use a subagent for short parallel lookups/scans/one-off chores;',
-  'open a side chat for long work, work she should watch, accept, or continue chatting in, or department-style',
-  'division of labor. When unsure, ask her in the main conversation first instead of opening one.',
+  SIDE_CHAT_GUIDE,
   'fill_api_key {provider} — restore one missing local provider key from the device vault with individual approval. Never pass a key value.',
   'delete_session {sessionId} — permanently delete one; always asks.',
   'rename_session {sessionId, title} — rename a conversation; asks each time.',
@@ -374,13 +380,13 @@ const DESCRIPTION = [
   'install_plugin {plugin, spec?, title?, replaceInstalled?, integrity?: {version, integrity}} — install or upgrade a plugin you found: the card shows the full source (spec over 240 chars is rejected),',
   'where from, and it installs only after she agrees, every time. Never install without this call.',
   'task {steps: [{action, ...}, ...]} — several steps in one task under ONE authorization card listing every',
-  'step (max 10). delete/stop/restart/create/install/switch and secret fields never enter a task batch;',
+  'step (max 10). delete/stop/restart/create/install/switch, browser_click, browser_fill and secret fields never enter a task batch;',
   'call those separately. Changing your own config is NOT a permission: no action here edits agent config.',
   'Browser actions operate Satoru\'s built-in browser in the background with the user\'s sign-in state:',
   'the chat page shows a status marker naming the site, tappable to watch, stoppable any time; never silent.',
   'browser_open {url, environment?} — open a page in the background (environment = account name/platform from',
   'browser_list_environments; default current). Approval covers later open/click/fill in the same browser',
-  'session; submit-like clicks and sensitive fills still ask every time; password fields are never filled.',
+  'session; CSS selector clicks, submit-like clicks and sensitive fills still ask every time; password fields are never filled.',
   'browser_read {} — title, address and body text of the page you opened (truncated, cap stated in result);',
   'read-only, no card. It never reads the page she opened by hand, nor cookies/tokens/storage.',
   'browser_click {text} or {selector} — click a button/link by visible text or CSS selector; not found fails',

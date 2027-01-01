@@ -9,6 +9,7 @@ import '../../state/work_account_runtime.dart';
 import '../../state/work_accounts.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
+import 'quota_countdown.dart';
 
 final _clockProvider = Provider.autoDispose<DateTime>((ref) {
   final timer = Timer(const Duration(minutes: 1), ref.invalidateSelf);
@@ -301,7 +302,7 @@ class WorkAccountDetailPage extends ConsumerWidget {
     }
     final now = ref.watch(_clockProvider);
     final notifier = ref.read(workAccountsProvider.notifier);
-    Widget row(String k, String v) => Padding(
+    Widget row(String k, String v, {Widget? value}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
@@ -309,7 +310,7 @@ class WorkAccountDetailPage extends ConsumerWidget {
             width: 96,
             child: Text(k, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
-          Expanded(child: Text(v.isEmpty ? '未登记' : v)),
+          Expanded(child: value ?? Text(v.isEmpty ? '未登记' : v)),
         ],
       ),
     );
@@ -337,9 +338,10 @@ class WorkAccountDetailPage extends ConsumerWidget {
                         row('代理备注', account.proxyNote),
                         row(
                           '5小时剩余',
-                          account.primaryRemainingPercent < 0
-                              ? ''
-                              : '${account.primaryRemainingPercent}% · ${resetCountdown(account.primaryResetAt, now)}',
+                          '',
+                          value: account.primaryRemainingPercent < 0
+                              ? null
+                              : QuotaCountdown(account.primaryResetAt, prefix: '${account.primaryRemainingPercent}% · '),
                         ),
                         row('健康状态', account.health),
                         if (canForward(account))
@@ -555,8 +557,9 @@ class _AccountCard extends ConsumerWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      '每周 · ${resetCountdown(account.resetAt, now)}',
+                    child: QuotaCountdown(
+                      account.resetAt,
+                      prefix: '每周 · ',
                       style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                     ),
                   ),
@@ -574,8 +577,9 @@ class _AccountCard extends ConsumerWidget {
                 ],
               ),
               if (account.primaryRemainingPercent >= 0 || account.primaryResetAt != null)
-                Text(
-                  '5小时 · ${resetCountdown(account.primaryResetAt, now)}',
+                QuotaCountdown(
+                  account.primaryResetAt,
+                  prefix: '5小时 · ',
                   style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
                 ),
               const SizedBox(height: 4),

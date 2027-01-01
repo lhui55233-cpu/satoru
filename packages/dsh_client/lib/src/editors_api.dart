@@ -7,11 +7,10 @@
 /// create validators, `dsh-agent-preset-registry` Remote typings,
 /// `dsh-plugin-manager` `listBundles`) and a throwaway `dsh web`.
 ///
-/// Hosts with the target protocol also support direct schedule creation.
-/// Presets come from a bundle the creator mode writes and installs.
+/// Target-based Hosts also support direct schedule creation. Legacy Hosts
+/// use the model's `schedule_create` tool in the receiving conversation.
 library;
 
-import 'errors.dart';
 import 'features_api.dart';
 import 'json.dart';
 import 'plugins_api.dart';
@@ -156,7 +155,7 @@ const builtInAgentPresets = {'standard', 'ptc', 'minimal', 'cordis'};
 const agentPresetModule = '@deepseek-ai/dsh-agent-preset';
 
 extension EditorsApi on DshClient {
-  /// Create a reminder bound to an existing session (Host target protocol).
+  /// A failed or misdirected copy must not allow removal of the original task.
   Future<ScheduleTask> createSchedule({
     required String title,
     required String prompt,
@@ -171,7 +170,11 @@ extension EditorsApi on DshClient {
         'target': {'kind': 'session', 'sessionId': targetSessionId},
       },
     });
-    return ScheduleTask.fromJson(result) ?? (throw const DshProtocolException('Missing created schedule'));
+    final task = ScheduleTask.fromJson(result);
+    if (task == null || task.sessionId != targetSessionId) {
+      throw const FormatException('schedule/create did not return a task for the requested session');
+    }
+    return task;
   }
 
   /// `schedule/update` with the stored record as `expected`: any of the

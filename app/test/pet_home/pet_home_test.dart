@@ -135,6 +135,36 @@ void main() {
     await tester.pump(const Duration(seconds: 7));
   });
 
+  testWidgets('pet wanders only when visible, then chases the ball and reacts to touch', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final page = buildApp(tester);
+    Widget view(bool visible) => TickerMode(enabled: visible, child: page);
+    await tester.pumpWidget(view(true));
+    await tester.pump(const Duration(milliseconds: 500));
+    final pet = find.byKey(const ValueKey('pet_home_pet_tap'));
+    AlignmentGeometry position() =>
+        tester.widget<AnimatedAlign>(find.ancestor(of: pet, matching: find.byType(AnimatedAlign)).first).alignment;
+    final start = position();
+    await tester.pumpWidget(view(false));
+    await tester.pump(const Duration(seconds: 4));
+    expect(position(), start);
+    await tester.pumpWidget(view(true));
+    await tester.pump(const Duration(milliseconds: 3300));
+    expect(position(), isNot(start));
+    for (final button in [1, 2, 1]) {
+      await tester.tap(find.byKey(ValueKey('pet_home_button_$button')));
+      await tester.pump();
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const ValueKey('pet_home_ball')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(pet);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byKey(const ValueKey('pet_home_hearts')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+  });
+
   testWidgets('full pet refuses food and stays on bowl page', (tester) async {
     SharedPreferences.setMockInitialValues({
       kPetHomePrefsKey: const PetHomeState(

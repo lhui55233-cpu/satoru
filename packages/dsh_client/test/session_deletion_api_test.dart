@@ -61,18 +61,19 @@ void main() {
   test('single message registry checks acknowledgement and supports undo', () async {
     for (final remove in [false, true]) {
       handler = (request) async {
+        expect(request.method, 'POST');
         expect(request.uri.path, '/dsh-go/v1/deleted-messages');
         expect(jsonDecode(await utf8.decoder.bind(request).join()), {
           'sessionId': 's',
-          'text': 'example',
+          'text': '示例内容',
           'remove': remove,
         });
         await reply(request, 200, {'ok': true});
       };
-      await client.registerDeletedMessage('s', 'example', remove: remove);
+      await client.registerDeletedMessage('s', '示例内容', remove: remove);
     }
     handler = (request) => reply(request, 200, {'ok': false});
-    await expectLater(client.registerDeletedMessage('s', 'example'), throwsA(isA<DshProtocolException>()));
+    await expectLater(client.registerDeletedMessage('s', '示例内容'), throwsA(isA<DshProtocolException>()));
   });
 
   test('capability is explicit and never inferred from a generic successful page', () async {

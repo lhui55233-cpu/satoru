@@ -52,7 +52,7 @@ class ManagedSkillInstallerTest {
             .first { File(it, "assets/skills").isDirectory }
         var count = 0
         var size = 0
-        for (name in listOf("dsh-go-ui", "dsh-go-plugin", "dsh-go-guide", "dsh-go-support", "companion-adapt", "pet-theme", "dsh-go-visual")) {
+        for (name in listOf("dsh-go-ui", "dsh-go-plugin", "dsh-go-guide", "dsh-go-support", "companion-adapt", "pet-theme", "dsh-go-visual", "satoru-side-chat")) {
             val assets = File(app, "assets/skills/$name")
             val manifest = Json.parse(File(assets, "manifest.json").readText()) as Map<*, *>
             val bundled = (manifest["files"] as Map<*, *>).entries.associate { (asset, target) ->
@@ -68,6 +68,16 @@ class ManagedSkillInstallerTest {
         assertTrue(size > 0)
         println("managed-skill-assets files=$count utf8Bytes=$size")
         noTemps(root)
+    }
+
+    @Test fun sideChatGuideRespectsAnExistingCopy() = withRoot { root ->
+        val name = "satoru-side-chat"
+        val guide = File(dir(root, name), "SKILL.md")
+        guide.parentFile!!.mkdirs()
+        guide.writeText("my edits")
+        val seed = request(root, files = mapOf("SKILL.md" to "replacement"), name = name)
+        assertEquals("userOwned", ManagedSkillInstaller.install(root, seed) { true }.result)
+        assertEquals("my edits", guide.readText())
     }
 
     @Test fun repairsOnlyChangedOrMissingManagedFiles() = withRoot { root ->

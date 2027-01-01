@@ -46,10 +46,12 @@ void main() {
 
   testWidgets('companion prompt and synthetic sources never fold as her letter', (tester) async {
     final summary = List.filled(6, '她:${'背景' * 80}').join('\n');
-    final prompt = '$companionPromptMarker\n$summary\n她说:在吗';
-    await tester.pumpWidget(_app(UserBubble(text: prompt)));
-    expect(find.byType(LongTextEnvelope), findsNothing);
-    expect(find.textContaining('我发的长文'), findsNothing);
+    for (final line in ['她说:在吗', '在吗']) {
+      final prompt = '$companionPromptMarker\n$summary\n$line';
+      await tester.pumpWidget(_app(UserBubble(text: prompt)));
+      expect(find.byType(LongTextEnvelope), findsNothing);
+      expect(find.textContaining('我发的长文'), findsNothing);
+    }
 
     UserChatItem item(String sourceKind) => UserChatItem(
       seq: 1,

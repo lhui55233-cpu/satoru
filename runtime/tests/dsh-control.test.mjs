@@ -137,6 +137,20 @@ test('browser_* 参数校验与授权说明', () => {
   assert.match(parseDshControl({ action: 'browser_read' }).summary, /只读/);
 });
 
+test('browser submit and secret fills require single approval and never echo the key', () => {
+  for (const step of [
+    { action: 'browser_click', selector: 'button[type=submit]' },
+    { action: 'browser_fill', field: 'API Key', value: 'test-value' },
+    { action: 'browser_fill', field: '密钥', value: 'test-value' },
+    { action: 'browser_fill', field: '备注', value: 'sk-sample0000' },
+  ]) {
+    const request = parseDshControl(step);
+    assert.equal(request.danger, true);
+    if (step.value) assert.equal(request.summary.includes(step.value), false);
+    assert.throws(() => parseDshControl({ action: 'task', steps: [step] }), /逐次确认/);
+  }
+});
+
 test('browser_* 结果经 store 交回,失败原因不装成没授权', async () => {
   const { createBrowserResultStore } = await import('../bridge/dsh-go-bridge/lib/control/dsh-control.js');
   const store = createBrowserResultStore();

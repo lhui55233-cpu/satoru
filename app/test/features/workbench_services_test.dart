@@ -75,13 +75,14 @@ void main() {
     expect(a.primaryResetAt, isNull);
     expect(a.resetAt, isNull);
     final b = applyCockpitQuota(previous, (
+      id: previous.id,
       health: 'available',
       quota: (planType: null, primaryWindow: null, secondaryWindow: (remainingPercent: 12, resetAt: 120)),
     ));
     expect(b.primaryRemainingPercent, -1);
     expect(b.primaryResetAt, isNull);
     expect(b.resetAt?.millisecondsSinceEpoch, 120000);
-    expect(() => applyCockpitQuota(previous, (health: 'available', quota: null)), throwsStateError);
+    expect(() => applyCockpitQuota(previous, (id: previous.id, health: 'available', quota: null)), throwsStateError);
   });
 
   test('import normalizes names, keeps tokens out of preferences and cannot enable paid automation', () async {
