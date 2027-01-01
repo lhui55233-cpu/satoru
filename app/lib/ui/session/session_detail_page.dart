@@ -23,6 +23,7 @@ import '../agents/agent_widgets.dart';
 import '../agents/dispatch_sheet.dart' show showDispatchSheet;
 import '../chat/chat_header.dart';
 import '../chat/diff_page.dart';
+import '../chat/dock/timeline_bar.dart' show SessionTimelineRow;
 import '../chat/run_info.dart';
 import '../chat/step_detail_page.dart';
 import '../chat/tool_view.dart' show PhoneResultText;
@@ -1318,7 +1319,7 @@ String goalRounds(SessionGoal goal) => switch (goal.maxRounds) {
   null => appL10n.hubSessionTurn(goal.roundsStarted),
 };
 
-/// The goal, plan mode and the todo list.
+/// The timeline, goal, plan mode and todo list.
 class ProgressTab extends ConsumerWidget {
   const ProgressTab({super.key, required this.sessionId});
 
@@ -1332,10 +1333,16 @@ class ProgressTab extends ConsumerWidget {
     final logged = ref.watch(chatProvider(sessionId).select((s) => s.todos));
     final todos = panels.todos ?? logged ?? const <TodoItem>[];
     final goal = panels.goal;
-    if (goal == null && todos.isEmpty && !panels.planActive) {
+    final timeline = panels.timeline;
+    final hasTimeline = timeline != null && !timeline.isEmpty;
+    if (!hasTimeline && goal == null && todos.isEmpty && !panels.planActive) {
       return _Empty(l10n.hubSessionNoGoal, icon: AppIcons.todo, message: l10n.hubSessionGoalHint);
     }
     final sections = <Widget>[
+      if (hasTimeline)
+        ListPageCard(
+          children: [SessionTimelineRow(sessionId: sessionId, view: timeline)],
+        ),
       if (goal != null)
         GoalCard(
           objective: goal.objective,

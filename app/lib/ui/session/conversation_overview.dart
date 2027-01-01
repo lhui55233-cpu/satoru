@@ -27,6 +27,7 @@ import '../../state/sessions_state.dart';
 import '../../state/usage_state.dart';
 import '../account/identity_page.dart' show CrossWindowMemorySwitch;
 import '../agents/agent_widgets.dart';
+import '../chat/dock/timeline_bar.dart' show SessionTimelineRow;
 import '../chat/header_schedule.dart' show showHeaderSchedules;
 import '../chat/header_schedule_format.dart' show scheduleStamp;
 import '../chat/model_sheet.dart';
@@ -777,12 +778,15 @@ class _Progress extends ConsumerWidget {
     final logged = ref.watch(chatProvider(sessionId).select((s) => s.todos));
     final todos = panels.todos ?? logged ?? const <TodoItem>[];
     final goal = panels.goal;
-    if (goal == null && todos.isEmpty) return const SizedBox.shrink();
+    final timeline = panels.timeline;
+    final hasTimeline = timeline != null && !timeline.isEmpty;
+    if (!hasTimeline && goal == null && todos.isEmpty) return const SizedBox.shrink();
     void more() => _openTab(context, sessionId, SessionTab.progress);
     return PanelCard(
       title: l10n.hubTabProgress,
       onMore: more,
       children: [
+        if (hasTimeline) SessionTimelineRow(sessionId: sessionId, view: timeline),
         if (goal != null)
           ListPageRow(
             icon: goalIcon(goal),

@@ -16,6 +16,7 @@ import '../../../performance/refresh_rate.dart';
 import '../../../state/session_detail_state.dart';
 import '../../../state/timeline_actions.dart';
 import '../../../state/timeline_chronicle.dart';
+import '../../../state/timeline_search.dart';
 import '../../../state/timeline_state.dart';
 import '../../common/app_sheet.dart';
 import '../../common/brief_notice.dart';
@@ -26,6 +27,7 @@ import '../../common/edge_fade.dart' show HorizontalEdgeFade;
 import '../../common/list_page_row.dart';
 import '../../common/pressable.dart';
 import '../../common/scroll_edge_fade.dart';
+import '../../common/search_capsule.dart';
 import '../../common/segmented_pill.dart';
 import '../../common/sheet_navigator.dart';
 import '../../common/sheet_title_bar.dart';
@@ -38,6 +40,7 @@ import 'timeline_bar.dart';
 
 part 'timeline_chronicle_view.dart';
 part 'timeline_detail.dart';
+part 'timeline_search_page.dart';
 
 Future<void> showTimelineSheet(BuildContext context, String sessionId) =>
     showAppSheet<void>(context, heightFactor: 0.88, builder: (_) => TimelineSheet(sessionId: sessionId));
@@ -64,6 +67,7 @@ String _pct(double value) => '${(value * 100).round()}%';
 /// back finds the same tab, filter and open rows.
 class _Memory {
   _Tab tab = _Tab.tasks;
+  String query = '';
   ChronicleFilter filter = ChronicleFilter.all;
 
   /// Leaves with their details open.
@@ -158,14 +162,32 @@ class _HomeState extends ConsumerState<_Home> {
     final tree = view?.shown;
     final allChronicle = _chronicleFor(view);
     final entries = allChronicle?.counts[ChronicleFilter.all] ?? 0;
-    final tab = entries == 0 && view?.error == null ? _Tab.tasks : memory.tab;
+    final hasChronicle = entries > 0 || view?.error != null;
+    final tab = !hasChronicle
+        ? _Tab.tasks
+        : tree == null
+        ? _Tab.chronicle
+        : memory.tab;
     final measures = _measuresFor(tree);
     final leaves = measures[null]?.leaves.values.fold(0, (a, b) => a + b) ?? 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SheetTitleBar(l10n.chatTimeline),
-        if (entries > 0 || view?.error != null)
+        SheetTitleBar(
+          tab == _Tab.chronicle && tree == null ? l10n.chatTimelineChronicle : l10n.chatTimeline,
+          actions: [
+            if (tree != null || entries > 0)
+              SheetIconButton(
+                icon: AppIcons.search,
+                tooltip: MaterialLocalizations.of(context).searchFieldLabel,
+                onPressed: () {
+                  final id = widget.sessionId;
+                  SheetNavigator.of(context).push((_) => _TimelineSearch(sessionId: id, memory: memory));
+                },
+              ),
+          ],
+        ),
+        if (hasChronicle && tree != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(_inset, 0, _inset, 10),
             child: SegmentedPill<_Tab>(

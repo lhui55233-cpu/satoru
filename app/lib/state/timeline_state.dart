@@ -331,12 +331,13 @@ class TimelineView {
   static TimelineView? fromJson(Object? value) {
     final json = _map(value);
     if (json == null) return null;
+    final error = _str(json['error'])?.trim();
     return TimelineView(
       trees: [...?_list(json['trees'])?.map(TimelineTree.fromJson).nonNulls],
       reports: [...?_list(json['reports'])?.map(TimelineReport.fromJson).nonNulls],
       annotations: [...?_list(json['annotations'])?.map(_annotation).nonNulls],
       activeTreeId: _str(json['activeTreeId']),
-      error: _str(json['error']),
+      error: error == '' ? null : error,
     );
   }
 
@@ -385,7 +386,7 @@ class TimelineView {
     return trees.lastOrNull;
   }
 
-  bool get isEmpty => trees.isEmpty && reports.isEmpty;
+  bool get isEmpty => trees.isEmpty && annotations.isEmpty && error == null && reports.every((r) => r.quiet);
 }
 
 /// One task's or group's completion, and the bar's four segments.

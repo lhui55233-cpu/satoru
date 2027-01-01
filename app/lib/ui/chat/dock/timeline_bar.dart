@@ -13,13 +13,14 @@ import '../../../feel/feel.dart';
 import '../../../l10n/l10n.dart';
 import '../../../state/session_detail_state.dart';
 import '../../../state/timeline_state.dart';
+import '../../common/list_page_row.dart';
 import '../../common/sliding_number.dart';
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import 'dock_pill.dart';
 import 'timeline_sheet.dart';
 
-/// The Timeline bar's slot: 0 high while the session has no task tree.
+/// A host may publish reports or discussions without ever starting a task tree.
 class TimelineDockSlot extends ConsumerWidget {
   const TimelineDockSlot({super.key, required this.sessionId});
 
@@ -27,20 +28,51 @@ class TimelineDockSlot extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tree = ref.watch(sessionPanelsProvider(sessionId).select((p) => p.timeline?.shown));
+    final view = ref.watch(sessionPanelsProvider(sessionId).select((p) => p.timeline));
+    void open() {
+      Feel.tick();
+      showTimelineSheet(context, sessionId);
+    }
+
     return DockSlot(
       key: const ValueKey('timeline'),
-      child: tree == null
-          ? null
-          : TimelineBar(
-              tree: tree,
-              onTap: () {
-                Feel.tick();
-                showTimelineSheet(context, sessionId);
-              },
+      child: switch (view) {
+        null || TimelineView(isEmpty: true) => null,
+        TimelineView(shown: final tree?) => TimelineBar(tree: tree, onTap: open),
+        _ => GlassSurface(
+          tier: GlassTier.chrome,
+          borderRadius: DockMetrics.shape,
+          grouped: true,
+          onTap: open,
+          child: DockRow(
+            leading: DockGlyph.icon(
+              view.error == null ? AppIcons.timeline : AppIcons.error,
+              color: view.error == null ? Theme.of(context).colorScheme.primary : DshColors.of(context).warning,
             ),
+            content: Text(context.l10n.chatTimelineChronicle, style: DockText.title(context)),
+            trailing: DockGlyph.icon(AppIcons.more, color: DshColors.of(context).textTertiary),
+          ),
+        ),
+      },
     );
   }
+}
+
+/// Also available when the composer is hidden or its progress bars are off.
+class SessionTimelineRow extends StatelessWidget {
+  const SessionTimelineRow({super.key, required this.sessionId, required this.view});
+
+  final String sessionId;
+  final TimelineView view;
+
+  @override
+  Widget build(BuildContext context) => ListPageRow(
+    icon: view.error == null ? AppIcons.timeline : AppIcons.error,
+    iconColor: view.error == null ? Theme.of(context).colorScheme.primary : DshColors.of(context).warning,
+    title: context.l10n.chatTimeline,
+    subtitle: view.shown?.title ?? context.l10n.chatTimelineChronicle,
+    onTap: () => showTimelineSheet(context, sessionId),
+  );
 }
 
 /// 「◔ 时间线 错误码映射 34% ⋯」: a small ring of the four parts, the task
