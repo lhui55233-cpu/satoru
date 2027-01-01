@@ -15,6 +15,7 @@
 import 'dart:async';
 
 import 'package:dsh_client/dsh_client.dart' hide SettingsSection;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,6 +54,8 @@ class ChannelModelsSection extends ConsumerStatefulWidget {
   ConsumerState<ChannelModelsSection> createState() => _ChannelModelsSectionState();
 }
 
+typedef _ChannelSource = ({String protocol, String url, String? key, String? channelId, String authHeader});
+
 class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
   final _typed = TextEditingController();
 
@@ -73,50 +76,106 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
     super.dispose();
   }
 
-  /// The key to ask with, or the saved channel's when none is typed.
-  ({String? key, String? channelId}) get _credentials {
-    final key = _draft.typedKey;
-    return (key: key.isEmpty ? null : key, channelId: key.isEmpty ? widget.channelId : null);
+  String? _protocol;
+  int _revision = 0;
+  late _ChannelSource _source;
+  late Map<String, String> _headers;
+  late String? _testedModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _source = _readSource();
+    _headers = ChannelDraft.pairsOf(_draft.headers);
+    _testedModel = _model;
   }
 
-  /// Always sent whole: an empty map means none, where null would let the
-  /// Host fall back to the saved channel's.
-  Map<String, String> get _headers => ChannelDraft.pairsOf(_draft.headers);
+  // Only the chosen protocol participates in discovery. Editing another
+  // address should neither block this one nor route a request to it.
+  _ChannelSource _readSource() {
+    final endpoints = _draft.endpointMap;
+    final protocol = endpoints.containsKey(_protocol) ? _protocol! : endpoints.keys.firstOrNull ?? '';
+    final url = endpoints[protocol] ?? '';
+    final key = _draft.typedKey;
+    return (
+      protocol: protocol,
+      url: url,
+      key: key.isEmpty ? null : key,
+      channelId: key.isEmpty && _draft.savedEndpoint(protocol, url) ? widget.channelId : null,
+      authHeader: _draft.authHeader,
+    );
+  }
 
-  bool get _canAsk => _draft.badEndpoint == null && (_credentials.key != null || _credentials.channelId != null);
+  String? get _model => _draft.models.firstOrNull ?? _draft.slotMap['default'];
+
+  @override
+  void didUpdateWidget(ChannelModelsSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncSource();
+  }
+
+  void _syncSource() {
+    final next = _readSource();
+    final headers = ChannelDraft.pairsOf(_draft.headers);
+    final changed = next != _source || !mapEquals(headers, _headers);
+    if (!changed && _model == _testedModel) return;
+    // A slow reply must not open a picker or paint a green check for a
+    // different endpoint, even after switching away and back.
+    _revision++;
+    _protocol = next.protocol;
+    _source = next;
+    _headers = headers;
+    _testedModel = _model;
+    _listing = _probing = false;
+    _probe = null;
+    _probeFailure = _listFailure = null;
+    if (changed) _listed = null;
+  }
+
+  String? _problem(L10n l10n) {
+    final url = _source.url;
+    if (url.isEmpty ? _source.protocol != 'gemini' : Uri.tryParse(url)?.hasAuthority != true) {
+      return l10n.channelNeedsAddressAndKey;
+    }
+    if (_source.key == null && _source.channelId == null) return l10n.engineProviderKeyFirst;
+    return null;
+  }
 
   Future<void> _list() async {
     final l10n = context.l10n;
-    if (!_canAsk) {
-      setState(() => _listFailure = l10n.channelNeedsAddressAndKey);
+    if (_problem(l10n) case final problem?) {
+      setState(() => _listFailure = problem);
       return;
     }
     setState(() {
       _listing = true;
       _listFailure = null;
     });
-    final (:key, :channelId) = _credentials;
+    final revision = _revision;
+    final (:key, :channelId, :protocol, :url, :authHeader) = _source;
     try {
       final listed = await ref
           .read(modelChannelActionsProvider)
-          .models(_draft.endpointMap, key: key, channelId: channelId, authHeader: _draft.authHeader, headers: _headers);
-      if (!mounted) return;
+          .models({protocol: url}, key: key, channelId: channelId, authHeader: authHeader, headers: _headers);
+      if (!mounted || revision != _revision) return;
       setState(() {
         _listing = false;
-        _listed = listed;
+        _listed = listed.isEmpty ? null : listed;
+        if (listed.isEmpty) _listFailure = l10n.engineProviderNoMatchingModels;
       });
-      await _choose();
-    } on DshException catch (error) {
-      if (mounted) {
+      if (listed.isNotEmpty && widget.enabled) await _choose();
+    } on DshException {
+      if (mounted && revision == _revision) {
         setState(() {
           _listing = false;
-          _listFailure = error.message;
+          _listFailure = l10n.channelProbeFailed;
         });
       }
     }
   }
 
   Future<void> _choose() async {
+    final revision = _revision;
     final before = _draft.models;
     final chosen = await showModelPicker(
       context,
@@ -128,7 +187,7 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
       picked: {...before},
       confirmLabel: context.l10n.modelChannelModelsUse,
     );
-    if (chosen == null || !mounted) return;
+    if (chosen == null || !mounted || revision != _revision) return;
     final ids = [for (final model in chosen) model.id];
     // What was chosen before keeps its place, so the default stays first.
     _draft.edit(() => _draft.models = [...before.where(ids.contains), ...ids.where((id) => !before.contains(id))]);
@@ -149,11 +208,10 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
 
   Future<void> _test() async {
     final l10n = context.l10n;
-    final endpoint = _draft.endpoints.where((e) => e.url.text.trim().isNotEmpty || e.protocol == 'gemini').firstOrNull;
-    if (endpoint == null || !_canAsk) {
+    if (_problem(l10n) case final problem?) {
       setState(() {
         _probe = null;
-        _probeFailure = l10n.channelNeedsAddressAndKey;
+        _probeFailure = problem;
       });
       return;
     }
@@ -162,30 +220,31 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
       _probe = null;
       _probeFailure = null;
     });
-    final (:key, :channelId) = _credentials;
+    final revision = _revision;
+    final (:key, :channelId, :protocol, :url, :authHeader) = _source;
     try {
       final result = await ref
           .read(modelChannelActionsProvider)
           .test(
             channelId: channelId,
-            protocol: endpoint.protocol,
-            baseUrl: endpoint.url.text.trim(),
+            protocol: protocol,
+            baseUrl: url,
             key: key,
-            model: _draft.models.firstOrNull ?? _draft.slotMap['default'],
-            authHeader: _draft.authHeader,
+            model: _model,
+            authHeader: authHeader,
             headers: _headers,
           );
-      if (!mounted) return;
+      if (!mounted || revision != _revision) return;
       result.ok ? Feel.finished() : Feel.thud();
       setState(() {
         _probing = false;
         _probe = result;
       });
-    } on DshException catch (error) {
-      if (mounted) {
+    } on DshException {
+      if (mounted && revision == _revision) {
         setState(() {
           _probing = false;
-          _probeFailure = error.message;
+          _probeFailure = l10n.channelProbeFailed;
         });
       }
     }
@@ -204,6 +263,32 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
       children: [
         FormFieldGroup(
           children: [
+            if (_draft.endpoints.length > 1)
+              FormFieldBlock(
+                label: '${l10n.channelModelsFetch} · ${l10n.channelProbeTitle}',
+                helper: _source.url.isEmpty && _source.protocol == 'gemini'
+                    ? l10n.modelChannelOfficial
+                    : channelHostOf({_source.protocol: _source.url}),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final endpoint in _draft.endpoints)
+                      CapsuleChoiceChip(
+                        key: ValueKey('channel-source-${endpoint.protocol}'),
+                        label: channelProtocolLabel(endpoint.protocol),
+                        selected: _source.protocol == endpoint.protocol,
+                        onSelected: () {
+                          if (!enabled) return;
+                          setState(() {
+                            _protocol = endpoint.protocol;
+                            _syncSource();
+                          });
+                        },
+                      ),
+                  ],
+                ),
+              ),
             FormFieldBlock(
               label: l10n.agentEndpointModels,
               error: widget.modelError,
@@ -296,7 +381,11 @@ class _ChannelModelsSectionState extends ConsumerState<ChannelModelsSection> {
     final (icon, color, text) = switch ((_probing, _probe, _probeFailure)) {
       (true, _, _) => (null, colors.textTertiary, l10n.channelProbing),
       (_, final result?, _) when result.ok => (AppIcons.success, colors.success, channelProbeLine(l10n, result)),
-      (_, final result?, _) => (AppIcons.error, colors.danger, channelProbeLine(l10n, result)),
+      (_, final result?, _) => (
+        AppIcons.error,
+        colors.danger,
+        [l10n.channelProbeFailed, if (result.status case final status? when status > 0) 'HTTP $status'].join(' · '),
+      ),
       (_, _, final failure?) => (AppIcons.error, colors.danger, failure),
       _ => (null, colors.textTertiary, l10n.channelProbeIdle),
     };

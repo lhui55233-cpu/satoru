@@ -175,6 +175,10 @@ class ChannelDraft extends ChangeNotifier {
 
   String get typedKey => normalizeProviderKey(key.text);
 
+  // Discovery can run before Save. A new address must not receive a stored
+  // credential just because the draft started from an existing channel.
+  bool savedEndpoint(String protocol, String url) => _savedEndpoints?[protocol] == url;
+
   Map<String, String> get slotMap => {
     ..._otherSlots,
     for (final MapEntry(key: slot, value: field) in slots.entries)
