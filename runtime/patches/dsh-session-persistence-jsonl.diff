@@ -9,6 +9,7 @@
 # Roll back a close-only append failure before retry can duplicate event sequence numbers; jsonl-append-close.test.mjs checks the real flush and cold-read boundary.
 # Restore first-write retry after directory sync fails: upstream retains its published file while the writer remains unmaterialized (jsonl-first-publish-sync.test.mjs).
 # Attempt append rollback even when close rejects; 0.3 skips recovery after a sync/write error plus close error; jsonl-append-cleanup.test.mjs covers real JSONL prefix restoration, both causes, retry and cold read.
+# Drain live turn boundaries immediately and retry retained batches with bounded backoff (jsonl-live-drain-durability).
 --- a/node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js
 +++ b/node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js
 @@ -1,7 +1,8 @@
@@ -21,7 +22,7 @@
  import { basename, dirname, isAbsolute, join, parse, resolve, toNamespacedPath } from "node:path";
  import { performance } from "node:perf_hooks";
  import { scheduler } from "node:timers/promises";
-@@ -38,7 +39,7 @@
+@@ -38,10 +39,10 @@
  	chain = Promise.resolve();
  	closing;
  	observedLength = 0;
@@ -29,8 +30,12 @@
 +	/** Frozen events published by Session and retained until their batching deadline. */
  	buffered = [];
  	batchTimer;
- 	/** Set when a drain failed; the automatic timer stays quiet until the next drain. */
-@@ -187,12 +188,12 @@
+-	/** Set when a drain failed; the automatic timer stays quiet until the next drain. */
++	drainRetryMs = 0;
+ 	drainPaused = false;
+ 	draining;
+ 	constructor(storage, id, header, access, state, lease) {
+@@ -187,24 +188,44 @@
  	/**
  	* Buffer one published live session event and arm the bounded batching
  	* window when it is idle. The routing installer is the only caller.
@@ -41,11 +46,24 @@
  	*/
  	enqueueLive(event, reportBackgroundFailure) {
 -		this.buffered.push(structuredClone(event));
+-		if (this.batchTimer !== void 0 || this.drainPaused) return;
 +		this.buffered.push(event);
- 		if (this.batchTimer !== void 0 || this.drainPaused) return;
++		this.reportBackgroundFailure = reportBackgroundFailure;
++		if (this.drainPaused) return;
++		if (event.type === "user/message" || event.type === "turn/end") {
++			this.drainLive().catch(reportBackgroundFailure);
++		} else if (this.batchTimer === void 0) this.scheduleDrain(200);
++	}
++	scheduleDrain(ms) {
  		this.batchTimer = setTimeout(() => {
  			this.batchTimer = void 0;
-@@ -204,7 +205,21 @@
+-			this.drainLive().catch(reportBackgroundFailure);
+-		}, 200);
++			this.drainLive().catch(this.reportBackgroundFailure);
++		}, ms);
+ 	}
+ 	/**
+ 	* Durably drain the routed live buffer through the mutation chain;
  	* concurrent callers join one drain, and a failure retains the batch in
  	* order so `session/flush` can retry and reject loudly.
  	*/
@@ -67,6 +85,23 @@
 +	dshGoDrainLive() {
  		return this.draining ??= this.drainBuffered().finally(() => {
  			this.draining = void 0;
+ 		});
+@@ -219,9 +240,16 @@
+ 			const batch = this.buffered.splice(0);
+ 			try {
+ 				await this.persistContiguous(materializeAppendBatch(batch));
++				this.drainRetryMs = 0;
+ 			} catch (error) {
+ 				this.buffered = batch.concat(this.buffered);
+ 				this.drainPaused = true;
++				if (!this.closing) {
++					clearTimeout(this.batchTimer);
++					this.drainRetryMs = Math.min(30000, this.drainRetryMs * 2 || 1000);
++					this.scheduleDrain(this.drainRetryMs);
++					this.batchTimer.unref();
++				}
+ 				throw error;
+ 			}
  		});
 @@ -402,8 +417,7 @@
  		for (const writer of [...this.writers.values()]) {

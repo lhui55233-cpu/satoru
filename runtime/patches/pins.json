@@ -943,7 +943,7 @@
     "dsh-session-persistence-jsonl.diff": {
       "0.3.0-rc.2": {
         "node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js": {
-          "after": "d64c7d1e897829c37a31625966662644bd674614366b4251b08b300e43033e5d",
+          "after": "f2a8a340d9c629447411f1a62e751a840868a358bb03e5dab880c4365b9a47a2",
           "before": "062bedf05da1c2963f1549e2dcdff875cee774e92aeef1493078df1309a3ff05"
         }
       }
@@ -1431,8 +1431,8 @@
     "ohos/dsh-session-persistence-jsonl.diff": {
       "0.3.0-rc.2": {
         "node_modules/@deepseek-ai/dsh-session-persistence-jsonl/lib/index.js": {
-          "after": "ed913b2a1a267d02e0ead9688073b52270e9d18d8f5b9e7b3c6f7ea57dbabc13",
-          "before": "d64c7d1e897829c37a31625966662644bd674614366b4251b08b300e43033e5d"
+          "after": "96dc6a402e744b9cb2f9c189034eb7c105f2c13cedf32a92d7b20639fc59daeb",
+          "before": "f2a8a340d9c629447411f1a62e751a840868a358bb03e5dab880c4365b9a47a2"
         }
       }
     },

@@ -180,8 +180,7 @@ for (const failOnce of [false, true]) {
       } else assert.equal(await f.ctx.sessions.flush(f.session), true);
       assert.equal(fault.state.injected, failOnce ? 1 : 0);
       assert.deepEqual(fault.state.publication.seq, expected.map(event => event.seq));
-      fault.restore();
-
+      // Keep observing the real directory sync through the same-owner retry.
       let retry, retryError;
       try { retry = await f.ctx.sessions.flush(f.session); } catch (error) { retryError = error; }
       t.diagnostic(JSON.stringify({ phase: 'same-owner-flush', error: describeError(retryError),
