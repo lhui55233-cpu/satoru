@@ -1,3 +1,4 @@
+# DeepSeek Harness f998b7b13: preserve the complete image handle on text-only routes (image-display-name.test.mjs).
 # Normalize bare-string message content at creation and in file/image projection; a file block otherwise crashes history with blocks.entries (message-content-normalize.test.mjs).
 # Bound notice summaries without splitting a surrogate pair: 0.3 still slices UTF-16 blindly; context-summary-unicode.test.mjs.
 # Preserve, validate and detach required reasoning minimum; upstream model normalization omits this metadata (piai-anthropic-thinking.test.mjs).
@@ -18,6 +19,9 @@
  }
  /**
  * Detach and deep-freeze a message whose identity already exists.
+@@ -624,1 +629,1 @@
+-	return `[image omitted because this model accepts text only; attachment sha256:${String(ref.attachmentId).slice(7, 15)}]`;
++	return `[image omitted because this model accepts text only; ${imageIdentity(ref)}]`;
 @@ -1805,12 +1810,14 @@
  	let _listProviders_decorators;
  	let _listConfigurableProviders_decorators;

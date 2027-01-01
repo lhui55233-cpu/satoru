@@ -1,0 +1,32 @@
+# DeepSeek Harness 0e637d576: snapshot before delegation, close the inherited turn and leave parent input behind (subagent-fork-step.test.mjs).
+--- a/node_modules/@deepseek-ai/dsh-subagent/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-subagent/lib/index.js
+@@ -14,1 +14,1 @@
+-import { SessionLogOffset, SessionSeq } from "@deepseek-ai/dsh-session";
++import { buildForkSeed, SessionLogOffset, SessionSeq } from "@deepseek-ai/dsh-session";
+@@ -1604,1 +1604,7 @@
+-	/** Create one local child under a name reserved before any await. */
++	/** The active step and its entire tool batch belong only to the parent. */
++	forkOffset(session) {
++		const { openTurnStartSeq, lastStepBoundary: step } = this.ctx.agents.turnBoundaryOf(session);
++		const inStep = openTurnStartSeq !== null && step?.kind === "start" && step.seq > openTurnStartSeq;
++		return inStep ? SessionLogOffset(step.seq) : session.seq;
++	}
++	/** Create one local child under a name reserved before any await. */
+@@ -1619,1 +1619,2 @@
+-			const delegatedPolicies = captureDelegatedPolicyOverrides(parent);
++			const delegatedPolicies = captureDelegatedPolicyOverrides(parent);
++			const forkAsOf = currentProvider().inheritsParentContext ? this.forkOffset(parent.session) : void 0;
+@@ -1622,1 +1622,1 @@
+-			const forkAsOf = currentProvider().inheritsParentContext ? parent.session.seq : void 0;
++			currentProvider();
+@@ -2206,1 +2206,1 @@
+-			const forkAt = forkEvents?.findLast((event) => event.type === "turn/end")?.seq;
++			const forkAt = forkEvents?.at(-1)?.seq;
+@@ -2213,1 +2213,2 @@
+-					child.session.append("subagent/descriptor", create.descriptor);
++					if (forkAt !== void 0) child.inbox.clear();
++					child.session.append("subagent/descriptor", create.descriptor);
+@@ -2248,1 +2248,1 @@
+-					seed: forkEvents.slice(0, inheritedEventCount),
++					seed: buildForkSeed(forkEvents, forkAt),

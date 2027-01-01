@@ -21,8 +21,9 @@
 +			};
 +			guardFork();
  			const forkEvents = create?.forkAsOf === void 0 ? void 0 : await create.parent.session.readEvents(SessionLogOffset(0), create.forkAsOf);
- 			const forkAt = forkEvents?.findLast((event) => event.type === "turn/end")?.seq;
+-			const forkAt = forkEvents?.at(-1)?.seq;
 +			guardFork();
++			const forkAt = forkEvents?.at(-1)?.seq;
  			inputs.signal.throwIfAborted();
  			let structured;
  			const setup = async (childCtx, child) => {

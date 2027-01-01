@@ -70,7 +70,10 @@ dsh-attachment-local.diff
 dsh-tool-ralph.diff
 dsh-repeat-tool-reminder.diff
 dsh-util-values.diff
+dsh-compaction-basic.diff
 dsh-compaction-tool-result-pruner.diff
+dsh-subagent.diff
+dsh-tool-subagent.diff
 dsh-workspace-changes.diff
 dsh-fs-patch.diff
 dsh-agent-instructions.diff

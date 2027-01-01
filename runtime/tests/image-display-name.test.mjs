@@ -64,3 +64,18 @@ for (const [label, name, expected] of cases) {
     }
   });
 }
+
+test('text-only projection identifies each image by its complete tool-usable id', async () => {
+  const root = resolve(process.env.DSH_TEST_PREFIX ?? process.env.DSH_PREFIX);
+  const { projectImagesForTextModel } = await import(pathToFileURL(join(root, 'node_modules/@deepseek-ai/dsh-llm/lib/index.js')));
+  const ids = [`sha256:${'a'.repeat(64)}`, `sha256:aaaaaaaa${'b'.repeat(56)}`, 'custom-image-id'];
+  const name = '截图 "one".png';
+  const content = ids.map((attachmentId, i) => ({
+    type: 'image', attachment: { attachmentId, ...(i === 0 ? { name } : {}) },
+  }));
+  const [projected] = projectImagesForTextModel([{ role: 'user', content }]);
+  assert.deepEqual(projected.content, [`${JSON.stringify(name)} (${ids[0]})`, ...ids.slice(1)].map(identity => ({
+    type: 'text', text: `[image omitted because this model accepts text only; ${identity}]`,
+  })));
+  assert.deepEqual(content.map(block => block.attachment.attachmentId), ids);
+});

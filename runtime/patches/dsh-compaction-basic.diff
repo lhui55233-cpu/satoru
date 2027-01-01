@@ -1,0 +1,19 @@
+# DeepSeek Harness ebd9fad9f: keep the routed effort only for a matching, supporting summary model (companion-auxiliary-gates-runtime.test.mjs).
+--- a/node_modules/@deepseek-ai/dsh-compaction-basic/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-compaction-basic/lib/index.js
+@@ -317,4 +317,11 @@
+-	const options = {
+-		provider: target.provider,
+-		model: target.model,
+-		messages,
++	const routed = agent.session.requestHeader()?.config;
++	let reasoningEffort;
++	if (routed?.reasoningEffort !== void 0 && routed.provider === target.provider && routed.model === target.model) {
++		const info = await ctx.llm.resolveModelInfo(target.provider, target.model, signal);
++		if (info.reasoning?.efforts.some((effort) => effort.id === routed.reasoningEffort)) reasoningEffort = routed.reasoningEffort;
++	}
++	const options = {
++		provider: target.provider,
++		model: target.model,
++		...reasoningEffort === void 0 ? {} : { reasoningEffort },
++		messages,

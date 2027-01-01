@@ -107,3 +107,35 @@ test('persistent opposite-encoding artifacts still reject every explicit check',
   for (let i = 0; i < 2; i++) await assert.rejects(ctx.sessionPersistence.stat(header.id), /configured for compression/);
   assert.deepEqual(await fs.readFile(path), before, 'refusal neither removes nor converts the opposite artifact');
 });
+
+test('first root check skips a durable-mkdir staging directory, even with a partial layout', async t => {
+  const { root, backend } = await fixture(t);
+  const staging = await fs.mkdtemp(join(root, '.dsh-mkdir-'));
+  await fs.writeFile(join(staging, 'unfinished.jsonl'), '');
+  const handle = await backend.create(buildSessionHeader('real-session'));
+  await handle.flush();
+  await handle.close();
+  assert.deepEqual((await backend.list()).map(item => item.header.id), ['real-session']);
+  assert.deepEqual(await fs.readdir(staging), ['unfinished.jsonl']);
+});
+
+for (const code of ['ENOENT', 'EIO']) {
+  test(`project disappears between root and project reads: ${code}`, async t => {
+    const { root, backend } = await fixture(t);
+    const project = join(root, '--old-project--');
+    await fs.mkdir(project);
+    const read = fs.readdir;
+    const failure = ioFailure('project read failed');
+    t.mock.method(fs, 'readdir', async (path, ...args) => {
+      if (path === project) {
+        if (code === 'EIO') throw failure;
+        await fs.rmdir(project);
+      }
+      return read(path, ...args);
+    });
+    syncBuiltinESMExports();
+    const creating = backend.create(buildSessionHeader('unrelated'));
+    if (code === 'EIO') await assert.rejects(creating, error => error === failure);
+    else await (await creating).close();
+  });
+}

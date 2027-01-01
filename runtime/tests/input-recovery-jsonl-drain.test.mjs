@@ -6,13 +6,14 @@ import { fixture, message, events } from './fixtures/input-recovery-runtime.mjs'
 
 async function writerFixture(t) {
   const f = await fixture(t);
-  const { agent } = await f.create();
+  const owner = await f.create();
+  const { agent } = owner;
   await f.ctx.sessions.flush(agent.session);
   const writer = f.ctx.sessionPersistence.tracker.writers.get(agent.id);
   assert(writer && writer.state.materialized);
   assert.equal(writer.buffered.length, 0);
   assert.equal(writer.draining, undefined);
-  return { ...f, agent, writer };
+  return { ...f, agent, writer, owner };
 }
 
 test('empty drain then synchronous input then session flush commits that input before acknowledgement', async t => {
@@ -112,4 +113,27 @@ for (const kind of ['error', 'abort']) test(`shared drain preserves the original
   assert.deepEqual(await f.storedEvents(), events(f.agent));
   assert.equal(f.writer.buffered.length, 0);
   assert.equal(f.adapter.requests.length, 0);
+});
+
+for (const closeFirst of [false, true]) {
+  test(`session flush joins a writer close started ${closeFirst ? 'before' : 'during'} the drain`, async t => {
+    const f = await writerFixture(t);
+    f.agent.inbox.append('next-turn', message('last-input'));
+    const flush = () => f.ctx.sessions.flush(f.agent.session);
+    const close = () => f.writer.close();
+    await Promise.all(closeFirst ? [close(), flush()] : [flush(), close()]);
+    assert.deepEqual(await f.storedEvents(), events(f.agent));
+  });
+}
+
+test('session flush reports a concurrent close failure instead of acknowledging the write', async t => {
+  const f = await writerFixture(t);
+  const failure = Error('synthetic lease release failure');
+  const release = f.writer.lease.release.bind(f.writer.lease);
+  f.writer.lease.release = async () => { await release(); throw failure; };
+  const flush = f.ctx.sessions.flush(f.agent.session);
+  const closing = f.writer.close();
+  const results = await Promise.allSettled([flush, closing]);
+  await assert.rejects(f.retire(f.owner), error => error === failure);
+  for (const result of results) assert.equal(result.reason, failure);
 });

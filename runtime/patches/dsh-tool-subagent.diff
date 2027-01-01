@@ -1,0 +1,15 @@
+# DeepSeek Harness 0e637d576: describe the step boundary to the calling model (subagent-fork-step.test.mjs).
+--- a/node_modules/@deepseek-ai/dsh-tool-subagent/lib/index.js
++++ b/node_modules/@deepseek-ai/dsh-tool-subagent/lib/index.js
+@@ -283,1 +283,1 @@
+-* conversation's completed turns — telling the model to restate everything
++* conversation's completed steps — telling the model to restate everything
+@@ -287,1 +287,1 @@
+-*   with the parent's completed turns; this says nothing about tool, service,
++*   with the parent's completed steps; this says nothing about tool, service,
+@@ -293,1 +293,1 @@
+-		description: "Delegate a task to a subagent that inherits this conversation: a child agent seeded with all completed turns so far (it does not see the current in-flight turn). Use this when the subtask builds on this conversation's context — a follow-up analysis, a review, a continuation — without consuming this conversation's context for the work itself. You receive its result, not its intermediate steps.",
++		description: "Delegate a task to a subagent that inherits this conversation through the last completed step, including earlier tool results in this turn. Use it for follow-up analysis, review, or other work that needs this context.",
+@@ -294,1 +294,1 @@
+-		promptDescription: "The task for the subagent. It already sees this conversation's completed turns, so build on them freely and state only what is new."
++		promptDescription: "The task for the subagent. Include any new instructions or context from the current step that it needs."

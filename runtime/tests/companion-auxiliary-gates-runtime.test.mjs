@@ -16,15 +16,18 @@ const integration = (name, run) => test(name, {
   concurrency: false, timeout: 15000,
 }, run);
 
-async function fixture(t) {
+async function fixture(t, config = {}) {
   const base = join(resolve(prefix), 'node_modules', '@deepseek-ai');
   const pins = JSON.parse(await fs.readFile(new URL('../patches/pins.json', import.meta.url), 'utf8'));
+  // OHOS adds a platform overlay after the common SessionData patch.
+  const patches = pins.targetSets[process.env.DSH_PATCH_TARGET ?? 'android'];
   for (const name of ['dsh-llm', 'dsh-session', 'dsh-session-store', 'dsh-session-data-persisted',
     'dsh-compaction-basic', 'dsh-session-title-llm']) {
     assert.equal(JSON.parse(await fs.readFile(join(base, name, 'package.json'), 'utf8')).version, '0.3.0-rc.2');
     const bytes = await fs.readFile(join(base, name, 'lib/index.js'));
-    assert.equal(createHash('sha256').update(bytes).digest('hex'),
-      pins.patches[`companion/${name}.diff`]['0.3.0-rc.2'][`node_modules/@deepseek-ai/${name}/lib/index.js`].after);
+    const path = `node_modules/@deepseek-ai/${name}/lib/index.js`;
+    const patch = patches.findLast(key => pins.patches[key]['0.3.0-rc.2'][path]);
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), pins.patches[patch]['0.3.0-rc.2'][path].after, name);
   }
   const load = name => import(pathToFileURL(join(base, name, 'lib/index.js')).href);
   const [cordis, llm, store, titles] = await Promise.all([
@@ -41,7 +44,7 @@ async function fixture(t) {
   for (const name of ['dsh-session-data-persisted', 'dsh-session-store', 'dsh-session-projection',
     'dsh-agent', 'dsh-llm', 'dsh-token-meter', 'dsh-compaction-basic']) {
     const module = await load(name);
-    await ctx.plugin(module.default, name === 'dsh-compaction-basic' ? { auto: false, maxTokens: 4000 } : {});
+    await ctx.plugin(module.default, name === 'dsh-compaction-basic' ? { auto: false, maxTokens: 4000, ...config } : {});
   }
   const preparedCalls = [], dispatched = [], route = { provider: 'aux-gates-test', model: 'fixture-model' };
   const model = { provider: route.provider, id: route.model, name: 'Controlled auxiliary model',
@@ -77,7 +80,7 @@ async function fixture(t) {
     const directory = join(home, 'companion/recall-sessions'); await fs.mkdir(directory, { recursive: true });
     await fs.writeFile(join(directory, `${createHash('sha256').update(session.id).digest('hex')}.json`), '{}');
   }
-  return { ctx, session, title, summarize, history, marker, preparedCalls, dispatched, titles };
+  return { ctx, session, title, summarize, history, marker, preparedCalls, dispatched, titles, route, model };
 }
 
 integration('0.3 title generation records ordinary calls and rejects protected history before preparation', async t => {
@@ -125,4 +128,41 @@ integration('0.3 compaction quarantine is checked after the actual answered-rout
   const pending = f.summarize(); f.history();
   await assert.rejects(pending, { code: 'COMPANION_RECALL_AUXILIARY_BLOCKED' });
   assert.equal(f.preparedCalls.length, 1); assert.equal(f.dispatched.length, 1);
+});
+
+function recordEffort(f, reasoningEffort, route = f.route) {
+  f.model.reasoning = { efforts: [{ id: 'high', name: 'High' }] };
+  f.session.append('request/header', { reason: 'initial', header: { config: { ...route, reasoningEffort } } });
+}
+
+integration('compaction reuses a supported effort on the last routed model', async t => {
+  const f = await fixture(t);
+  recordEffort(f, 'high');
+  await f.summarize();
+  assert.equal(f.dispatched[0].reasoningEffort, 'high');
+  assert.equal(f.dispatched[0].maxTokens, 4000);
+});
+
+for (const change of ['provider', 'model', 'unsupported effort']) {
+  integration(`compaction omits the previous effort after a change of ${change}`, async t => {
+    const f = await fixture(t, { summarizationProvider: 'aux-gates-test', summarizationModel: 'fixture-model' });
+    const route = change === 'unsupported effort' ? f.route : { ...f.route, [change]: 'previous' };
+    recordEffort(f, change === 'unsupported effort' ? 'retired' : 'high', route);
+    await f.summarize();
+    assert.equal(f.dispatched[0].reasoningEffort, undefined);
+  });
+}
+
+integration('compaction rechecks recall isolation after looking up reasoning support', async t => {
+  const f = await fixture(t);
+  recordEffort(f, 'high');
+  const resolve = f.ctx.llm.resolveModelInfo.bind(f.ctx.llm);
+  t.mock.method(f.ctx.llm, 'resolveModelInfo', async (...args) => {
+    const model = await resolve(...args);
+    f.history();
+    return model;
+  });
+  await assert.rejects(f.summarize(), { code: 'COMPANION_RECALL_AUXILIARY_BLOCKED' });
+  assert.equal(f.preparedCalls.length, 0);
+  assert.equal(f.dispatched.length, 0);
 });
