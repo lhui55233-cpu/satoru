@@ -25,8 +25,8 @@ import '../../state/connection_state.dart';
 import '../../state/engine_control.dart';
 import '../../state/hosts_state.dart';
 import '../../state/main_session_state.dart';
-import '../../state/proactive_greetings.dart' show pauseBuiltInProactiveGreetings, seedBuiltInProactiveGreetings;
-import '../../state/time_zones.dart' show detectDeviceTimeZone;
+import '../../state/proactive_greetings.dart' show pauseBuiltInProactiveGreetings;
+import '../../state/proactive_messages.dart';
 import '../../state/drawer_view_state.dart';
 import '../../state/new_chat_modes.dart' show pendingNewChatModesProvider;
 import '../../state/session_attention_state.dart';
@@ -709,21 +709,6 @@ class DrawerSessionList extends ConsumerWidget {
       case 'set-main':
         ref.read(mainSessionProvider.notifier).setMain(s.sessionId);
         messenger?.showBriefNotice('已设为主对话');
-        // 主动消息认主对话:播种到它(幂等,已有不重发),失败不挡设置。
-        final conn = ref.read(activeConnectionProvider).value;
-        if (conn != null && conn.hasDsh) {
-          unawaited(() async {
-            try {
-              await seedBuiltInProactiveGreetings(
-                conn.client,
-                sessionId: s.sessionId,
-                timeZone: await detectDeviceTimeZone(),
-              );
-            } on Object {
-              // 主对话已设好,主动消息下次设时再补。
-            }
-          }());
-        }
       case 'unset-main':
         ref.read(mainSessionProvider.notifier).clearMain();
         messenger?.showBriefNotice('已取消主对话');
@@ -1105,7 +1090,6 @@ class _DrawerTop extends ConsumerStatefulWidget {
 
 class _DrawerTopState extends ConsumerState<_DrawerTop> {
   final _store = SpacesStore();
-  String? _greetingsEnsuredFor;
   List<SpaceEntry> _spaces = const [];
   String? _selected;
 
@@ -1152,27 +1136,6 @@ class _DrawerTopState extends ConsumerState<_DrawerTop> {
     final readOnly = scope?.readOnly == true;
     final showMain = widget.mode != null && ref.watch(drawerFilterProvider) == DrawerFilter.all;
     final main = showMain ? ref.watch(mainSessionSummaryProvider) : null;
-    // 问候只认唯一主对话:实时列表确认它在、连接在就幂等核一遍(缺槽补种、
-    // 别处的旧问候暂停不删)。播种失败曾静默一次就再没人重试,到点
-    // 不发;这里每次新连接/换主对话重试一次。只读缓存不播种,等实时列表。
-    final conn = ref.watch(activeConnectionProvider).value;
-    if (main != null && !readOnly && scope != null && conn != null && conn.hasDsh) {
-      final ensureKey = '${identityHashCode(conn.client)}:${main.sessionId}';
-      if (_greetingsEnsuredFor != ensureKey) {
-        _greetingsEnsuredFor = ensureKey;
-        unawaited(() async {
-          try {
-            await seedBuiltInProactiveGreetings(
-              conn.client,
-              sessionId: main.sessionId,
-              timeZone: await detectDeviceTimeZone(),
-            );
-          } on Object {
-            if (mounted && _greetingsEnsuredFor == ensureKey) _greetingsEnsuredFor = null;
-          }
-        }());
-      }
-    }
     final sideCount = main == null
         ? 0
         : ref.watch(sideChatLinksProvider).values.where((l) => l.parentId == main.sessionId).length;
@@ -1208,6 +1171,9 @@ class _DrawerTopState extends ConsumerState<_DrawerTop> {
               running: !readOnly && main.running,
               pending: readOnly ? null : ref.watch(pendingInteractionsProvider)[main.sessionId],
               unread: !readOnly && ref.watch(unreadSessionIdsProvider).contains(main.sessionId),
+              proactiveCount: !readOnly && ref.watch(activeHostProvider).isLocal
+                  ? ref.watch(proactiveProvider.select((s) => s.session == main.sessionId ? s.unread : 0))
+                  : 0,
               onTap: () {
                 ref.read(currentSessionProvider.notifier).select(main.sessionId);
                 widget.onClose();
@@ -1248,6 +1214,7 @@ class DrawerMainChatRow extends StatelessWidget {
     this.running = false,
     this.pending,
     this.unread = false,
+    this.proactiveCount = 0,
   });
 
   final String title;
@@ -1258,6 +1225,7 @@ class DrawerMainChatRow extends StatelessWidget {
   final bool running;
   final PendingKind? pending;
   final bool unread;
+  final int proactiveCount;
 
   @override
   Widget build(BuildContext context) {
@@ -1331,6 +1299,8 @@ class DrawerMainChatRow extends StatelessWidget {
                     )
                   else if (running)
                     const StatusDot(tone: StatusTone.busy, size: 7)
+                  else if (proactiveCount > 0)
+                    Badge(label: Text('$proactiveCount'))
                   else if (unread)
                     DecoratedBox(
                       decoration: BoxDecoration(color: scheme.onSurfaceVariant, shape: BoxShape.circle),

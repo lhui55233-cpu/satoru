@@ -33,6 +33,9 @@
     <string name="notify_channel_failed_description">App 在后台时，一轮对话出错或失败</string>
     <string name="notify_channel_attention">等你确认</string>
     <string name="notify_channel_attention_description">AI 等你确认一步操作，或等你回答问题</string>
+    <string name="notify_channel_proactive">主动消息</string>
+    <string name="notify_channel_proactive_description">联系人主动发来的聊天消息</string>
+    <string name="notify_message_self">我</string>
     <string name="notify_action_failed">没能处理</string>
     <string name="notify_action_processing">正在处理</string>
     <string name="notify_action_allowed">已允许</string>

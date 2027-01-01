@@ -1,14 +1,4 @@
-// Built-in proactive greetings: every newly set-up Agent (a fresh character
-// room) quietly carries three daily schedule tasks — morning, noon, evening
-// — that prompt the Agent to speak first in its main chat. They are built
-// in, not user automation: no entry in the automation list, no time editor,
-// no switches. Creation goes straight through the Host `schedule/create`
-// RPC with target {kind: session, sessionId: main}: no setup turn ever
-// enters the conversation log/context. Delivery is the Host's schedule
-// inbox into the same conversation.
-
-import 'dart:async';
-
+// Legacy slots are retained for migration and catalog recognition only.
 import 'package:dsh_client/dsh_client.dart';
 
 /// One built-in greeting slot.
@@ -70,12 +60,8 @@ ProactiveSlot? proactiveSlotOf(ScheduleTask task) {
   return null;
 }
 
-/// [tasks] as the automation surfaces show them: built-in greetings are not
-/// user automation and never take a row.
-List<ScheduleTask> visibleAutomationTasks(Iterable<ScheduleTask> tasks) => [
-  for (final task in tasks)
-    if (!isBuiltInProactive(task)) task,
-];
+/// Keep legacy tasks visible so their owner can pause them explicitly.
+List<ScheduleTask> visibleAutomationTasks(Iterable<ScheduleTask> tasks) => tasks.toList();
 
 /// Slots already seeded for [sessionId] among [tasks] (active ones; a paused
 /// or ended copy does not count, so a fresh room re-seeds cleanly).

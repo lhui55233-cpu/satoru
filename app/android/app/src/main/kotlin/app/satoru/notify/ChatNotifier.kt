@@ -8,6 +8,7 @@ import android.app.NotificationChannel
 import android.app.NotificationChannelGroup
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.Person
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -43,7 +44,9 @@ internal fun computeAlertDelivery(
     accentColor: Int,
 ): AlertDeliveryPlan {
     val failed = !attention && kind == ChatNotifier.KIND_FAILED
+    val proactive = kind == ChatNotifier.KIND_PROACTIVE
     val channelId = when {
+        proactive -> ChatNotifier.CHANNEL_PROACTIVE
         attention -> ChatNotifier.CHANNEL_ATTENTION
         failed -> ChatNotifier.CHANNEL_FAILED
         else -> ChatNotifier.CHANNEL_DONE
@@ -55,6 +58,7 @@ internal fun computeAlertDelivery(
     val cancelExistingFirst = !onlyAlertOnce && previousChannelId != null && previousChannelId != channelId
     val colorArgb = if (failed) ChatNotifier.FAILED_COLOR_ARGB else accentColor
     val category = when {
+        proactive -> Notification.CATEGORY_MESSAGE
         attention -> Notification.CATEGORY_REMINDER
         failed -> Notification.CATEGORY_ERROR
         else -> null
@@ -160,6 +164,7 @@ class ChatNotifier(private val app: Context) {
             "done" to open(CHANNEL_DONE),
             "failed" to open(CHANNEL_FAILED),
             "attention" to open(CHANNEL_ATTENTION),
+            KIND_PROACTIVE to open(CHANNEL_PROACTIVE),
         )
     }
 
@@ -203,7 +208,6 @@ class ChatNotifier(private val app: Context) {
             .setColor(plan.colorArgb)
             .setContentTitle(PhoneNotificationMarker.label(title))
             .setContentText(text)
-            .setStyle(Notification.BigTextStyle().bigText(if (locked || processing) text else post.fullText ?: text))
             .setWhen(postedAt)
             .setShowWhen(true)
             .setAutoCancel(true)
@@ -214,8 +218,13 @@ class ChatNotifier(private val app: Context) {
             .setGroup(tag)
             .setContentIntent(openIntent(post, tag, id))
         plan.category?.let(builder::setCategory)
+        if (post.kind == KIND_PROACTIVE && !locked && !processing) {
+            builder.setStyle(proactiveStyle(post, postedAt))
+        } else {
+            builder.setStyle(Notification.BigTextStyle().bigText(if (locked || processing) text else post.fullText ?: text))
+        }
         // The floating pet is out and its bubble says 做完了 (never silences failed or attention).
-        if (!isReveal && !processing) {
+        if (!isReveal && !processing && post.kind != KIND_PROACTIVE) {
             ResultSilence.apply(
                 builder = builder,
                 group = tag,
@@ -274,6 +283,25 @@ class ChatNotifier(private val app: Context) {
         }
         // The new child may not be listed yet: count it explicitly.
         updateSummary(tag, children(tag, exclude = id) + 1, justPostedId = id)
+    }
+
+    @Suppress("DEPRECATION") // API 26–27 require the CharSequence overloads.
+    private fun proactiveStyle(post: Post, postedAt: Long): Notification.MessagingStyle {
+        val self = AppStrings.get(app, R.string.notify_message_self)
+        // Android derives the collapsed title from the sender in a direct conversation.
+        val sender = PhoneNotificationMarker.label(post.title)
+        val lines = post.fullText.orEmpty().lines().filter { it.isNotBlank() }.takeLast(4).ifEmpty { listOf(post.text) }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val contact = Person.Builder().setName(sender).build()
+            Notification.MessagingStyle(Person.Builder().setName(self).build()).apply {
+                setGroupConversation(false)
+                for (line in lines) addMessage(line, postedAt, contact)
+            }
+        } else {
+            Notification.MessagingStyle(self).apply {
+                for (line in lines) addMessage(line, postedAt, sender)
+            }
+        }
     }
 
     fun cancel(group: String, key: String) {
@@ -364,6 +392,7 @@ class ChatNotifier(private val app: Context) {
             "done" -> CHANNEL_DONE
             "failed" -> CHANNEL_FAILED
             "attention" -> CHANNEL_ATTENTION
+            KIND_PROACTIVE -> CHANNEL_PROACTIVE
             else -> null
         }
         val intent = if (id != null && nm.areNotificationsEnabled()) {
@@ -421,6 +450,13 @@ class ChatNotifier(private val app: Context) {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL_ATTENTION, AppStrings.getForLocale(app, localeOverride, R.string.notify_channel_attention), NotificationManager.IMPORTANCE_HIGH).apply {
                 description = AppStrings.getForLocale(app, localeOverride, R.string.notify_channel_attention_description)
+                group = GROUP_ID
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_PROACTIVE, AppStrings.getForLocale(app, localeOverride, R.string.notify_channel_proactive), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = AppStrings.getForLocale(app, localeOverride, R.string.notify_channel_proactive_description)
                 group = GROUP_ID
                 lockscreenVisibility = Notification.VISIBILITY_PRIVATE
             },
@@ -631,6 +667,8 @@ class ChatNotifier(private val app: Context) {
         const val CHANNEL_FAILED = "dsh-chat-failed"
         private const val LEGACY_CHANNEL_DONE = "dsh-chat-done"
         const val CHANNEL_ATTENTION = "dsh-chat-attention"
+        const val CHANNEL_PROACTIVE = "dsh-chat-proactive"
+        const val KIND_PROACTIVE = "proactive"
         const val KIND_FAILED = "failed"
         const val FAILED_COLOR_ARGB = 0xFFD94848.toInt()
         const val MAX_SUMMARY_LINES = 5

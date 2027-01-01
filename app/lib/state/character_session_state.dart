@@ -13,11 +13,8 @@ import '../pets/character_pack.dart' show bundledCharacterKey;
 import 'character_screen_origins.dart';
 import 'connection_state.dart';
 import 'hosts_state.dart';
-import 'main_session_state.dart';
 import 'phone_state.dart' show phoneChannelProvider;
-import 'proactive_greetings.dart';
 import 'sessions_state.dart';
-import 'time_zones.dart' show detectDeviceTimeZone;
 import 'workspaces_state.dart' show WorkspacesStatus, workspacesProvider;
 
 /// The character preset, declared in runtime/bridge/dsh-go-bridge/cordis.patch.yml.
@@ -553,23 +550,6 @@ class CharacterSessions extends Notifier<Map<String, CharacterBinding>> {
         // Starting over must not claim a room the next cold start will not
         // find. An ordinary send keeps working through the live binding.
         if (!saved && startNew) throw StateError('companion session binding was not saved');
-        if (created && owner.read(mainSessionProvider) == binding.sessionId) {
-          // Built-in greetings fire into the unique main chat only. A
-          // character room that is not the main chat gets no set of its
-          // own — that was a second main chat receiving her greetings
-          // where she never saw them. Setting it as main seeds then.
-          unawaited(() async {
-            try {
-              await seedBuiltInProactiveGreetings(
-                conn.client,
-                sessionId: binding.sessionId,
-                timeZone: await detectDeviceTimeZone(),
-              );
-            } on Object {
-              // The room stands; the next fresh room seeds again.
-            }
-          }());
-        }
         return binding;
       }
 

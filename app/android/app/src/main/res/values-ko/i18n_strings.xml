@@ -30,6 +30,9 @@
     <string name="notify_channel_failed_description">앱이 백그라운드에 있을 때 대화에 오류가 발생하면 알림</string>
     <string name="notify_channel_attention">승인 필요</string>
     <string name="notify_channel_attention_description">에이전트가 승인이나 답변을 기다릴 때 알림</string>
+    <string name="notify_channel_proactive">먼저 온 메시지</string>
+    <string name="notify_channel_proactive_description">상대방이 먼저 대화를 시작할 때 보내는 메시지</string>
+    <string name="notify_message_self">나</string>
     <string name="notify_action_failed">완료하지 못함</string>
     <string name="notify_action_processing">처리 중</string>
     <string name="notify_action_allowed">허용됨</string>

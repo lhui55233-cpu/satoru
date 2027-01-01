@@ -539,7 +539,10 @@ List<ChatRow> deriveRows({
           NoticeChatItem(:final seq) => seq,
           UserChatItem() => null,
         };
-        if (item is! UserChatItem && (hideUntilSeq == null || (seq != null && seq <= hideUntilSeq))) {
+        // A standalone proactive turn also ends the fallback when history lacks turn/start.
+        if (item is! UserChatItem &&
+            !(item is AssistantChatItem && item.isProactive) &&
+            (hideUntilSeq == null || (seq != null && seq <= hideUntilSeq))) {
           continue;
         }
         hiding = false;

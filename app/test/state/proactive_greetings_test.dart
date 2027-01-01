@@ -49,10 +49,11 @@ void main() {
       expect(ProactiveSlot.evening.prompt, contains('不要催她休息或睡觉'));
     });
 
-    test('automation list hides greetings, keeps user tasks', () {
+    test('automation list retains legacy greetings and user tasks', () {
       final user = task(id: 'u1');
       final shown = visibleAutomationTasks([greeting(ProactiveSlot.morning), user, greeting(ProactiveSlot.evening)]);
-      expect(shown, [user]);
+      expect(shown, hasLength(3));
+      expect(shown[1], same(user));
       // Title alone still recognizes a greeting whose prompt was rewritten.
       expect(isBuiltInProactive(task(id: 'x', title: ProactiveSlot.noon.title, prompt: '改过')), isTrue);
       expect(isBuiltInProactive(user), isFalse);

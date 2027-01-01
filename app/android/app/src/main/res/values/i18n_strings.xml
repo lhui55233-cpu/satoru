@@ -34,6 +34,9 @@
     <string name="notify_channel_failed_description">A chat turn fails or errors while the app is in the background</string>
     <string name="notify_channel_attention">Needs approval</string>
     <string name="notify_channel_attention_description">The agent needs approval or an answer</string>
+    <string name="notify_channel_proactive">Proactive messages</string>
+    <string name="notify_channel_proactive_description">Messages your contacts send to start a conversation</string>
+    <string name="notify_message_self">You</string>
     <string name="notify_action_failed">Couldn’t complete</string>
     <string name="notify_action_processing">Processing</string>
     <string name="notify_action_allowed">Allowed</string>

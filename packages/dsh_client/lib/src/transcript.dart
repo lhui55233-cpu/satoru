@@ -58,6 +58,7 @@ final class AssistantChatItem extends ChatItem {
     this.interrupted = false,
     this.isFinalAnswer = false,
     this.screenLine = false,
+    this.proactiveBubbles,
     this.usage,
     this.model,
     this.rowKey,
@@ -84,11 +85,24 @@ final class AssistantChatItem extends ChatItem {
 
   /// An already spoken companion screen line committed without another model request.
   final bool screenLine;
+
+  /// A standalone proactive message keeps one seq, timestamp and original [text].
+  /// Ordinary replies and companion screen lines have no bubble grouping here.
+  final List<String>? proactiveBubbles;
+  bool get isProactive => proactiveBubbles != null;
+
   final TokenUsage? usage;
   final String? model;
 
   @override
   String get key => rowKey ?? id;
+}
+
+List<String> _proactiveBubbles(String text) {
+  final lines = text.split('\n').map((line) => line.trim()).where((line) => line.isNotEmpty).toList();
+  // Preserve unexpected extra lines in the fourth bubble, never drop text.
+  if (lines.length > 4) lines.replaceRange(3, lines.length, [lines.skip(3).join('\n')]);
+  return List.unmodifiable(lines);
 }
 
 enum ToolStatus {
@@ -868,6 +882,7 @@ class _DurableFold {
               interrupted: event.interrupted,
               isFinalAnswer: message.isFinalAnswer,
               screenLine: screenLine,
+              proactiveBubbles: message.id.startsWith('satoru-proactive:') ? _proactiveBubbles(text) : null,
               usage: event.usage,
               model: message.source.model,
             ),

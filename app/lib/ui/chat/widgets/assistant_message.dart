@@ -17,6 +17,7 @@ import '../../../ui_config/ui_config.dart' show UiHideItem, uiHiddenProvider;
 import '../../speech/speech_ui.dart';
 import '../../common/expand_reveal.dart';
 import '../../common/typing_indicator.dart';
+import '../../features/feature_format.dart' show formatWhen;
 import '../../theme/app_icons.dart';
 import '../../theme/theme.dart';
 import '../dsh_ui/dsh_ui.dart';
@@ -240,6 +241,28 @@ class _AssistantMessageState extends State<AssistantMessage> {
   Widget _buildContent(BuildContext context, {required bool hideReasoning}) {
     final l10n = context.l10n;
     final item = widget.item;
+    if (item.proactiveBubbles case final parts?) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onLongPress: () => _menu(item.text),
+            child: _bubbles(context, parts, streaming: false, plain: true),
+          ),
+          if (item.time case final time?)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                formatWhen(time),
+                style: AppType.tabular(
+                  Theme.of(context).textTheme.labelSmall!.copyWith(color: DshColors.of(context).textTertiary),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     final text = item.text.trimRight();
     final reasoning = hideReasoning || widget.bubble ? '' : item.reasoning.trim();
     final streaming = item.streaming;
@@ -363,6 +386,10 @@ class _AssistantMessageState extends State<AssistantMessage> {
             for (final part in text.split(RegExp(r'\n\s*\n')))
               if (part.trim().isNotEmpty) part.trim(),
           ];
+    return _bubbles(context, parts, streaming: streaming);
+  }
+
+  Widget _bubbles(BuildContext context, List<String> parts, {required bool streaming, bool plain = false}) {
     final scheme = Theme.of(context).colorScheme;
     final maxWidth = MediaQuery.sizeOf(context).width * 0.82;
     return Column(
@@ -384,13 +411,15 @@ class _AssistantMessageState extends State<AssistantMessage> {
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-                child: MarkdownBody(
-                  text: parts[i],
-                  streaming: streaming && i == parts.length - 1,
-                  selectable: false,
-                  repairBareViews: true,
-                  replyTypography: true,
-                ),
+                child: plain
+                    ? Text(parts[i], style: Theme.of(context).textTheme.bodyLarge)
+                    : MarkdownBody(
+                        text: parts[i],
+                        streaming: streaming && i == parts.length - 1,
+                        selectable: false,
+                        repairBareViews: true,
+                        replyTypography: true,
+                      ),
               ),
             ),
           ),
@@ -481,13 +510,14 @@ class _AssistantMessageState extends State<AssistantMessage> {
   }
 
   Future<void> _menu(String markdown) async {
-    final text = dshUiPlainText(markdown);
+    final proactive = widget.item.isProactive;
+    final text = proactive ? markdown : dshUiPlainText(markdown);
     final onBranch = widget.onBranch;
     final onRegenerate = widget.onRegenerate;
     final onQuote = widget.onQuote;
     final action = await showMessageMenu(
       context,
-      text: text,
+      text: proactive ? '主动消息\n$text' : text,
       // Plugins' items for this reply, under each plugin's name.
       extra: nativeMessageMenuGroups(context, widget.item, text: markdown),
       actions: [
@@ -514,7 +544,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
       case MessageAction.copy:
         await copyMessage(context, text);
       case MessageAction.selectText:
-        await showSelectTextSheet(context, text, markdown: true, onQuote: onQuote);
+        await showSelectTextSheet(context, text, markdown: !proactive, onQuote: onQuote);
       case MessageAction.translate:
         await showTranslateSheet(context, text);
       case MessageAction.quote:

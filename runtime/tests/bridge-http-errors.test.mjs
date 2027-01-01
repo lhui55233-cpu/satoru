@@ -223,7 +223,7 @@ test('capabilities advertise implemented families independently of service avail
     'inventory', 'occupancy', 'native-ui', 'native-stream', 'native-media', 'native-files',
     'native-mentions', 'native-fences', 'native-hooks', 'native-storage', 'native-canvas', 'native-attachments',
     'plugin-config', 'session-deletion', 'companion', 'companion-prompt-context', 'companion-recall', 'companion-signals',
-    'speech', 'exec-hosts', 'agent-backends', 'file-drop', 'read-web', 'browser-agent', 'cockpit-account-pool-wakeup',
+    'speech', 'exec-hosts', 'agent-backends', 'file-drop', 'read-web', 'browser-agent', 'cockpit-account-pool-wakeup', 'proactive',
   ]});
   assert.equal(response.headers.get('cache-control'), 'no-store');
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
@@ -326,4 +326,15 @@ test('cockpit writes exactly one response through the bridge and leaves unknown 
   assert.equal((await request('/dsh-go/v1/cockpit/missing')).status, 404);
   const denied = await fixture(t, {admit: true, rejection: 403});
   assert.equal((await denied('/dsh-go/v1/cockpit/accounts')).status, 403);
+});
+
+test('proactive is an authenticated local JSON POST and rejects unsupported inputs', async t => {
+  const route = '/dsh-go/v1/proactive';
+  const req = await fixture(t, {admit:true});
+  const deny = await fixture(t, {admit:true,rejection:403});
+  const init = {method:'POST',headers:{'content-type':'application/json'},body:'{}'};
+  assert.equal((await deny(route,init)).status,403);
+  assert.equal((await req(route)).status,405);
+  assert.equal((await req(route,{method:'POST',body:'{}'})).status,403);
+  assert.deepEqual((await req(route,init)).body,{status:'skip',reason:'invalid'});
 });

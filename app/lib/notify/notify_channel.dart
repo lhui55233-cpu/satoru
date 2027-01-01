@@ -19,6 +19,7 @@ class NotifySystemStatus {
     this.native = true,
     this.enabled = true,
     this.done = true,
+    this.proactive = false,
     this.failed = true,
     this.attention = true,
   });
@@ -29,6 +30,7 @@ class NotifySystemStatus {
   factory NotifySystemStatus.fromMap(Map<Object?, Object?> m) => NotifySystemStatus(
     enabled: m['enabled'] != false,
     done: m['done'] != false,
+    proactive: m['proactive'] == true,
     failed: m['failed'] != false,
     attention: m['attention'] != false,
   );
@@ -41,6 +43,7 @@ class NotifySystemStatus {
 
   /// 「一轮结束」 channel not blocked.
   final bool done;
+  final bool proactive;
 
   /// 「出错提醒」 channel not blocked (defaults to true on older Android/iOS/OHOS).
   final bool failed;
@@ -56,11 +59,12 @@ class NotifySystemStatus {
       other.native == native &&
       other.enabled == enabled &&
       other.done == done &&
+      other.proactive == proactive &&
       other.failed == failed &&
       other.attention == attention;
 
   @override
-  int get hashCode => Object.hash(native, enabled, done, failed, attention);
+  int get hashCode => Object.hash(native, enabled, done, failed, attention, proactive);
 }
 
 /// One system notification, as [NotifyChannel.show] posts it.
@@ -511,7 +515,11 @@ class NotifyChannel {
       if (stillCurrent?.call() == false) return false;
       final channelOpen = post.attention
           ? system.attention
-          : (post.kind == 'failed' ? system.failed : system.done);
+          : switch (post.kind) {
+              'proactive' => system.proactive,
+              'failed' => system.failed,
+              _ => system.done,
+            };
       if (!system.native || !system.enabled || !channelOpen) return false;
       await _methods
           .invokeMethod<void>('show', post.toMap(ohos: Platform.operatingSystem == 'ohos'))

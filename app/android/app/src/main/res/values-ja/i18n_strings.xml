@@ -30,6 +30,9 @@
     <string name="notify_channel_failed_description">アプリがバックグラウンドにある間に会話のターンでエラーが発生したとき</string>
     <string name="notify_channel_attention">承認が必要</string>
     <string name="notify_channel_attention_description">エージェントが操作の承認または回答を待っているとき</string>
+    <string name="notify_channel_proactive">相手からの声かけ</string>
+    <string name="notify_channel_proactive_description">相手が会話を始めるために送ってくるメッセージ</string>
+    <string name="notify_message_self">自分</string>
     <string name="notify_action_failed">処理できませんでした</string>
     <string name="notify_action_processing">処理中</string>
     <string name="notify_action_allowed">許可済み</string>

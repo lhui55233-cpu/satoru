@@ -30,7 +30,7 @@ final schedulesProvider = FutureProvider.autoDispose<List<ScheduleTask>?>((ref) 
   final client = _client(ref);
   if (client == null) return null;
   _refreshOn(ref, client, const {'schedule/changed'});
-  // Built-in proactive greetings are not user automation: never listed.
+  // Include legacy greetings so they can be paused before migration.
   final tasks = visibleAutomationTasks(await client.scheduleCatalog());
   // Active first, then by next run; inactive ones by when they last ran.
   tasks.sort((a, b) {

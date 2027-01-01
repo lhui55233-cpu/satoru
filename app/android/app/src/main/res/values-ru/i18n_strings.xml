@@ -30,6 +30,9 @@
     <string name="notify_channel_failed_description">Ход чата завершился ошибкой, пока приложение в фоне</string>
     <string name="notify_channel_attention">Требуется подтверждение</string>
     <string name="notify_channel_attention_description">Агенту нужно ваше подтверждение или ответ</string>
+    <string name="notify_channel_proactive">Сообщения от контактов</string>
+    <string name="notify_channel_proactive_description">Сообщения, которые ваши контакты отправляют, чтобы начать разговор</string>
+    <string name="notify_message_self">Вы</string>
     <string name="notify_action_failed">Не удалось выполнить</string>
     <string name="notify_action_processing">Обработка</string>
     <string name="notify_action_allowed">Разрешено</string>

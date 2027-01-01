@@ -52,7 +52,7 @@ final sessionSchedulesProvider = FutureProvider.autoDispose.family<List<Schedule
   });
   ref.onDispose(() => unawaited(events.cancel()));
   if (client.mux.state != DshConnectionState.connected) return null;
-  // Built-in proactive greetings stay invisible here too.
+  // Also expose legacy greetings here for migration.
   return soonestFirst(visibleAutomationTasks(await client.sessionSchedules(sessionId)));
 }, retry: (_, _) => null);
 

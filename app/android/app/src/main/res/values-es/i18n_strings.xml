@@ -30,6 +30,9 @@
     <string name="notify_channel_failed_description">Un turno del chat falla o produce un error con la app en segundo plano</string>
     <string name="notify_channel_attention">Requiere aprobación</string>
     <string name="notify_channel_attention_description">El agente necesita tu aprobación o una respuesta</string>
+    <string name="notify_channel_proactive">Mensajes proactivos</string>
+    <string name="notify_channel_proactive_description">Mensajes que tus contactos envían para iniciar una conversación</string>
+    <string name="notify_message_self">Tú</string>
     <string name="notify_action_failed">No se pudo completar</string>
     <string name="notify_action_processing">Procesando</string>
     <string name="notify_action_allowed">Permitido</string>

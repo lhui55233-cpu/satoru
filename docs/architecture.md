@@ -164,6 +164,10 @@ DeepSeek 对话导入由 `packages/dsh_client/lib/src/deepseek_import_api.dart` 
    - **后台作业与终端**：作业所有者销毁并移除记录时，`follow` 以最后终态投影结束；取消观察者只结束订阅。后台终端发送的一次成功取消只向发送操作转发一次，同步抛错仍允许重试；终端就绪等待按单调时钟计时。回归入口为 `runtime/tests/job-follow-removal.test.mjs`、`runtime/tests/terminal-job-cancel-live.test.mjs` 和 `runtime/tests/terminal-readiness-clock.test.mjs`。
    - 鸿蒙 `runtime/ohos/lifecycle/` 持有工具结果的私有日志；冷恢复经 `recovery-format.mjs` 复用官方 Session 格式转换投影旧结果。调用身份、原结果 SHA 和已提交哈希仍由原日志校验，投影不改写私有原件，也不重放工具。
 
+#### 主动消息（Android 本机）
+
+`app/lib/ui/settings/proactive_section.dart` 绑定主会话，`app/lib/state/proactive_messages.dart` 在壳存活时检查候选时间。`POST /dsh-go/v1/proactive` 仅允许本机 owner，经 `runtime/bridge/dsh-go-bridge/lib/control/proactive.js` 生成、按票提交、按键查回执。聊天页识别 `satoru-proactive:` 消息，`app/android/app/src/main/kotlin/app/satoru/notify/ChatNotifier.kt` 复用原通知跳转。旧问候任务在自动化列表中由所有者暂停。
+
 ### 2.4 引擎桥路由家族（`/dsh-go/v1/*`）
 
 > 统一分派入口在 `runtime/bridge/dsh-go-bridge/lib/index.js`（同时声明 `CAPABILITIES`）；完整字段与错误码契约见 [`docs/design/bridge-contract.md`](design/bridge-contract.md)。

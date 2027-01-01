@@ -13,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/notify_state.dart';
+import '../../state/proactive_messages.dart';
 import '../common/discard_guard.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -114,6 +115,7 @@ class _ChatAlertHostState extends ConsumerState<ChatAlertHost> {
     if (native) {
       // Keeps the controller (and its host subscriptions) alive with the shell.
       ref.watch(chatAlertsProvider.select((_) => null));
+      ref.watch(proactiveProvider.select((s) => s.ready));
       _activate();
     }
     return widget.child ?? const SizedBox.shrink();

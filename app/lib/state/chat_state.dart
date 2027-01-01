@@ -26,13 +26,11 @@ import 'models_state.dart';
 import 'notify_state.dart' show appForegroundProvider, callChatProvider, chatAlertsProvider;
 import 'read_web_state.dart';
 import 'reply_versions_state.dart';
-import 'proactive_greetings.dart' show seedBuiltInProactiveGreetings;
 import 'run_pulse.dart';
 import 'turn_failure_text.dart' show isDisconnectedFailure;
 import 'session_detail_state.dart';
 import 'settings_state.dart' show settingsProvider;
 import 'talk_days_state.dart';
-import 'time_zones.dart' show detectDeviceTimeZone;
 import 'vision_describe.dart';
 
 part 'chat_compaction.dart';
@@ -3213,20 +3211,8 @@ class ChatController extends Notifier<ChatState> {
         );
       }
       if (current && ref.read(mainSessionProvider) == sessionId) {
-        // Forking the main chat moves the pointer (and greetings) to the
-        // child she is about to open; ensure pauses the old set as strays.
+        // Moving the main pointer never grants the child proactive access.
         ref.read(mainSessionProvider.notifier).setMain(outcome.sessionId);
-        unawaited(() async {
-          try {
-            await seedBuiltInProactiveGreetings(
-              client,
-              sessionId: outcome.sessionId,
-              timeZone: await detectDeviceTimeZone(),
-            );
-          } on Object {
-            // Greeting seed retries on next drawer ensure.
-          }
-        }());
       }
       return current ? outcome : null;
     } catch (e) {

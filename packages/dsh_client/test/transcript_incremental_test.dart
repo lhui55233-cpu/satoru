@@ -27,6 +27,11 @@ Object? norm(dynamic v) {
   }
   // Records covered by the frozen full-build oracle predate the host phone-run field.
   if (v is oracle.ToolChatItem) out['phoneRunId'] = null;
+  // These fixtures predate proactive turns. Ordinary replies must stay unmarked.
+  if (v is oracle.AssistantChatItem) {
+    out['proactiveBubbles'] = null;
+    out['isProactive'] = false;
+  }
   return out;
 }
 

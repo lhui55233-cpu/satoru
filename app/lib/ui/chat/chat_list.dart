@@ -886,7 +886,12 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
           key = row.key;
           if (!reveal.afterReply) break;
         }
-      } else if (key != null && row is AssistantRow && !row.item.screenLine && row.showActions && row.stable) {
+      } else if (key != null &&
+          row is AssistantRow &&
+          !row.item.screenLine &&
+          !row.item.isProactive &&
+          row.showActions &&
+          row.stable) {
         key = row.key;
       }
     }
@@ -1433,6 +1438,15 @@ class _ChatListState extends ConsumerState<ChatList> with TickerProviderStateMix
       '';
 
   Widget _reply(AssistantChatItem item, bool showActions, TurnTrace? footnote) {
+    // No preceding prompt to regenerate or version. Keep the original plain text
+    // out of media, character mark and interactive Markdown processing in both modes.
+    if (item.isProactive) {
+      return AssistantMessage(
+        item: item,
+        onQuote: widget.onQuote == null ? null : _quote,
+        onDelete: item.seq == null ? null : () => _deleteMessage(item.seq!, item.text),
+      );
+    }
     // Her expression and action marks move her in the room; here they are not words.
     if (_hers && replyHasMarks(item.text, streaming: item.streaming)) {
       item = replyWithText(item, replyWithoutMarks(item.text, streaming: item.streaming));
@@ -2340,6 +2354,7 @@ class _VersionAnchors {
         reply = null;
       } else if (item is AssistantChatItem &&
           !item.screenLine &&
+          !item.isProactive &&
           !item.streaming &&
           !item.interrupted &&
           item.text.trim().isNotEmpty) {

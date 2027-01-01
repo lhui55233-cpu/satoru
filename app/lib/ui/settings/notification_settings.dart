@@ -15,6 +15,7 @@ import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'settings_widgets.dart';
+import 'proactive_section.dart';
 
 /// Re-reads what the system allows whenever the app comes back (the person may
 /// have just changed it in system settings).
@@ -347,6 +348,7 @@ class _NotificationSettingsPageState extends ConsumerState<NotificationSettingsP
             ),
           ],
         ),
+        if (ref.watch(operatingSystemProvider) == 'android') const ProactiveSection(),
         SettingsSection(
           title: l10n.pluginsAlerts,
           footer: Text(

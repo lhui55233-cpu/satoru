@@ -11,9 +11,7 @@ import '../../../state/drawer_view_state.dart';
 import '../../../state/session_deletion_state.dart';
 import '../../../state/connection_state.dart';
 import '../../../state/main_session_state.dart';
-import '../../../state/proactive_greetings.dart' show seedBuiltInProactiveGreetings;
 import '../../../state/sessions_state.dart';
-import '../../../state/time_zones.dart' show detectDeviceTimeZone;
 import '../../common/app_dialog.dart';
 import '../../theme/app_icons.dart';
 import '../sessions_drawer.dart' show sessionTitle;
@@ -464,12 +462,5 @@ Future<String?> deleteMainReopenFlow(
   }
   ref.read(mainSessionProvider.notifier).setMain(created);
   ref.read(currentSessionProvider.notifier).select(created);
-  unawaited(() async {
-    try {
-      await seedBuiltInProactiveGreetings(conn.client, sessionId: created, timeZone: await detectDeviceTimeZone());
-    } on Object {
-      // 问候下次开抽屉再补种。
-    }
-  }());
   return created;
 }

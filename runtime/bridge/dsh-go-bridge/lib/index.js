@@ -44,6 +44,7 @@ import { createDshAsk } from './agents/dsh-ask.js';
 import { createBrowserResultStore, mountDshControl } from './control/dsh-control.js';
 import { listDropEntries, mountFileDrop, readDropEntry } from './control/file-drop.js';
 import { createReadWebStore, mountReadWeb } from './control/read-web.js';
+import { createProactive } from './control/proactive.js';
 import { gitStatus } from './control/git-status.js';
 import { mountImageGenerate } from './control/image-generate.js';
 import { mountTurnContinuation } from './turn-continuation.js';
@@ -63,7 +64,7 @@ const CAPABILITIES = [
   "native-mentions", "native-fences", "native-hooks", "native-storage", "native-canvas", "native-attachments",
   "plugin-config", "session-deletion", "companion", "companion-prompt-context", "companion-recall", "companion-signals",
   "speech", "exec-hosts", "agent-backends", "file-drop", "read-web", "browser-agent",
-  "cockpit-account-pool-wakeup",
+  "cockpit-account-pool-wakeup", "proactive",
 ];
 const ORIGINAL = Symbol.for("cordis.original");
 const GUARDED = Symbol.for("dsh-go.guarded");
@@ -621,6 +622,7 @@ export function apply(ctx, config) {
       },
     }), "dsh-go-bridge: native stream");
 
+    const proactive = createProactive(webCtx);
     const handler = async (req, res, peer) => {
       const rejection = rejectionOf(webCtx, req, peer);
       if (rejection !== undefined) return send(res, rejection, rejection === 503 && (sessionDeletionUnavailable(req) || pluginConfigUnavailable(req)) || STATUS_CODES[rejection]);
@@ -666,6 +668,21 @@ export function apply(ctx, config) {
         } catch (error) {
           return send(res, error?.status ?? 400, { error: { code: "file-drop", message: String(error?.message ?? error) } });
         }
+      }
+      if (path === `${PREFIX}/v1/proactive`) {
+        if (req.method !== 'POST') return send(res, 405);
+        if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+          || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) return send(res, 403);
+        let args;
+        try { args = JSON.parse((await readBody(req, 8192)).toString('utf8')); }
+        catch { return send(res, 400); }
+        try {
+          const result = await proactive(args, () => !webDisposed && !res.destroyed);
+          if (!res.destroyed) return send(res, 200, result);
+        } catch {
+          if (!res.destroyed) return send(res, 503, {status:'error'});
+        }
+        return;
       }
       if (path === `${PREFIX}/v1/git-status`) {
         // 工作区 Git 状态(只读):POST {path} → 分支/计数/文件列表,不是仓库明说。
