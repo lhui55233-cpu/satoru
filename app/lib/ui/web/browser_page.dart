@@ -16,6 +16,7 @@ import '../theme/app_icons.dart';
 import 'browser_accounts.dart';
 import 'browser_agent.dart';
 import 'browser_current.dart';
+import 'browser_fingerprint.dart';
 import 'browser_start_page.dart';
 import 'web_view_guard.dart';
 
@@ -132,6 +133,12 @@ class _BrowserPageState extends State<BrowserPage> {
       _canForward = false;
     });
     await controller.setJavaScriptMode(JavaScriptMode.unrestricted).catchError((_) {});
+    // 指纹隔离:命名环境用稳定 persona(UA 原生设置,余项页面注入),
+    // 默认环境保持真实。见 browser_fingerprint.dart 的能力边界说明。
+    final fingerprint = BrowserFingerprint.forAccount(account);
+    if (fingerprint != null) {
+      await controller.setUserAgent(fingerprint.userAgent).catchError((_) {});
+    }
     final id = WebViewGuard.identifierOf(controller);
     final isolated = id != null && await WebProfileChannel.setProfile(id, account.profileName);
     if (!mounted || generation != _generation) return;
@@ -224,6 +231,10 @@ class _BrowserPageState extends State<BrowserPage> {
         setState(() => _accounts = next);
         unawaited(_store.save(next));
       }
+    }
+    final fingerprint = BrowserFingerprint.forAccount(account);
+    if (fingerprint != null) {
+      unawaited(controller.runJavaScript(fingerprint.script).catchError((_) {}));
     }
     if (!_addressFocus.hasFocus) _address.text = url;
     BrowserCurrent.update(controller, _current, _title);

@@ -12,6 +12,8 @@ import 'connection_state.dart';
 import 'draft_store.dart';
 import 'drawer_view_state.dart';
 import 'hosts_state.dart';
+import 'main_session_state.dart';
+import 'proactive_greetings.dart' show deleteBuiltInProactiveGreetings, pauseBuiltInProactiveGreetings;
 import 'image_snapshots.dart';
 import 'notify_state.dart' show chatAlertsProvider, notifyChannelProvider, notifyGroup;
 import 'read_list_cache.dart';
@@ -160,6 +162,13 @@ class SessionDeletionController extends Notifier<bool> {
         }
         try {
           if (!owned()) break;
+          // Built-in greetings referencing this session block deletion
+          // (session-related) even paused; remove only those first.
+          try {
+            await deleteBuiltInProactiveGreetings(client, sessionId: id);
+          } on Object {
+            // Fall through: backend answers session-related if still bound.
+          }
           await backend.delete(client, id);
           // Disk cleanup must not delay an acknowledged deletion or the next
           // item in the batch. It belongs to the captured Host, even if retired.
@@ -184,6 +193,10 @@ class SessionDeletionController extends Notifier<bool> {
           ref.read(composerQuoteProvider.notifier).clear(id);
           if (!owned()) break;
           sessions.confirmDeleted(id);
+          if (ref.read(mainSessionProvider) == id) {
+            ref.read(mainSessionProvider.notifier).clearMain();
+            unawaited(pauseBuiltInProactiveGreetings(client, sessionId: id).catchError((Object _) {}));
+          }
           // 分支父子记录顺带清:删的是分支清它的记录,删的是原对话清
           // 指向它的记录,提示行随即降级无名版。
           ref.read(branchOriginLinksProvider.notifier).forgetSessions({id});

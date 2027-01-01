@@ -584,7 +584,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
 
   String _query = '';
   List<String> _recent = const [];
-  static const _recentKey = 'satoru.recentModels';
+  static const _recentKey = recentModelsPrefsKey;
 
   @override
   void initState() {
@@ -609,7 +609,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
 
   void _pickModel(ModelInfo model) {
     final view = ref.read(modelListViewProvider);
-    if (!_active || view.readOnly) return;
+    if (!_active || !modelPickAllowed(view)) return;
     final available = findModel(view.value, ModelSelection(provider: model.provider, model: model.id));
     if (available == null || !identical(available, model)) return;
     final keep = _selection?.reasoningEffort;
@@ -629,7 +629,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
 
   void _pickEffort(String effort) {
     final view = ref.read(modelListViewProvider);
-    if (!_active || view.readOnly) return;
+    if (!_active || !modelPickAllowed(view)) return;
     final current = _selection;
     if (current == null) return;
     final available = findModel(view.value, current);
@@ -687,7 +687,7 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
         );
       } else {
         picking = true;
-        body = _picker(groups, findModel(catalog, _selection), readOnly: view.readOnly || !active);
+        body = _picker(groups, findModel(catalog, _selection), readOnly: !modelPickAllowed(view) || !active);
       }
     }
 
@@ -716,12 +716,12 @@ class _ModelSheetState extends ConsumerState<_ModelSheet> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 20, SheetTitleBar.inset, 0),
                 child: FilledButton(
-                  onPressed: !active || view.readOnly || !isValidModelSelection(catalog, _selection)
+                  onPressed: !active || !modelPickAllowed(view) || !isValidModelSelection(catalog, _selection)
                       ? null
                       : () {
                           final currentView = ref.read(modelListViewProvider);
                           if (!_active ||
-                              currentView.readOnly ||
+                              !modelPickAllowed(currentView) ||
                               !isValidModelSelection(currentView.value, _selection)) {
                             return;
                           }

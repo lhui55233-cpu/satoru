@@ -62,7 +62,8 @@ void main() {
     final processes = rows.whereType<TurnProcessRow>().toList();
     expect(processes, hasLength(1), reason: '「已完成」只出现一次');
     expect(processes.single.toolCalls, 5);
-    expect(processes.single.messages, 1);
+    expect(processes.single.messages, 0, reason: '正文不进过程行');
+    expect(rows.whereType<AssistantRow>().map((r) => r.item.text), ['先改一下'], reason: '中间正文留在外面');
     expect(rows.whereType<TurnFootnoteRow>(), hasLength(1), reason: '轨迹图标只留一个');
     final cards = rows.whereType<ChangeCardRow>().toList();
     expect(cards, hasLength(1), reason: '改动卡只留一张');

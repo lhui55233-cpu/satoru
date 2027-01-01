@@ -5474,9 +5474,6 @@ class L10nEn extends L10n {
   String get botsPetWhaleGirl => 'Whale girl';
 
   @override
-  String get botsPetPinkFish => 'Pink fish';
-
-  @override
   String get botsPetNone => 'None';
 
   @override
@@ -6319,13 +6316,13 @@ class L10nEn extends L10n {
       'This model does not support the selected reasoning effort. Change the effort or model.';
 
   @override
-  String get chatSteerNextStep => 'He reads it next step';
+  String get chatSteerNextStep => 'Reads next';
 
   @override
   String get chatQueuedAfterTurn => 'Queued · Next turn';
 
   @override
-  String get chatSteering => 'He reads it next step';
+  String get chatSteering => 'Reads next';
 
   @override
   String get chatQueued => 'Queued';
@@ -6529,7 +6526,7 @@ class L10nEn extends L10n {
   String get chatConnectToSend => 'Connect to the engine to send';
 
   @override
-  String get chatGeneratingSteerHint => 'Generating · Keep sending; he picks it up next step';
+  String get chatGeneratingSteerHint => 'Generating · Keep sending';
 
   @override
   String get chatComposerHint => 'Message';
@@ -7256,7 +7253,7 @@ class L10nEn extends L10n {
   String get chatBranchHint => 'Continue in a new chat. The original stays as is.';
 
   @override
-  String get chatEditResendHint => 'Edit in the composer, then send to add a version. Add attachments again.';
+  String get chatEditResendHint => 'Edit and resend in place, no branch. Add attachments again.';
 
   @override
   String get chatSaveToPhotos => 'Save to Photos';
@@ -13682,6 +13679,57 @@ class L10nEn extends L10n {
 
   @override
   String get featuresPermissionsReadFailed => 'Couldn’t load permissions';
+
+  @override
+  String get featuresSideChatAutoAllow => 'Side chat permission';
+
+  @override
+  String get featuresSideChatAutoAllowHint =>
+      'When on, AI opens side chats without an approval card; when off, it asks each time';
+
+  @override
+  String get featuresAiGrants => 'AI permissions';
+
+  @override
+  String get featuresBrowserAutoAllow => 'Built-in browser permission';
+
+  @override
+  String get featuresBrowserAutoAllowHint =>
+      'When on, AI opens, clicks and fills the built-in browser without a card; submits and secret fields still ask';
+
+  @override
+  String get featuresReadWebAutoAllow => 'Read current page permission';
+
+  @override
+  String get featuresReadWebAutoAllowHint =>
+      'When on, AI reads the built-in browser\'s current page without a card; it may be a page you are signed in to';
+
+  @override
+  String get featuresImageGenerateAutoAllow => 'Image generation permission';
+
+  @override
+  String get featuresImageGenerateAutoAllowHint =>
+      'When on, AI generates images without a card; generation costs money';
+
+  @override
+  String get featuresFileDropAutoAllow => 'Material box permission';
+
+  @override
+  String get featuresFileDropAutoAllowHint =>
+      'When on, AI reads and writes the material box without a card; it can only touch files in the box';
+
+  @override
+  String get featuresSessionManageAutoAllow => 'Rename and switch chats permission';
+
+  @override
+  String get featuresSessionManageAutoAllowHint =>
+      'When on, AI renames and switches chats without a card; deleting still asks';
+
+  @override
+  String get featuresHiveAcross => 'Agents across devices';
+
+  @override
+  String get featuresHiveAcrossHint => 'When on, agents on your devices can ask each other for work and reply';
 
   @override
   String get featuresTaskGrants => 'Active task grants';
@@ -39467,4 +39515,102 @@ class L10nEn extends L10n {
 
   @override
   String get petHomePlay => 'Play';
+
+  @override
+  String get petHomeEntrySummary => 'Feed, pet and swap cartridges';
+
+  @override
+  String get petHomeTitle => 'Tamagotchi';
+
+  @override
+  String get petHomeSatiety => 'Fullness';
+
+  @override
+  String get petHomeMood => 'Mood';
+
+  @override
+  String get petHomeAffection => 'Bond';
+
+  @override
+  String get petHomeMenu => 'Menu';
+
+  @override
+  String get petHomeRename => 'Rename';
+
+  @override
+  String get petHomeSelectIngredient => 'Pick a food';
+
+  @override
+  String get petHomeSelectBowl => 'Pick a bowl you like';
+
+  @override
+  String get petHomeMilk => 'Milk';
+
+  @override
+  String get petHomeBread => 'Bread';
+
+  @override
+  String get petHomeCake => 'Cake';
+
+  @override
+  String get petHomeCeramicBowl => 'Ceramic bowl';
+
+  @override
+  String get petHomeFishPlate => 'Fish plate';
+
+  @override
+  String get petHomeGoblet => 'Goblet';
+
+  @override
+  String get petHomeNavHint => '◀ ▶ pick · middle button confirms';
+
+  @override
+  String get petHomeRenameTitle => 'Rename your pet';
+
+  @override
+  String get petHomeRenameHint => 'Type a name, middle button saves · side buttons go back';
+
+  @override
+  String get petHomeStatusHungry => 'Hungry, feed me!';
+
+  @override
+  String get petHomeStatusSad => 'A bit down, play with me.';
+
+  @override
+  String get petHomeStatusLove => 'I like you best~';
+
+  @override
+  String get petHomeStatusHello => 'Let\'s get along today too.';
+
+  @override
+  String get petHomeStatusSleeping => 'Asleep, Z z z…';
+
+  @override
+  String get petHomeBubbleFull => 'I\'m full';
+
+  @override
+  String get petHomeBubbleFeedDone => '“Breeze Deluxe Cat Meal” is ready!';
+
+  @override
+  String petHomeBubbleRenamed(String name) {
+    return 'I have a new name: $name';
+  }
+
+  @override
+  String get petHomeBubblePat1 => 'Purr purr';
+
+  @override
+  String get petHomeBubblePat2 => 'Pet me more';
+
+  @override
+  String get petHomeBubblePat3 => 'Hehe';
+
+  @override
+  String get petHomeBubblePlay1 => 'Again!';
+
+  @override
+  String get petHomeBubblePlay2 => 'Got it!';
+
+  @override
+  String get petHomeBubblePlay3 => 'Heave-ho!';
 }

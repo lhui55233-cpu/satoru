@@ -5258,9 +5258,6 @@ class L10nJa extends L10n {
   String get botsPetWhaleGirl => 'クジラ娘';
 
   @override
-  String get botsPetPinkFish => 'ピンクの魚';
-
-  @override
   String get botsPetNone => '表示しない';
 
   @override
@@ -6936,7 +6933,7 @@ class L10nJa extends L10n {
   String get chatBranchHint => '新しいチャットで続きを行います（元のチャットはそのまま残ります）。';
 
   @override
-  String get chatEditResendHint => '入力欄で編集して再送すると新バージョンを追加できます。添付ファイルは付け直してください。';
+  String get chatEditResendHint => 'その場で編集して再送、ブランチなし。添付は付け直してください。';
 
   @override
   String get chatSaveToPhotos => 'アルバムに保存';
@@ -13086,6 +13083,51 @@ class L10nJa extends L10n {
 
   @override
   String get featuresPermissionsReadFailed => '権限設定を読み込めませんでした';
+
+  @override
+  String get featuresSideChatAutoAllow => '开旁聊授权';
+
+  @override
+  String get featuresSideChatAutoAllowHint => '打开后 AI 开旁聊直接执行，不弹授权卡；关掉后每次先问你';
+
+  @override
+  String get featuresAiGrants => 'AI 授权';
+
+  @override
+  String get featuresBrowserAutoAllow => '内置浏览器授权';
+
+  @override
+  String get featuresBrowserAutoAllowHint => '打开后 AI 打开、点击、填写内置浏览器直接执行；提交和填密钥仍每次问你';
+
+  @override
+  String get featuresReadWebAutoAllow => '读当前页授权';
+
+  @override
+  String get featuresReadWebAutoAllowHint => '打开后 AI 读内置浏览器当前页不弹卡；当前页可能是你登录着的页面';
+
+  @override
+  String get featuresImageGenerateAutoAllow => '生成图片授权';
+
+  @override
+  String get featuresImageGenerateAutoAllowHint => '打开后 AI 生成图片不弹卡；生成会产生费用';
+
+  @override
+  String get featuresFileDropAutoAllow => '素材箱授权';
+
+  @override
+  String get featuresFileDropAutoAllowHint => '打开后 AI 读写素材箱不弹卡；只能碰素材箱里的文件';
+
+  @override
+  String get featuresSessionManageAutoAllow => '改名和切换对话授权';
+
+  @override
+  String get featuresSessionManageAutoAllowHint => '打开后 AI 改名、切换对话不弹卡；删对话仍每次问你';
+
+  @override
+  String get featuresHiveAcross => '设备间 Agent 互通';
+
+  @override
+  String get featuresHiveAcrossHint => '打开后你设备上的 Agent 可以互相派活和回话';
 
   @override
   String get featuresTaskGrants => '有効な一括許可';
@@ -37757,4 +37799,102 @@ class L10nJa extends L10n {
 
   @override
   String get petHomePlay => 'あそぶ';
+
+  @override
+  String get petHomeEntrySummary => 'ごはん・なでなで・カートリッジ';
+
+  @override
+  String get petHomeTitle => 'たまごっち';
+
+  @override
+  String get petHomeSatiety => '満腹度';
+
+  @override
+  String get petHomeMood => '気分';
+
+  @override
+  String get petHomeAffection => '親密度';
+
+  @override
+  String get petHomeMenu => 'メニュー';
+
+  @override
+  String get petHomeRename => '名前変更';
+
+  @override
+  String get petHomeSelectIngredient => '食材を選ぶ';
+
+  @override
+  String get petHomeSelectBowl => 'お気に入りの器を選ぶ';
+
+  @override
+  String get petHomeMilk => '牛乳';
+
+  @override
+  String get petHomeBread => 'パン';
+
+  @override
+  String get petHomeCake => 'ケーキ';
+
+  @override
+  String get petHomeCeramicBowl => '陶器の器';
+
+  @override
+  String get petHomeFishPlate => '魚のお皿';
+
+  @override
+  String get petHomeGoblet => 'ゴブレット';
+
+  @override
+  String get petHomeNavHint => '◀ ▶ 選ぶ · 真ん中ボタンで決定';
+
+  @override
+  String get petHomeRenameTitle => 'ペットの名前変更';
+
+  @override
+  String get petHomeRenameHint => '名前を入力して真ん中ボタンで保存 · 左右で戻る';
+
+  @override
+  String get petHomeStatusHungry => 'お腹すいた、ごはんちょうだい！';
+
+  @override
+  String get petHomeStatusSad => 'ちょっと元気ない、遊んで。';
+
+  @override
+  String get petHomeStatusLove => '大好き～';
+
+  @override
+  String get petHomeStatusHello => '今日も仲良くしようね。';
+
+  @override
+  String get petHomeStatusSleeping => '寝てる、Z z z…';
+
+  @override
+  String get petHomeBubbleFull => 'もう食べられない';
+
+  @override
+  String get petHomeBubbleFeedDone => '「そよ風デラックス猫ごはん」できた！';
+
+  @override
+  String petHomeBubbleRenamed(String name) {
+    return '新しい名前だよ：$name';
+  }
+
+  @override
+  String get petHomeBubblePat1 => 'ゴロゴロ';
+
+  @override
+  String get petHomeBubblePat2 => 'もっと撫でて';
+
+  @override
+  String get petHomeBubblePat3 => 'へへ';
+
+  @override
+  String get petHomeBubblePlay1 => 'もう一回！';
+
+  @override
+  String get petHomeBubblePlay2 => 'つかまえた！';
+
+  @override
+  String get petHomeBubblePlay3 => 'よいしょ！';
 }

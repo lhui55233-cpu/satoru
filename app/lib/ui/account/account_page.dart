@@ -30,11 +30,13 @@ import '../plugins/seats/seat_probe.dart' show SeatProbe;
 import '../remote/cloud_computer_page.dart';
 import 'identity_page.dart';
 import 'memory_clear_row.dart';
+import 'self_check_page.dart';
+import '../../state/self_check.dart' show ensureDailyMemoryBackup;
 import '../sticky_todos/sticky_todos_entry.dart';
 
 /// 个人页（点 Agent 头像进）:头部头像/名字/在线不动，下面五页签原地切换
-/// （功能 / 权限 / 云电脑 / 自动化 / 身份）。第一页签只放七个入口
-/// （插件 / 技能 / Agent / 桌宠 / 外观主题 / 派活进度 / 图像与视频），
+/// （功能 / 权限 / 云电脑 / 自动化 / 身份）。第一页签只放八个入口
+/// （插件 / 技能 / Agent / 桌宠 / 拓麻歌子 / 外观主题 / 派活进度 / 图像与视频），
 /// 其余入口按 [FeatureItem.tab] 分到各页签；身份页签下还有账号与 API Key。
 class AccountPage extends ConsumerStatefulWidget {
   const AccountPage({super.key, this.initialTab = FeatureTab.toolkit});
@@ -60,6 +62,7 @@ class _AccountPageState extends ConsumerState<AccountPage> {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _onResume);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(ensureDailyMemoryBackup().catchError((Object _) => false));
       if (!mounted) return;
       final account = ref.read(accountProvider);
       if (account.signedIn && (account.profile == null || account.profileFailed)) {
@@ -156,13 +159,28 @@ class _AccountPageState extends ConsumerState<AccountPage> {
               child: KeyedSubtree(
                 key: ValueKey(_tab),
                 child: switch (_tab) {
-                  FeatureTab.toolkit => const Column(
+                  FeatureTab.toolkit => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _TabFeatureRows(tab: FeatureTab.toolkit),
+                      const _TabFeatureRows(tab: FeatureTab.toolkit),
                       Padding(
-                        padding: EdgeInsets.fromLTRB(0, 16, 0, 8),
-                        child: ListPageCard(children: [StickyTodosEntry(), MemoryClearRow()]),
+                        padding: const EdgeInsets.fromLTRB(0, 16, 0, 8),
+                        child: ListPageCard(
+                          children: [
+                            const StickyTodosEntry(),
+                            const MemoryClearRow(),
+                            ListPageRow(
+                              key: const ValueKey('profile-self-check'),
+                              icon: AppIcons.done,
+                              title: '自检中心',
+                              subtitle: '记忆、插件、主动消息、消耗能不能用,点一下测',
+                              chevron: true,
+                              onTap: () =>
+                                  Navigator.of(context)
+                                      .push(MaterialPageRoute<void>(builder: (_) => const SelfCheckPage())),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -247,11 +265,11 @@ class _TabFeatureRows extends ConsumerWidget {
         ? null
         : ref.watch(currentSessionProvider);
     final catalogItems = featureItemsForTab(ref.watch(featureSectionsProvider), tab);
-    // 第一页签定版七入口、顺序写死；插件面板等动态条目不在这里混排
+    // 第一页签定版八入口、顺序写死；插件面板等动态条目不在这里混排
     // （会话插件页仍有它们的入口）。
     final items = tab == FeatureTab.toolkit
         ? [
-            for (final id in const ['plugins', 'skills', 'agent', 'pet', 'appearance', 'subagents', 'media'])
+            for (final id in const ['plugins', 'skills', 'agent', 'pet-home', 'appearance', 'subagents', 'media'])
               ...catalogItems.where((item) => item.id == id),
           ]
         : catalogItems;

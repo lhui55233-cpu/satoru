@@ -54,10 +54,9 @@ void main() {
 
   test('built-in setup turn never shows in Work or Chat rows', () {
     // Legacy copy already on her device: no marker line, fixed opening.
-    final legacy = proactiveSeedRequest(
-      ProactiveSlot.values,
-      timeZone: 'Asia/Shanghai',
-    ).substring(builtInSetupMarker.length + 1);
+    final legacy =
+        '内置设置：请依次调用 3 次 schedule_create，参数原样使用；\n'
+        '${ProactiveSlot.morning.marker} ${ProactiveSlot.noon.marker} ${ProactiveSlot.evening.marker}';
     final items = [
       _user(1, '老婆在吗'),
       _assistant(2, '在呢'),
@@ -160,5 +159,31 @@ void main() {
       container.read(hiddenMessagesProvider)[HiddenMessagesController.keyFor(const HostRef.ssh('other'), 's1')],
       isNull,
     );
+  });
+
+  test('edit in place: range hides edited segment, new resend stays, no branch', () {
+    final items = [_user(1, '第一问'), _assistant(2, '第一答'), _user(3, '原消息'), _assistant(4, '旧回复'), _user(9, '编辑版'), _assistant(10, '新回复')];
+    for (final cleanChat in [false, true]) {
+      final rows = deriveRows(items: items, foldTurns: true, compactTools: true, cleanChat: cleanChat, hiddenRanges: [(3, 4)]);
+      expect(_texts(rows), ['第一问', '第一答', '编辑版', '新回复'], reason: 'cleanChat=$cleanChat');
+    }
+  });
+
+  test('edited range persists and survives a restart', () async {
+    SharedPreferences.setMockInitialValues({});
+    var container = ProviderContainer();
+    addTearDown(container.dispose);
+    final host = container.read(activeHostProvider);
+    container.read(editedRangesProvider.notifier).hideRange('s1', 3, 8);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    container.dispose();
+    container = ProviderContainer();
+    addTearDown(container.dispose);
+    container.read(editedRangesProvider);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(container.read(editedRangesProvider)[HiddenMessagesController.keyFor(host, 's1')], [(3, 8)]);
+    // 发送失败回滚:区间可撤,旧历史回来。
+    container.read(editedRangesProvider.notifier).removeRange('s1', 3, 8);
+    expect(container.read(editedRangesProvider)[HiddenMessagesController.keyFor(host, 's1')], isEmpty);
   });
 }

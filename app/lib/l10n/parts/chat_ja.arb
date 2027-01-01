@@ -275,7 +275,7 @@
     }
   },
   "chatBranchOriginUntitled": "元のチャットから分岐 · 前の文脈を引き継ぎ済み",
-  "chatEditResendHint": "入力欄で編集して再送すると新バージョンを追加できます。添付ファイルは付け直してください。",
+  "chatEditResendHint": "その場で編集して再送、ブランチなし。添付は付け直してください。",
   "chatSaveToPhotos": "アルバムに保存",
   "chatCopyAll": "すべてコピー",
   "chatFailureRepeated": "{text} · {count} 回",

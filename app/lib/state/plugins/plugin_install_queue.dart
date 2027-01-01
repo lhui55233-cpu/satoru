@@ -176,7 +176,20 @@ class PluginInstallsController extends Notifier<Map<String, PluginInstallJob>> {
     final host = _host;
     final running = state[request.name];
     if (running != null && running.isActive) {
-      if (!request.localArchive) return _waitFor(running.requestId);
+      final sameSpec =
+          running.request.spec == request.spec &&
+          running.request.replaceInstalled == request.replaceInstalled &&
+          running.request.integrity == request.integrity;
+      if (!request.localArchive && sameSpec) return _waitFor(running.requestId);
+      if (!request.localArchive && !sameSpec) {
+        // 同名但来源/替换/完整性不一致:不复用正在跑的 job,明说等它结束。
+        return Future.value(
+          running.copyWith(
+            phase: PluginInstallPhase.failed,
+            failure: PluginFailure(PluginFailureKind.inUse, appL10n.pluginsInstalling, appL10n.pluginsInstalling),
+          ),
+        );
+      }
       return Future.value(
         running.copyWith(
           phase: PluginInstallPhase.failed,

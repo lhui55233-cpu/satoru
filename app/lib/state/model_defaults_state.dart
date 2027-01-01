@@ -36,6 +36,12 @@ bool canEditDefaultModelMode(EngineSettings settings) =>
 /// A route and effort are one selection, not independent edits. Unsetting the
 /// effort drops the previous user override; the caller verifies the resolved
 /// value afterwards, including any inherited deployment effort.
+/// Drops the remembered default entirely (its model was deleted); the
+/// engine falls back to whatever layer sits beneath, if any.
+List<SettingsOp> clearDefaultModelOps() => [
+  for (final field in defaultModelSelectionFields) SettingsOp.unset(field.path),
+];
+
 List<SettingsOp> defaultModelOps(ModelSelection selection, {bool? rememberLastSelection}) => [
   SettingsOp.set(defaultModelProviderField.path, selection.provider),
   SettingsOp.set(defaultModelIdField.path, selection.model),

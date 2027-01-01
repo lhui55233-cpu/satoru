@@ -97,12 +97,14 @@ class DrawerConversationList extends ConsumerWidget {
           unread: !readOnly && unread.contains(id),
           pinned: pinned,
           indent: (inFolder ? SessionTile.folderIndent : 0) + (sideChats.containsKey(id) ? 18 : 0),
-          relationLabel: id == mainSession
-              ? (sideChats.values.any((l) => l.parentId == id)
-                    ? '主对话 · 已派 ${sideChats.values.where((l) => l.parentId == id).length} 个旁聊'
+          relationLabel: (versions?.isOrphaned(id) ?? false)
+              ? '分支 · 未打开'
+              : mainSession != null && (versions?.sessionIdsFor(mainSession).contains(id) ?? id == mainSession)
+              ? (sideChats.values.any((l) => l.parentId == mainSession)
+                    ? '主对话 · 已派 ${sideChats.values.where((l) => l.parentId == mainSession).length} 个旁聊'
                     : '主对话')
               : sideChats.containsKey(id)
-              ? '旁聊 · 来自主对话'
+              ? sideChatRelationLabel(sideChats[id]!.status)
               : sideChats.values.any((l) => l.parentId == id)
               ? '已派 ${sideChats.values.where((l) => l.parentId == id).length} 个旁聊'
               : null,

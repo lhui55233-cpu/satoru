@@ -121,6 +121,18 @@ void main() {
     expect(find.descendant(of: deck, matching: find.byType(DecoratedBox)), findsNWidgets(2));
   });
 
+  testWidgets('a normal phone screenshot does not fold, only a particularly long one does', (tester) async {
+    // 9:19.5, aspect ≈ 0.46: an ordinary screenshot, shown normally.
+    final shot = await tester.runAsync(() => _png(180, 390));
+    await _pump(tester, DraftAttachment(name: 'shot.png', bytes: shot!, mediaType: 'image/png'));
+    expect(find.byKey(const ValueKey('sent-image-long-card')), findsNothing);
+
+    // More than three times as tall as wide: the paper plane.
+    final long = await tester.runAsync(() => _png(180, 600));
+    await _pump(tester, DraftAttachment(name: 'long.png', bytes: long!, mediaType: 'image/png'));
+    expect(find.byKey(const ValueKey('sent-image-long-card')), findsOneWidget);
+  });
+
   testWidgets('an ordinary portrait photo does not fold', (tester) async {
     // 9:16, aspect 0.5625: taller than wide, still a normal photo.
     final bytes = await tester.runAsync(() => _png(180, 320));

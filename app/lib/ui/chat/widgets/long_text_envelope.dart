@@ -1,6 +1,8 @@
 // 长文折成一封信:跟长图纸飞机一套——折面蓝灰、透明底、字数胶囊。
 // 信封面露标题与前两行,点开像拆信:封口翻起、信纸展开全文,收起折回。
 // AI 长回复、工具输出、用户自己发的超长全文都折同一封,由调用方决定折不折。
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../common/pressable.dart';
@@ -80,13 +82,34 @@ class LongTextEnvelope extends StatefulWidget {
   State<LongTextEnvelope> createState() => _LongTextEnvelopeState();
 }
 
-class _LongTextEnvelopeState extends State<LongTextEnvelope> {
+class _LongTextEnvelopeState extends State<LongTextEnvelope> with SingleTickerProviderStateMixin {
   late bool _open = widget.initiallyExpanded;
+  bool _opening = false;
+  late final AnimationController _tear = AnimationController(vsync: this, duration: const Duration(milliseconds: 720));
+
+  @override
+  void dispose() {
+    _tear.dispose();
+    super.dispose();
+  }
+
+  Future<void> _tearOpen() async {
+    if (_opening) return;
+    if (AppMotion.reduced(context)) { setState(() => _open = true); return; }
+    setState(() => _opening = true);
+    await _tear.forward(from: 0);
+    if (!mounted) return;
+    setState(() {
+      _open = true;
+      _opening = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final face = longTextEnvelopeFace(widget.text);
     final duration = AppMotion.of(context, AppMotion.collapse);
+    if (_opening) return _tearing(context, face);
     return AnimatedSize(
       duration: duration,
       curve: AppMotion.collapseCurve,
@@ -107,13 +130,83 @@ class _LongTextEnvelopeState extends State<LongTextEnvelope> {
     );
   }
 
+  // 撕信三段:封口翻起(0-.45)→信纸弹簧升起(.3-.85)→信封淡出(.7-1)。
+  Widget _tearing(BuildContext context, ({String title, String preview, int chars}) face) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AnimatedBuilder(
+      animation: _tear,
+      builder: (context, _) {
+        final t = _tear.value;
+        final flap = Curves.easeInOut.transform((t / 0.45).clamp(0.0, 1.0));
+        final rise = Curves.elasticOut.transform(((t - 0.3) / 0.55).clamp(0.0, 1.0));
+        final fade = 1 - ((t - 0.7) / 0.3).clamp(0.0, 1.0);
+        return SizedBox(
+          height: 164 + 70 * rise,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 14,
+                right: 14,
+                top: 54 - 62 * rise,
+                height: 150,
+                child: Opacity(
+                  opacity: (0.25 + 0.75 * rise).clamp(0.0, 1.0),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 10),
+                    decoration: ShapeDecoration(
+                      color: dark ? const Color(0xFF2E2A22) : Colors.white,
+                      shape: Squircle.border(AppShape.md),
+                      shadows: AppShadow.card(scheme.primary, dark: dark),
+                    ),
+                    child: Text(
+                      face.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: scheme.onSurface, fontSize: 14, fontWeight: FontWeight.w600, height: 1.5),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: Opacity(opacity: fade, child: _envelopeBody(context, face)),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 120,
+                height: 44,
+                child: Opacity(
+                  opacity: fade,
+                  child: Transform(
+                    alignment: Alignment.topCenter,
+                    transform: Matrix4.identity()
+                      ..setEntry(3, 2, 0.0016)
+                      ..rotateX(-math.pi * 0.92 * flap),
+                    child: CustomPaint(
+                      painter: _EnvelopeFolds(scheme.primary, dark: dark, style: widget.style),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _envelope(BuildContext context, ({String title, String preview, int chars}) face) {
     final scheme = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final ink = Color.lerp(scheme.primary, Colors.black, dark ? 0.2 : 0.55)!;
     return Pressable(
       key: const ValueKey('long-text-envelope'),
-      onTap: () => setState(() => _open = true),
+      onTap: _tearOpen,
       onLongPress: widget.onLongPress,
       semanticLabel: '${widget.label}一封，${face.title}，共 ${_count(face.chars)} 字，点开拆信',
       child: ConstrainedBox(
@@ -212,6 +305,9 @@ class _LongTextEnvelopeState extends State<LongTextEnvelope> {
       ),
     );
   }
+
+  Widget _envelopeBody(BuildContext context, ({String title, String preview, int chars}) face) =>
+      IgnorePointer(child: _envelope(context, face));
 
   Widget _letter(BuildContext context, ({String title, String preview, int chars}) face) {
     final scheme = Theme.of(context).colorScheme;

@@ -17,6 +17,12 @@ export const DSH_CONTROL_ACTIONS = [
   'stop_engine',
   'create_session',
   'delete_session',
+  'rename_session',
+  'switch_session',
+  // 装/升级插件:AI 自己找,授权卡弹给她、她同意才装,逐次确认。
+  'install_plugin',
+  // 同任务多步:一张卡同意一次;危险/装插件/开旁聊/切对话不进批量。
+  'task',
   // AI 操作内置浏览器(后台模式):壳里一个带她登录态的 WebView,聊天页有
   // 状态标记写清正在操作哪个站,可点开看、可随时叫停。只读动作壳免卡执行,
   // 打开/点击/填写先弹卡,同意后同一次浏览器会话内不再逐个弹;提交类点击与
@@ -204,9 +210,109 @@ export function parseDshControl(args) {
     case 'stop_engine':
       summary = '关闭本机引擎（关掉后对话停摆，要手动或下次打开 App 才拉起）';
       break;
-    case 'create_session':
-      summary = '新建一个对话';
+    case 'create_session': {
+      // 真旁聊:带标题/任务新建独立会话派活,结论回带主对话。单次只开一个,
+      // 不进 changes/steps 批量;她已定默认允许,壳不弹卡直接开并留回执。
+      if (args.changes !== undefined || args.steps !== undefined) {
+        throw new Error('dsh_control create_session 一次只开一个旁聊,不进批量;逐个调用');
+      }
+      const opt = (key, max) => {
+        if (args[key] === undefined) return undefined;
+        const value = str(args[key], max);
+        if (value === undefined) throw new Error(`dsh_control create_session 的 ${key} 需要 ${max} 字内的非空字符串`);
+        return value;
+      };
+      p.title = opt('title', 120);
+      p.task = opt('task', 8000);
+      p.mode = opt('mode', 16);
+      if (p.mode !== undefined && p.mode !== 'background' && p.mode !== 'goto') {
+        throw new Error('dsh_control create_session 的 mode 只能是 background 或 goto');
+      }
+      p.agentPreset = opt('agentPreset', 128);
+      p.provider = opt('provider', 128);
+      p.model = opt('model', 256);
+      p.reasoningEffort = opt('reasoningEffort', 64);
+      if ((p.provider === undefined) !== (p.model === undefined)) {
+        throw new Error('dsh_control create_session 的 provider 和 model 要一起给');
+      }
+      if (p.reasoningEffort !== undefined && p.provider === undefined) {
+        throw new Error('dsh_control create_session 的 reasoningEffort 要跟 provider 和 model 一起给');
+      }
+      // 任务说明里不许夹密钥字段赋值,防把密钥塞进旁聊任务绕逐次确认。
+      if (p.task !== undefined && /(api[-_]?key|secret|token|password|passwd|credential|private[-_]?key)\s*[:=]/i.test(p.task)) {
+        throw new Error('dsh_control create_session 的 task 里不许带密钥字段;填密钥永远逐次确认,不能塞进旁聊任务');
+      }
+      for (const key of Object.keys(p)) if (p[key] === undefined) delete p[key];
+      const mode = p.mode ?? (p.task !== undefined ? 'background' : undefined);
+      if (p.title === undefined && p.task === undefined) {
+        summary = '新建一个对话';
+      } else if (mode === 'goto') {
+        summary = `开旁聊「${p.title ?? '旁聊'}」并带你过去${p.task !== undefined ? `，任务说明已发进去：${fmt(p.task)}` : ''}`;
+      } else {
+        summary = `开旁聊「${p.title ?? '旁聊'}」${p.task !== undefined ? `，派活：${fmt(p.task)}` : ''}，后台跑，跑完结论汇总回主对话`;
+      }
       break;
+    }
+    case 'rename_session': {
+      p.sessionId = str(args.sessionId, 256);
+      p.title = str(args.title, 120);
+      if (!p.sessionId || !p.title) throw new Error('dsh_control rename_session 需要 sessionId 和 title');
+      summary = `把对话 ${p.sessionId} 改名为「${p.title}」`;
+      break;
+    }
+    case 'switch_session': {
+      p.sessionId = str(args.sessionId, 256);
+      if (!p.sessionId) throw new Error('dsh_control switch_session 需要 sessionId');
+      summary = `切到对话 ${p.sessionId}（她眼前的对话会换过去）`;
+      break;
+    }
+    case 'install_plugin': {
+      p.plugin = str(args.plugin, 256);
+      // 卡面露全来源:超长直接拒,不截断隐藏来源。
+      if (args.spec !== undefined && (typeof args.spec !== 'string' || args.spec.trim() === '' || args.spec.trim().length > 240)) {
+        throw new Error('dsh_control install_plugin 的 spec 来源需要 240 字内,授权卡要露全来源,超长拒绝');
+      }
+      p.spec = str(args.spec, 240);
+      p.title = str(args.title, 120);
+      if (args.title !== undefined && p.title === undefined) throw new Error('dsh_control install_plugin 的 title 需要 120 字内');
+      if (!p.plugin) throw new Error('dsh_control install_plugin 需要 plugin（插件包名）');
+      if (args.replaceInstalled !== undefined) {
+        if (typeof args.replaceInstalled !== 'boolean') throw new Error('dsh_control install_plugin 的 replaceInstalled 需要 true/false');
+        p.replaceInstalled = args.replaceInstalled;
+      }
+      if (args.integrity !== undefined) {
+        const raw = args.integrity;
+        const version = typeof raw === 'object' && raw !== null ? str(raw.version, 64) : str(args.version, 64);
+        const value = typeof raw === 'string' ? raw.trim() : (typeof raw === 'object' && raw !== null ? str(raw.integrity, 256) : undefined);
+        if (!version || !value || !/^sha(256|384|512)-[A-Za-z0-9+/=_-]+$/.test(value)) {
+          throw new Error('dsh_control install_plugin 的 integrity 需要 {version, integrity: sha256/384/512-...}');
+        }
+        p.integrity = { version, integrity: value };
+      }
+      for (const key of Object.keys(p)) if (p[key] === undefined) delete p[key];
+      summary = `安装/升级插件 ${p.plugin}（来源 ${p.spec ?? p.plugin}${p.replaceInstalled ? '，替换已装版本' : ''}${p.integrity ? `，完整性 ${p.integrity.version}` : ''}），她同意才装`;
+      break;
+    }
+    case 'task': {
+      const raw = args.steps;
+      if (!Array.isArray(raw) || raw.length === 0 || raw.length > 10) {
+        throw new Error('dsh_control task 的 steps 需要 1–10 步');
+      }
+      const banned = ['delete_session', 'stop_engine', 'restart_engine', 'task', 'create_session', 'install_plugin', 'switch_session'];
+      p.steps = raw.map((step, i) => {
+        if (!step || typeof step !== 'object' || Array.isArray(step)) throw new Error(`task 第 ${i + 1} 步需要对象`);
+        if (banned.includes(step.action)) {
+          throw new Error(`task 第 ${i + 1} 步 ${step.action} 永远逐次确认，不能进同任务批量`);
+        }
+        if (/(api[-_]?key|secret|token|password|passwd|credential|private[-_]?key)/i.test(JSON.stringify([Object.keys(step), step.path ?? [], step.field ?? '']))) {
+          throw new Error(`task 第 ${i + 1} 步含密钥字段，填密钥永远逐次确认，不能进同任务批量`);
+        }
+        const parsed = parseDshControl(step);
+        return { ...parsed.params, action: parsed.action, summary: parsed.summary };
+      });
+      summary = `一次做 ${p.steps.length} 步:${p.steps.map((step) => step.summary).join(';')}`;
+      break;
+    }
     case 'delete_session': {
       p.sessionId = str(args.sessionId, 256);
       if (!p.sessionId) throw new Error('dsh_control delete_session 需要 sessionId');
@@ -236,7 +342,24 @@ const DESCRIPTION = [
   'set_shell_setting {field, value} — one Satoru shell setting; field must be one of: ' + Object.keys(SHELL_SETTINGS).join(', ') + ';',
   'For several changes in one task, pass changes: [{...}, {...}] (max 20) in ONE call of set_engine_setting / set_plugin_config / set_shell_setting: one authorization card lists every change and one approval executes them all. Do not call once per field within a task;',
   'restart_engine {} / stop_engine {} — restart or stop the local engine;',
-  'create_session {} — create a new conversation; delete_session {sessionId} — permanently delete one.',
+  'create_session {title?, task?, mode?, agentPreset?, provider?, model?, reasoningEffort?} — open a side chat:',
+  'a real independent conversation that shows in her drawer. With title+task it dispatches the task into the',
+  'side chat; mode=background (default when task is given) runs it in the background and the shell reports',
+  'the conclusion back into the main conversation when done; mode=goto switches her into the side chat.',
+  'No title/task just creates a blank conversation. create_session is allowed by default: no authorization',
+  'card, the shell opens it and leaves a receipt — one side chat per call, never batch several. Dangerous actions',
+  'inside a side chat still ask every time; a side chat never bypasses authorization, and task must not',
+  'carry secret/key fields. Choosing: use a subagent for short parallel lookups/scans/one-off chores;',
+  'open a side chat for long work, work she should watch, accept, or continue chatting in, or department-style',
+  'division of labor. When unsure, ask her in the main conversation first instead of opening one.',
+  'delete_session {sessionId} — permanently delete one; always asks.',
+  'rename_session {sessionId, title} — rename a conversation; asks each time.',
+  'switch_session {sessionId} — switch her view to that conversation; asks each time.',
+  'install_plugin {plugin, spec?, title?, replaceInstalled?, integrity?: {version, integrity}} — install or upgrade a plugin you found: the card shows the full source (spec over 240 chars is rejected),',
+  'where from, and it installs only after she agrees, every time. Never install without this call.',
+  'task {steps: [{action, ...}, ...]} — several steps in one task under ONE authorization card listing every',
+  'step (max 10). delete/stop/restart/create/install/switch and secret fields never enter a task batch;',
+  'call those separately. Changing your own config is NOT a permission: no action here edits agent config.',
   'Browser actions operate Satoru\'s built-in browser in the background with the user\'s sign-in state:',
   'the chat page shows a status marker naming the site, tappable to watch, stoppable any time; never silent.',
   'browser_open {url, environment?} — open a page in the background (environment = account name/platform from',
@@ -267,6 +390,12 @@ const PARAMETERS = {
     field: { type: 'string', enum: Object.keys(SHELL_SETTINGS) },
     changes: { type: 'array', items: { type: 'object' }, maxItems: 20 },
     sessionId: { type: 'string' },
+    spec: { type: 'string' },
+    steps: { type: 'array', items: { type: 'object' }, maxItems: 10 },
+    title: { type: 'string', maxLength: 120 },
+    task: { type: 'string', maxLength: 8000 },
+    mode: { type: 'string', enum: ['background', 'goto'] },
+    agentPreset: { type: 'string' },
     url: { type: 'string' },
     environment: { type: 'string' },
     text: { type: 'string' },
@@ -322,33 +451,37 @@ export function mountDshControl(ctx, { skips = () => false, browserResults = cre
           output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
           isConcurrencySafe: () => false,
           async execute(args, exec) {
-            const { action, summary } = parseDshControl(args);
+            const { action, params, summary } = parseDshControl(args);
             const isBrowser = BROWSER_ACTIONS.includes(action);
             const callId = typeof exec?.callId === 'string' && exec.callId !== '' ? exec.callId : undefined;
             if (isBrowser && !callId) throw new Error('dsh_control browser_*: 缺 callId,没法把浏览器结果交回来');
             // 壳先执行、交结果、再答 allowed-once(失败交 error 再答 rejected)。
-            const delivered = isBrowser ? browserResults.wait(callId) : undefined;
+            // 所有动作都等结果:执行失败的真实原因要给模型,不能装成「没授权」
+            // (create_session 默认允许,失败被报成弹卡被拒就是这么来的)。
+            const delivered = callId ? browserResults.wait(callId) : undefined;
             try {
               const decision = await ctx.waterfall('approval/request', {
                 agent: exec.agent,
                 toolName: 'dsh_control',
                 callId: exec.callId,
+                // 参数随请求走:壳不必等工具条目进 transcript 再按 callId 反查
+                // (pending 审批在快照前转发时反查必然落空,默认允许就没生效)。
+                action,
+                params,
                 reason: summary,
                 displayReason: { en: summary, zh: summary },
                 signal: exec.signal,
-              }, () => 'unavailable');
-              if (!isBrowser) {
-                if (decision !== 'allowed-once') {
-                  throw new Error(`用户没有授权，操作未执行：${summary}`);
-                }
-                return `用户已授权，Satoru 执行：${summary}。以对话里的执行回执为准；没有回执就说明没真正执行，不要声称成功。`;
-              }
-              const result = await Promise.race([
+              }, () => Promise.resolve('unavailable'));
+              // 壳交结果在答复之前,正常已到;没交的(别的答复者放行/旧壳)
+              // 只等一小会儿,不把回合挂住。浏览器正文等满 resultTimeoutMs。
+              const result = delivered === undefined ? undefined : await Promise.race([
                 delivered,
-                new Promise((resolve) => setTimeout(() => resolve(undefined), resultTimeoutMs)),
+                new Promise((resolve) => setTimeout(
+                  () => resolve(undefined),
+                  isBrowser ? resultTimeoutMs : Math.min(resultTimeoutMs, 300),
+                )),
               ]);
               if (decision !== 'allowed-once') {
-                // 壳执行失败会先交 error 再拒绝:把真实原因给模型,不装成没授权。
                 if (result?.error) throw new Error(result.error);
                 throw new Error(`用户没有授权，操作未执行：${summary}`);
               }
@@ -359,7 +492,7 @@ export function mountDshControl(ctx, { skips = () => false, browserResults = cre
               }
               return `用户已授权，Satoru 执行：${summary}。以对话里的执行回执为准；没有回执就说明没真正执行，不要声称成功。`;
             } finally {
-              if (isBrowser) browserResults.cancel(callId);
+              if (callId) browserResults.cancel(callId);
             }
           },
         });

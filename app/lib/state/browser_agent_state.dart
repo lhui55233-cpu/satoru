@@ -46,7 +46,9 @@ bool browserActionDangerous(String action, Map<String, Object?> args) {
     final field = args['field'];
     if (field is String && _sensitiveField.hasMatch(field)) return true;
     final value = args['value'];
-    return value is String && findSecrets(value).isNotEmpty;
+    // 填入场景比显示遮挡更严:短 sk- 也逐次确认,不等凑满遮挡阈值。
+    return value is String &&
+        (findSecrets(value).isNotEmpty || RegExp(r'\b(?:sk|msk)-[A-Za-z0-9_-]{8,}').hasMatch(value));
   }
   return false;
 }
@@ -131,7 +133,7 @@ Future<void> deliverBrowserResult(DshClient client, ApprovalRequest request, {St
   final callId = request.callId;
   if (callId == null || callId.isEmpty || !client.canReachDshGo) return;
   try {
-    await client.connection.postJson('/dsh-go/v1/browser-result', {
+    await client.connection.postJson('/dsh-go/v1/control-result', {
       'callId': callId,
       if (text != null) 'text': text,
       if (error != null) 'error': error,
