@@ -66,6 +66,11 @@ class ExecHostBridge {
       _unsupported = false;
       _failures = 0;
     }
+    _statuses.removeWhere((id, _) {
+      final previous = _hosts?[id];
+      final next = nextHosts?[id];
+      return previous == null || next == null || _connectionKey(previous) != _connectionKey(next);
+    });
     _hosts = nextHosts;
     for (final owner in _owners.values.toList()) {
       final next = _hosts?[owner.config.id];
@@ -73,7 +78,6 @@ class ExecHostBridge {
         _retire(owner, next == null ? _hostRemoved : _channelClosed);
       }
     }
-    _statuses.removeWhere((id, _) => !(_hosts?.containsKey(id) ?? false));
     _publishStatus();
     if (!_wanted) {
       unawaited(_disconnect(retry: false));
@@ -182,6 +186,8 @@ class ExecHostBridge {
       if (!_ready) {
         if (message['type'] != 'ready' || message['v'] != 1) throw const FormatException();
         _ready = true;
+        _statuses.clear();
+        _publishStatus();
         _readyDeadline?.cancel();
         _failures = 0;
         _sendHosts();

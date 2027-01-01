@@ -4,7 +4,20 @@
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'agent_backend_state.dart' show activeAgentBackendProvider;
+import 'agents_state.dart' show subagentParentProvider;
 import 'connection_state.dart' show activeConnectionProvider;
+import 'hosts_state.dart' show activeHostProvider;
+import 'sessions_state.dart' show currentSessionProvider;
+
+/// Only a created, writable chat on the phone can own a cloud execution target.
+final phoneExecSessionProvider = Provider.autoDispose<String?>((ref) {
+  if (!ref.watch(activeHostProvider).isLocal) return null;
+  final id = ref.watch(currentSessionProvider);
+  if (id == null || ref.watch(activeAgentBackendProvider) != null) return null;
+  if (ref.watch(subagentParentProvider(id).select((p) => p?.address.mode == SubagentMode.oneShot))) return null;
+  return id;
+});
 
 /// The execution hosts on offer and the session's choice; null when the Host
 /// has no such option (an older Host, the option not loaded, a tunnel).

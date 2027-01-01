@@ -168,6 +168,12 @@ DeepSeek 对话导入由 `packages/dsh_client/lib/src/deepseek_import_api.dart` 
 
 `app/lib/ui/settings/proactive_section.dart` 绑定主会话，`app/lib/state/proactive_messages.dart` 在壳存活时检查候选时间。`POST /dsh-go/v1/proactive` 仅允许本机 owner，经 `runtime/bridge/dsh-go-bridge/lib/control/proactive.js` 生成、按票提交、按键查回执。聊天页识别 `satoru-proactive:` 消息，`app/android/app/src/main/kotlin/app/satoru/notify/ChatNotifier.kt` 复用原通知跳转。旧问候任务在自动化列表中由所有者暂停。
 
+#### 手机会话与云电脑
+
+`app/lib/ui/remote/cloud_computer_page.dart` 只为当前手机会话打开 `app/lib/ui/session/exec_host_sheet.dart`。保存、选择工作目录和撤销授权分别处理。会话仍由本机引擎管理，首次浏览远端目录会检查 SSH 指纹并可能准备远端执行工具。SSH 账号的操作范围由服务端权限控制。原有切换远端 DSH 的入口保留在主机管理。
+
+`app/lib/remote/ssh/ssh_destination.dart` 仅解析单条 SSH 目标。`app/lib/remote/ssh/desktop_address.dart` 优先使用填写的桌面网页地址，仅对单层 `*.on.pc.place` 主机自动生成 HTTPS 地址。`app/lib/ui/remote/cloud_desktop_page.dart` 使用独立查看页，限制同源导航，按设备能力隔离登录环境，不复用 SSH 凭据。内置浏览器的首页与地址栏分别由 `app/lib/ui/web/browser_landing.dart`、`app/lib/ui/web/browser_chrome.dart` 提供，普通浏览和桌面访问分开。
+
 ### 2.4 引擎桥路由家族（`/dsh-go/v1/*`）
 
 > 统一分派入口在 `runtime/bridge/dsh-go-bridge/lib/index.js`（同时声明 `CAPABILITIES`）；完整字段与错误码契约见 [`docs/design/bridge-contract.md`](design/bridge-contract.md)。

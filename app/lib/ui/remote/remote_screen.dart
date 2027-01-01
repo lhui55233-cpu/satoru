@@ -171,7 +171,9 @@ class _RemoteScreenState extends ConsumerState<RemoteScreen> {
     void push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
     return AppPage.list(
       title: AppLocale.isChinese ? '主机' : 'Hosts',
-      subtitle: Text(l10n.remoteHostsIntro),
+      subtitle: Text(
+        AppLocale.isChinese ? '在这里选择或添加 SSH 主机会切换到远端 DSH 或远端 Agent。要让手机 Agent 使用 SSH，请在「云电脑」中选主机。' : 'Choosing or adding an SSH host here switches to remote DSH or a remote agent. Use Cloud computer for SSH from the phone agent.',
+      ),
       actions: [
         if (signedIn)
           GlassIconButton(

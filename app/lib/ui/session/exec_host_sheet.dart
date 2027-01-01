@@ -11,7 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
-import '../../remote/ssh/ssh_host_config.dart' show SshHostConfig;
+import '../../state/hosts_state.dart' show SshHostConfig, hostsProvider;
 import '../../state/connection_state.dart' show activeConnectionProvider;
 import '../../state/exec_host_state.dart';
 import '../../state/session_search.dart' show folderLabel;
@@ -21,6 +21,7 @@ import '../common/edge_fade.dart';
 import '../common/fade_in.dart';
 import '../common/list_page_row.dart';
 import '../common/sheet_title_bar.dart';
+import '../remote/host_key_dialog.dart' show ensureSshHostKey;
 import '../remote/ssh_host_form.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -90,9 +91,10 @@ String? _detailOf(Object error) => error is DshRemoteException && error.message.
 /// Choose where the session's tools run: this machine, or a computer and then
 /// a folder on it. The two steps slide between each other.
 class ExecHostSheet extends ConsumerStatefulWidget {
-  const ExecHostSheet({super.key, required this.sessionId});
+  const ExecHostSheet({super.key, required this.sessionId, this.initialHost});
 
   final String sessionId;
+  final SshHostConfig? initialHost;
 
   @override
   ConsumerState<ExecHostSheet> createState() => _ExecHostSheetState();
@@ -103,53 +105,145 @@ class _ExecHostSheetState extends ConsumerState<ExecHostSheet> {
   ExecHostInfo? _browsing;
   bool _busy = false;
 
+  late final DshClient? _client;
+  SshHostConfig? _pinned;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _client = ref.read(activeConnectionProvider).asData?.value?.client;
+    final initial = widget.initialHost;
+    if (initial != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_openSaved(initial));
+      });
+    }
+  }
+
+  bool get _current =>
+      mounted &&
+      _client != null &&
+      identical(ref.read(activeConnectionProvider).asData?.value?.client, _client) &&
+      (widget.initialHost == null || ref.read(phoneExecSessionProvider) == widget.sessionId);
+
   Future<void> _commit(Future<void> Function(DshClient client) change) async {
-    final client = ref.read(activeConnectionProvider).value?.client;
-    if (client == null) return;
+    if (_busy || !_current) return;
+    final pinned = _pinned;
+    if (pinned != null && ref.read(hostsProvider).sshById(pinned.id) != pinned) return;
+    final client = _client!;
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final provider = execHostStateProvider(widget.sessionId);
     setState(() => _busy = true);
     try {
       await change(client);
-      ref.invalidate(execHostStateProvider(widget.sessionId));
+      if (!mounted) return;
       Feel.moment(Haptic.success);
-      if (mounted) Navigator.pop(context);
+      if (ModalRoute.of(context)?.isCurrent == true) Navigator.pop(context);
     } catch (error) {
       final problem = execHostProblem(error);
       messenger?.showBriefNotice(
         problem == ExecHostProblem.other ? l10n.execHostFailed : execHostProblemText(l10n, problem),
       );
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        ref.invalidate(provider);
+        setState(() => _busy = false);
+      }
     }
   }
 
-  /// A computer saved here reaches the Host a moment later: read the list
-  /// again until it shows up.
   Future<void> _add() async {
     Feel.tick();
-    final provider = execHostStateProvider(widget.sessionId);
-    final before = ref.read(provider).value?.hosts.length ?? 0;
     final saved = await Navigator.of(context)
-        .push<SshHostConfig>(MaterialPageRoute(builder: (_) => const SshHostFormPage()));
-    for (var i = 0; saved != null && mounted && i < 10; i++) {
-      ref.invalidate(provider);
-      final state = await ref.read(provider.future).catchError((Object _) => null);
-      if (!mounted || (state?.hosts.length ?? 0) > before) return;
-      await Future<void>.delayed(const Duration(milliseconds: 500));
+        .push<SshHostConfig>(MaterialPageRoute(builder: (_) => const SshHostFormPage(forExecution: true)));
+    if (saved != null && _current) await _openSaved(saved);
+  }
+
+  void _browse(ExecHostInfo host) {
+    if (!_current || _busy) return;
+    if (ref.read(activeConnectionProvider).asData?.value?.isLocal == true && host.handle.startsWith('app-ssh-')) {
+      final saved = ref.read(hostsProvider).ssh.where((h) => h.execHostHandle == host.handle).firstOrNull;
+      if (saved == null) {
+        setState(() => _error = context.l10n.execHostErrUnknownHost);
+      } else {
+        unawaited(_openSaved(saved));
+      }
+      return;
+    }
+    setState(() {
+      _error = null;
+      _browsing = host;
+    });
+  }
+
+  Future<void> _openSaved(SshHostConfig saved) async {
+    if (_busy || !_current || ref.read(activeConnectionProvider).asData?.value?.isLocal != true) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final l10n = context.l10n;
+    try {
+      if (!await ensureSshHostKey(context, ref, saved) || !_current) return;
+      final pinned = ref.read(hostsProvider).sshById(saved.id);
+      if (pinned == null || pinned.hostKeyFingerprint?.isNotEmpty != true) return;
+      // Registration after a save or pin is asynchronous. Names may repeat.
+      final provider = execHostStateProvider(widget.sessionId);
+      for (var i = 0; i < 10 && _current; i++) {
+        ref.invalidate(provider);
+        final state = await ref.read(provider.future);
+        if (!_current || ref.read(hostsProvider).sshById(saved.id) != pinned) return;
+        final host = state?.hosts.where((h) => h.handle == saved.execHostHandle).firstOrNull;
+        if (host != null) {
+          setState(() {
+            _pinned = pinned;
+            _browsing = host;
+          });
+          return;
+        }
+        if (state == null) break;
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      if (mounted) setState(() => _error = l10n.execHostErrUnknownHost);
+    } catch (error) {
+      if (mounted) setState(() => _error = execHostProblemText(l10n, execHostProblem(error)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final connection = ref.watch(activeConnectionProvider).asData?.value;
+    final pinned = _pinned;
+    if (connection == null ||
+        !identical(connection.client, _client) ||
+        (widget.initialHost != null &&
+            (!connection.isLocal || ref.watch(phoneExecSessionProvider) != widget.sessionId)) ||
+        (pinned != null && ref.watch(hostsProvider).sshById(pinned.id) != pinned)) {
+      return Column(
+        children: [
+          SheetTitleBar(l10n.execHostTitle),
+          Expanded(child: Center(child: Text(l10n.execHostErrRefused))),
+        ],
+      );
+    }
     final state = ref.watch(execHostStateProvider(widget.sessionId)).value;
-    final phone = ref.watch(activeConnectionProvider.select((c) => c.value?.isLocal ?? false));
+    final phone = connection.isLocal;
     final browsing = _browsing;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SheetTitleBar(browsing?.displayName ?? l10n.execHostTitle),
+        if (_busy && browsing == null) const LinearProgressIndicator(minHeight: 2),
+        if (_error case final message?)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(message, textAlign: TextAlign.center),
+          ),
         Expanded(
           child: AnimatedSwitcher(
             duration: AppMotion.of(context, AppMotion.standard),
@@ -172,15 +266,19 @@ class _ExecHostSheetState extends ConsumerState<ExecHostSheet> {
                     phone: phone,
                     busy: _busy,
                     onLocal: () => _commit((c) => c.clearExecHostSelection(widget.sessionId)),
-                    onHost: (host) => setState(() => _browsing = host),
+                    onHost: _browse,
                     onAdd: () => unawaited(_add()),
                   )
                 : _Folders(
                     key: ValueKey(browsing.handle),
                     host: browsing,
+                    client: connection.client,
                     start: state?.selection?.host == browsing.handle ? state?.selection?.cwd : null,
                     busy: _busy,
-                    onBack: () => setState(() => _browsing = null),
+                    onBack: () => setState(() {
+                      _pinned = null;
+                      _browsing = null;
+                    }),
                     onChoose: (cwd) =>
                         _commit((c) => c.setExecHostSelection(widget.sessionId, handle: browsing.handle, cwd: cwd)),
                   ),
@@ -230,7 +328,11 @@ class _Hosts extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 0, SheetTitleBar.inset, 12),
           child: Text(
-            l10n.execHostHint,
+            phone
+                ? (AppLocale.isChinese
+                      ? '对话保留在手机。浏览 SSH 目录时可能会安装执行工具。授权后，命令和文件读写在选定主机执行。选择这台手机可撤销。'
+                      : 'Chat stays on your phone. Browsing may install SSH execution helpers. Confirm to run commands and file operations there. Choose this phone to revoke.')
+                : l10n.execHostHint,
             style: theme.textTheme.bodySmall!.copyWith(color: dsh.textTertiary, height: 1.5),
           ),
         ),
@@ -267,14 +369,14 @@ class _Hosts extends StatelessWidget {
                 title: l10n.execHostAdd,
                 titleStyle: TextStyle(color: theme.colorScheme.primary),
                 chevron: false,
-                onTap: onAdd,
+                onTap: busy ? null : onAdd,
               ),
           ]),
         ),
         if (hosts.isEmpty)
           FadeSlideIn(
             index: 2,
-            child: _NoHosts(phone: phone, onAdd: onAdd),
+            child: _NoHosts(phone: phone, onAdd: busy ? null : onAdd),
           ),
       ],
     );
@@ -287,7 +389,7 @@ class _NoHosts extends StatelessWidget {
   const _NoHosts({required this.phone, required this.onAdd});
 
   final bool phone;
-  final VoidCallback onAdd;
+  final VoidCallback? onAdd;
 
   static const _example = 'Host build\n  HostName 192.168.1.20\n  User me';
 
@@ -384,6 +486,7 @@ class _Folders extends ConsumerStatefulWidget {
   const _Folders({
     super.key,
     required this.host,
+    required this.client,
     required this.start,
     required this.busy,
     required this.onBack,
@@ -391,6 +494,7 @@ class _Folders extends ConsumerStatefulWidget {
   });
 
   final ExecHostInfo host;
+  final DshClient client;
 
   /// The folder chosen before, to open on.
   final String? start;
@@ -435,8 +539,8 @@ class _FoldersState extends ConsumerState<_Folders> {
   }
 
   Future<void> _open(String? path) async {
-    final client = ref.read(activeConnectionProvider).value?.client;
-    if (client == null) return;
+    final client = ref.read(activeConnectionProvider).asData?.value?.client;
+    if (client == null || !identical(client, widget.client)) return;
     final seq = ++_seq;
     _slowTimer?.cancel();
     if (_listing == null) _slowTimer = Timer(const Duration(seconds: 5), () => setState(() => _slow = true));
@@ -512,7 +616,7 @@ class _FoldersState extends ConsumerState<_Folders> {
               IconButton(
                 visualDensity: VisualDensity.compact,
                 tooltip: l10n.commonBack,
-                onPressed: widget.onBack,
+                onPressed: widget.busy ? null : widget.onBack,
                 icon: const Icon(AppIcons.back, size: 18),
               ),
               Expanded(
@@ -626,7 +730,7 @@ class _FoldersState extends ConsumerState<_Folders> {
                             iconColor: isHidden(dir) ? dsh.textTertiary : null,
                             title: dir.name,
                             chevron: true,
-                            onTap: () => unawaited(_open(dir.path)),
+                            onTap: widget.busy ? null : () => unawaited(_open(dir.path)),
                           ),
                       ]),
                     ),
@@ -660,8 +764,11 @@ class _FoldersState extends ConsumerState<_Folders> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(SheetTitleBar.inset, 8, SheetTitleBar.inset, 12),
             child: FilledButton.icon(
+              key: const ValueKey('exec-host-allow'),
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-              onPressed: listing == null || error != null || widget.busy ? null : () => widget.onChoose(listing.path),
+              onPressed: listing == null || error != null || _loading || _typing || widget.busy
+                  ? null
+                  : () => widget.onChoose(listing.path),
               icon: widget.busy
                   ? SizedBox.square(
                       dimension: 16,
@@ -671,6 +778,10 @@ class _FoldersState extends ConsumerState<_Folders> {
               label: Text(
                 listing == null
                     ? l10n.execHostRunHereEmpty
+                    : widget.host.handle.startsWith('app-ssh-')
+                    ? (AppLocale.isChinese
+                          ? '授权当前会话在「${folderLabel(listing.path) ?? listing.path}」执行'
+                          : 'Allow this chat to run in ${folderLabel(listing.path) ?? listing.path}')
                     : l10n.execHostRunHere(folderLabel(listing.path) ?? listing.path),
                 overflow: TextOverflow.ellipsis,
               ),

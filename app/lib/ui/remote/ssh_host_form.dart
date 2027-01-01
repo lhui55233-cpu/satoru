@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../remote/ssh/ssh_link.dart';
+import '../../remote/ssh/desktop_address.dart';
+import '../../remote/ssh/ssh_destination.dart';
 import '../../state/android_features.dart';
 import '../../state/attachments.dart';
 import '../../state/connection_state.dart';
@@ -29,7 +31,10 @@ import '../common/brief_notice.dart';
 /// Add or edit an SSH host, with a "测试连接" that runs the real connect flow
 /// and shows each step.
 class SshHostFormPage extends ConsumerStatefulWidget {
-  const SshHostFormPage({super.key, this.existing, this.initialStatus});
+  const SshHostFormPage({super.key, this.existing, this.initialStatus, this.forExecution = false});
+
+  /// Phone sessions use only SSH. Preserve any existing remote DSH settings.
+  final bool forExecution;
 
   /// Null to add a new host.
   final SshHostConfig? existing;
@@ -216,21 +221,24 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
     final port = int.tryParse(_port.text.trim());
     final remotePort = int.tryParse(_remotePort.text.trim());
     final screenUrl = _screenUrl.text.trim();
-    final screenUri = screenUrl.isEmpty ? null : Uri.tryParse(screenUrl);
+    final screenUri = desktopAddress(host, screenUrl);
     final errors = <_F, String>{
       if (host.isEmpty) _F.host: context.l10n.remoteSshAddressRequired,
+      if (host.contains(RegExp(r'\s|@|://')))
+        _F.host: AppLocale.isChinese ? '请输入主机名或 IP，不要附带命令参数' : 'Use just the hostname or IP address',
       if (user.isEmpty) _F.user: context.l10n.remoteSshUsernameRequired,
       if (port == null || port <= 0 || port > 65535) _F.port: '1–65535',
       if (_auth == SshAuthMethod.password && _effectivePassword.isEmpty)
         _F.password: context.l10n.remoteSshPasswordRequired,
       if (_auth == SshAuthMethod.privateKey && _effectivePrivateKey.isEmpty) _F.key: context.l10n.remoteSshKeyRequired,
-      if (_dshMode == SshDshMode.attachOnly && (remotePort == null || remotePort < 1 || remotePort > 65535))
+      if (!widget.forExecution &&
+          _dshMode == SshDshMode.attachOnly &&
+          (remotePort == null || remotePort < 1 || remotePort > 65535))
         _F.remotePort: '1–65535',
-      if (_dshMode == SshDshMode.attachOnly && _effectiveAttachToken.isEmpty)
+      if (!widget.forExecution && _dshMode == SshDshMode.attachOnly && _effectiveAttachToken.isEmpty)
         _F.attachToken: context.l10n.remoteErrAttachSettings,
-      if (screenUrl.isNotEmpty &&
-          (screenUri == null || !{'http', 'https'}.contains(screenUri.scheme) || screenUri.host.isEmpty))
-        _F.screenUrl: AppLocale.isChinese ? '填完整的 http(s) 地址' : 'Enter a full http(s) address',
+      if (screenUrl.isNotEmpty && screenUri == null)
+        _F.screenUrl: AppLocale.isChinese ? '请输入不含账号、密码或令牌的完整网页地址' : 'Enter an HTTP(S) URL without credentials',
     };
     setState(() {
       _errors = errors;
@@ -269,6 +277,25 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
       hostKeyType: keyValid ? _keyType : null,
       hostKeyFingerprint: keyValid ? _keyFingerprint : null,
     );
+  }
+
+  // Expand an entire pasted destination once, on new hosts only. Existing
+  // accounts must not silently repoint saved credentials to a pasted address.
+  void _addressChanged(String value) {
+    final target = _editing ? null : parseSshDestination(value);
+    if (target == null) return _edited(_F.host);
+    _host.value = TextEditingValue(
+      text: target.host,
+      selection: TextSelection.collapsed(offset: target.host.length),
+    );
+    _port.text = '${target.port}';
+    _user.text = target.user;
+    setState(() {
+      _errors = {..._errors}
+        ..remove(_F.host)
+        ..remove(_F.port)
+        ..remove(_F.user);
+    });
   }
 
   /// Typing in a field clears its error.
@@ -515,7 +542,13 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
 
     final page = AppPage.list(
       title: _editing ? l10n.remoteEditHost : l10n.remoteAddSshHost,
-      subtitle: _editing ? null : Text(l10n.remoteSshHostIntro),
+      subtitle: widget.forExecution
+          ? Text(
+              AppLocale.isChinese ? '只保存 SSH 连接。回到云电脑，点主机核对指纹、选择工作目录，再授权当前手机会话。无需安装远端 DSH。' : 'Save the SSH connection, then tap the host to verify its key and choose a folder for this phone chat. No remote DSH required.',
+            )
+          : _editing
+          ? null
+          : Text(l10n.remoteSshHostIntro),
       // One column, not a lazy list: every field stays built so the first one
       // with a problem can be scrolled into view.
       children: [
@@ -539,13 +572,18 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
                       key: _fieldKeys[_F.host],
                       error: _errors[_F.host],
                       label: l10n.remoteHost,
+                      helper: _editing
+                          ? null
+                          : (AppLocale.isChinese
+                                ? '可粘贴 ssh -p 端口 用户名@主机，端口以服务商实际提供的为准'
+                                : 'Paste ssh -p PORT USER@HOST using the port from your provider.'),
                       child: TextField(
                         controller: _host,
                         keyboardType: TextInputType.url,
                         autocorrect: false,
                         textInputAction: TextInputAction.next,
                         style: mono,
-                        onChanged: (_) => _edited(_F.host),
+                        onChanged: _addressChanged,
                         decoration: InputDecoration(
                           hintText: l10n.remoteHostAddressHint,
                           error: _errors[_F.host] == null ? null : const SizedBox.shrink(),
@@ -741,8 +779,8 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
               ],
             ),
             SettingsSection(
-              title: 'DSH',
-              footer: _dshMode == SshDshMode.none
+              title: widget.forExecution ? 'SSH' : 'DSH',
+              footer: widget.forExecution || _dshMode == SshDshMode.none
                   ? null
                   : Text.rich(
                       TextSpan(
@@ -759,83 +797,85 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
               children: [
                 FormFieldGroup(
                   children: [
-                    FormFieldBlock(
-                      label: l10n.remoteDshMode,
-                      helper: switch (_dshMode) {
-                        SshDshMode.managed => l10n.remoteManagedHelp,
-                        SshDshMode.attachOnly => l10n.remoteAttachOnlyHelp,
-                        SshDshMode.none => l10n.remoteAgentsOnlyHelp,
-                      },
-                      child: SegmentedPill<SshDshMode>(
-                        segments: [
-                          PillSegment(SshDshMode.managed, l10n.remoteManaged),
-                          PillSegment(SshDshMode.attachOnly, l10n.remoteAttachOnly),
-                          PillSegment(SshDshMode.none, l10n.remoteAgentsOnly),
-                        ],
-                        selected: _dshMode,
-                        onChanged: (v) => setState(() {
-                          _dshMode = v;
-                          _testStatus = null;
-                        }),
-                      ),
-                    ),
-                    if (_dshMode == SshDshMode.managed)
+                    if (!widget.forExecution) ...[
                       FormFieldBlock(
-                        label: l10n.remoteStartCommand,
-                        helper: l10n.remoteStartCommandHelp,
-                        child: TextField(controller: _command, autocorrect: false, style: mono),
-                      )
-                    else if (_dshMode == SshDshMode.attachOnly) ...[
-                      FormFieldBlock(
-                        key: _fieldKeys[_F.remotePort],
-                        error: _errors[_F.remotePort],
-                        label: l10n.remoteDshPort,
-                        child: TextField(
-                          controller: _remotePort,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                          style: mono,
-                          onChanged: (_) => _edited(_F.remotePort),
+                        label: l10n.remoteDshMode,
+                        helper: switch (_dshMode) {
+                          SshDshMode.managed => l10n.remoteManagedHelp,
+                          SshDshMode.attachOnly => l10n.remoteAttachOnlyHelp,
+                          SshDshMode.none => l10n.remoteAgentsOnlyHelp,
+                        },
+                        child: SegmentedPill<SshDshMode>(
+                          segments: [
+                            PillSegment(SshDshMode.managed, l10n.remoteManaged),
+                            PillSegment(SshDshMode.attachOnly, l10n.remoteAttachOnly),
+                            PillSegment(SshDshMode.none, l10n.remoteAgentsOnly),
+                          ],
+                          selected: _dshMode,
+                          onChanged: (v) => setState(() {
+                            _dshMode = v;
+                            _testStatus = null;
+                          }),
                         ),
                       ),
+                      if (_dshMode == SshDshMode.managed)
+                        FormFieldBlock(
+                          label: l10n.remoteStartCommand,
+                          helper: l10n.remoteStartCommandHelp,
+                          child: TextField(controller: _command, autocorrect: false, style: mono),
+                        )
+                      else if (_dshMode == SshDshMode.attachOnly) ...[
+                        FormFieldBlock(
+                          key: _fieldKeys[_F.remotePort],
+                          error: _errors[_F.remotePort],
+                          label: l10n.remoteDshPort,
+                          child: TextField(
+                            controller: _remotePort,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            style: mono,
+                            onChanged: (_) => _edited(_F.remotePort),
+                          ),
+                        ),
+                        FormFieldBlock(
+                          key: _fieldKeys[_F.attachToken],
+                          error: _errors[_F.attachToken],
+                          label: l10n.remoteDshToken,
+                          helper: _hasSavedAttachToken && _attachToken.text.trim().isEmpty
+                              ? l10n.remoteAttachTokenSavedKeep
+                              : l10n.remoteDshTokenHelp,
+                          child: TextField(
+                            controller: _attachToken,
+                            obscureText: true,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enableIMEPersonalizedLearning: false,
+                            onChanged: (_) => _editedSecret(_F.attachToken, _hasSavedAttachToken),
+                          ),
+                        ),
+                      ],
                       FormFieldBlock(
-                        key: _fieldKeys[_F.attachToken],
-                        error: _errors[_F.attachToken],
-                        label: l10n.remoteDshToken,
-                        helper: _hasSavedAttachToken && _attachToken.text.trim().isEmpty
-                            ? l10n.remoteAttachTokenSavedKeep
-                            : l10n.remoteDshTokenHelp,
+                        label: l10n.remoteWorkingDirectory,
+                        helper: _dshMode == SshDshMode.attachOnly
+                            ? l10n.remoteAttachWorkingDirectoryHelp
+                            : l10n.remoteWorkingDirectoryHelp,
                         child: TextField(
-                          controller: _attachToken,
-                          obscureText: true,
+                          controller: _cwd,
                           autocorrect: false,
-                          enableSuggestions: false,
-                          enableIMEPersonalizedLearning: false,
-                          onChanged: (_) => _editedSecret(_F.attachToken, _hasSavedAttachToken),
+                          style: mono,
+                          decoration: InputDecoration(
+                            hintText: _dshMode == SshDshMode.attachOnly ? '/srv/code' : '~/code',
+                          ),
                         ),
                       ),
                     ],
-                    FormFieldBlock(
-                      label: l10n.remoteWorkingDirectory,
-                      helper: _dshMode == SshDshMode.attachOnly
-                          ? l10n.remoteAttachWorkingDirectoryHelp
-                          : l10n.remoteWorkingDirectoryHelp,
-                      child: TextField(
-                        controller: _cwd,
-                        autocorrect: false,
-                        style: mono,
-                        decoration: InputDecoration(
-                          hintText: _dshMode == SshDshMode.attachOnly ? '/srv/code' : '~/code',
-                        ),
-                      ),
-                    ),
                     FormFieldBlock(
                       key: _fieldKeys[_F.screenUrl],
                       error: _errors[_F.screenUrl],
                       label: AppLocale.isChinese ? '看屏幕地址' : 'Screen address',
                       helper: AppLocale.isChinese
-                          ? '这台机器的 noVNC 页面，填了电脑页签的看屏幕卡片就能打开；不填不影响连接'
-                          : 'This host\'s noVNC page; the computer tab screen card opens it. Optional.',
+                          ? 'PC.Place 的 *.on.pc.place 主机可留空。其他主机填 noVNC 网页地址；登录信息请在桌面页输入。'
+                          : 'Leave blank for *.on.pc.place or enter a noVNC URL. Sign in on the desktop page.',
                       child: TextField(
                         controller: _screenUrl,
                         autocorrect: false,
@@ -853,7 +893,7 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
                   value: _compression,
                   onChanged: (v) => setState(() => _compression = v),
                 ),
-                if (_dshMode == SshDshMode.managed)
+                if (!widget.forExecution && _dshMode == SshDshMode.managed)
                   TextButton(
                     onPressed: testing || _saving ? null : _confirmRestart,
                     child: Text(l10n.remoteRestartManaged),
@@ -943,16 +983,18 @@ class _SshHostFormPageState extends ConsumerState<SshHostFormPage> with FieldPas
             bottom: MediaQuery.viewInsetsOf(context).bottom,
             child: _FormBar(
               children: [
-                Expanded(
-                  child: FilledButton.tonalIcon(
-                    onPressed: testing || _saving ? null : _runTest,
-                    icon: testing
-                        ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(AppIcons.testConnection, size: 19),
-                    label: Text(testing ? l10n.remoteTesting : l10n.remoteTestConnection),
+                if (!widget.forExecution) ...[
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: testing || _saving ? null : _runTest,
+                      icon: testing
+                          ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(AppIcons.testConnection, size: 19),
+                      label: Text(testing ? l10n.remoteTesting : l10n.remoteTestConnection),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 12),
+                  const SizedBox(width: 12),
+                ],
                 Expanded(
                   child: FilledButton(onPressed: _saving ? null : _save, child: Text(l10n.commonSave)),
                 ),

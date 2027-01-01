@@ -1,8 +1,7 @@
 // The built-in browser page: links from chat open here, inside the shell,
 // instead of jumping to the system browser. One account (browser_accounts
 // .dart) is one WebView profile; switching accounts builds a fresh WebView
-// in the other account's profile and reloads the current address there, so
-// each account keeps its own sign-in state.
+// in the other account's profile and restores that account's own address.
 
 import 'dart:async';
 
@@ -15,8 +14,10 @@ import '../../l10n/l10n.dart';
 import '../theme/app_icons.dart';
 import 'browser_accounts.dart';
 import 'browser_agent.dart';
+import 'browser_chrome.dart';
 import 'browser_current.dart';
 import 'browser_fingerprint.dart';
+import 'browser_landing.dart';
 import 'browser_start_page.dart';
 import 'web_view_guard.dart';
 
@@ -41,7 +42,6 @@ class BrowserPage extends StatefulWidget {
 
 class _BrowserPageState extends State<BrowserPage> {
   final _store = BrowserAccountStore();
-  final _address = TextEditingController();
   BrowserAccounts? _accounts;
   WebViewController? _controller;
   WebViewGuard? _guard;
@@ -71,15 +71,12 @@ class _BrowserPageState extends State<BrowserPage> {
   void initState() {
     super.initState();
     _current = widget.url ?? Uri();
-    _address.text = widget.url?.toString() ?? '';
     unawaited(_start());
   }
 
   @override
   void dispose() {
     if (_fullscreen) unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    _address.dispose();
-    _addressFocus.dispose();
     BrowserCurrent.unregister(_controller);
     _guard?.dispose();
     WebViewGuard.release(_controller);
@@ -94,12 +91,11 @@ class _BrowserPageState extends State<BrowserPage> {
     final target = widget.url ?? await _store.loadLastUrl(accounts.active);
     if (!mounted) return;
     setState(() => _accounts = accounts);
-    if (target == null) {
+    if (target == null || !isBrowserUrl(target)) {
       setState(() => _loading = false);
       return;
     }
     _current = target;
-    _address.text = target.toString();
     await _open(accounts.active, target);
   }
 
@@ -124,6 +120,7 @@ class _BrowserPageState extends State<BrowserPage> {
     );
     setState(() {
       _controller = controller;
+      _title = '';
       _guard = guard;
       _gone = false;
       _isolated = true;
@@ -236,12 +233,9 @@ class _BrowserPageState extends State<BrowserPage> {
     if (fingerprint != null) {
       unawaited(controller.runJavaScript(fingerprint.script).catchError((_) {}));
     }
-    if (!_addressFocus.hasFocus) _address.text = url;
     BrowserCurrent.update(controller, _current, _title);
     unawaited(_syncHistory(controller, generation));
   }
-
-  final _addressFocus = FocusNode();
 
   Future<void> _syncHistory(WebViewController controller, int generation) async {
     final back = await controller.canGoBack().catchError((_) => false);
@@ -257,26 +251,30 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   Future<void> _switchTo(BrowserAccounts accounts) async {
-    setState(() => _accounts = accounts);
+    // Detach first, so the previous profile cannot update the new window's
+    // title, navigation controls or history while preferences are loading.
+    final generation = ++_generation;
+    BrowserCurrent.unregister(_controller);
+    _guard?.dispose();
+    WebViewGuard.release(_controller);
+    setState(() {
+      _accounts = accounts;
+      _controller = null;
+      _guard = null;
+      _current = Uri();
+      _title = '';
+      _canBack = _canForward = _gone = false;
+      _isolated = true;
+      _loading = true;
+      _progress = 0;
+    });
     await _store.save(accounts);
-    // 切账号不把当前页带过去:开它自己的上次地址,没有就停起始页。
     final target = await _store.loadLastUrl(accounts.active);
-    if (!mounted) return;
-    if (target == null) {
-      _generation++;
-      BrowserCurrent.unregister(_controller);
-      _guard?.dispose();
-      WebViewGuard.release(_controller);
-      setState(() {
-        _controller = null;
-        _current = Uri();
-        _address.text = '';
-        _title = '';
-        _loading = false;
-      });
+    if (!mounted || generation != _generation) return;
+    if (target == null || !isBrowserUrl(target)) {
+      setState(() => _loading = false);
     } else {
       _current = target;
-      _address.text = target.toString();
       await _open(accounts.active, target);
     }
   }
@@ -285,13 +283,12 @@ class _BrowserPageState extends State<BrowserPage> {
     final trimmed = text.trim();
     if (trimmed.isEmpty) return;
     final uri = Uri.tryParse(trimmed.contains('://') ? trimmed : 'https://$trimmed');
-    if (uri == null || uri.host.isEmpty) return;
-    _addressFocus.unfocus();
-    _current = uri;
+    if (uri == null || !isBrowserUrl(uri)) return;
     final active = _accounts?.active;
     if (active != null) unawaited(_store.saveLastUrl(active, uri));
     final controller = _controller;
-    if (controller == null) {
+    if (controller == null || _gone) {
+      _current = uri;
       final accounts = _accounts;
       if (accounts != null) unawaited(_open(accounts.active, uri));
     } else {
@@ -316,118 +313,8 @@ class _BrowserPageState extends State<BrowserPage> {
     final action = await showModalBottomSheet<(String, String?)>(
       context: context,
       isScrollControlled: true,
-      builder: (sheet) {
-        final theme = Theme.of(sheet);
-        final scheme = theme.colorScheme;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Text(l10n.browserWindows, style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(width: 10),
-                    Chip(label: Text('${accounts.accounts.length}'), visualDensity: VisualDensity.compact),
-                    const Spacer(),
-                    IconButton(icon: const Icon(AppIcons.close), onPressed: () => Navigator.pop(sheet)),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.9,
-                    children: [
-                      for (final account in accounts.accounts)
-                        Material(
-                          color: scheme.surface,
-                          borderRadius: BorderRadius.circular(22),
-                          child: InkWell(
-                            key: ValueKey('browser-window-${account.id}'),
-                            borderRadius: BorderRadius.circular(22),
-                            onTap: () => Navigator.pop(sheet, ('open', account.id)),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(22),
-                                border: Border.all(
-                                  color: account.id == accounts.activeId ? scheme.primary : scheme.outlineVariant,
-                                  width: account.id == accounts.activeId ? 2 : 0.6,
-                                ),
-                              ),
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: scheme.surfaceContainerLow,
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                      child: Center(
-                                        child: Icon(AppIcons.browser, size: 36, color: scheme.onSurfaceVariant),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Row(
-                                    children: [
-                                      if (account.id == accounts.activeId)
-                                        Icon(AppIcons.selected, size: 18, color: scheme.primary),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Text(_accountLabel(account), maxLines: 1, overflow: TextOverflow.ellipsis),
-                                            Text(
-                                              account.id == accounts.activeId && _current.hasScheme
-                                                  ? _current.host
-                                                  : l10n.browserStartPage,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: theme.textTheme.bodySmall?.copyWith(
-                                                color: scheme.onSurfaceVariant,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      IconButton(
-                                        key: ValueKey('browser-window-close-${account.id}'),
-                                        icon: const Icon(AppIcons.close, size: 18),
-                                        tooltip: l10n.commonClose,
-                                        onPressed: () => Navigator.pop(sheet, ('close', account.id)),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FilledButton.tonalIcon(
-                  key: const ValueKey('browser-new-window'),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(56)),
-                  onPressed: () => Navigator.pop(sheet, ('new', null)),
-                  icon: const Icon(AppIcons.add),
-                  label: Text(l10n.browserNewWindow),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      useSafeArea: true,
+      builder: (_) => BrowserWindows(accounts: accounts, url: _current, label: _accountLabel),
     );
     if (action == null || !mounted) return;
     final (kind, id) = action;
@@ -435,13 +322,30 @@ class _BrowserPageState extends State<BrowserPage> {
       await _switchTo(accounts.select(id).touch(id));
     } else if (kind == 'close' && id != null) {
       final last = accounts.accounts.length == 1;
+      // Closing a window also removes its profile. Make that consequence explicit.
+      final account = accounts.accounts.firstWhere((account) => account.id == id);
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(l10n.webBrowserDeleteAccount),
+          content: Text('将删除「${_accountLabel(account)}」及其历史记录，并尝试清除登录数据。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(l10n.commonCancel)),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(l10n.commonDelete)),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
       final next = accounts.remove(id, fallbackId: BrowserAccountStore.newId());
-      setState(() => _accounts = next);
-      await _store.save(next);
+      if (next.activeId != accounts.activeId) {
+        await _switchTo(next);
+      } else {
+        setState(() => _accounts = next);
+        await _store.save(next);
+      }
       // 先切走/收掉占着 profile 的 WebView(自己的和 AI 后台页),
       // 不然原生侧拒绝删除使用中的 profile,登录数据清不掉。
       await BrowserAgent.closeIfUsing(id);
-      if (next.activeId != accounts.activeId) await _switchTo(next);
       await _store.purgeAccount(id);
       final result = await WebProfileChannel.deleteProfileWithRetry(
         'satoru-browser-$id',
@@ -459,18 +363,8 @@ class _BrowserPageState extends State<BrowserPage> {
         );
       }
     } else if (kind == 'new') {
-      BrowserCurrent.unregister(_controller);
       final fresh = BrowserAccount(id: BrowserAccountStore.newId(), name: '');
-      final next = accounts.add(fresh);
-      setState(() {
-        _accounts = next;
-        _controller = null;
-        _current = Uri();
-        _address.text = '';
-        _title = '';
-        _loading = false;
-      });
-      await _store.save(next);
+      await _switchTo(accounts.add(fresh));
     }
   }
 
@@ -486,108 +380,114 @@ class _BrowserPageState extends State<BrowserPage> {
         if (!didPop) unawaited(_controller?.goBack().catchError((_) {}));
       },
       child: Scaffold(
-        appBar: _fullscreen
-            ? null
-            : AppBar(
-                leading: IconButton(
-                  icon: const Icon(AppIcons.close),
-                  tooltip: l10n.commonClose,
-                  onPressed: () => Navigator.of(context).pop(),
-                ),
-                titleSpacing: 0,
-                title: TextField(
-                  controller: _address,
-                  focusNode: _addressFocus,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.go,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHighest,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    hintText: l10n.webBrowserAddress,
-                  ),
-                  onSubmitted: _submitAddress,
-                ),
-                actions: [
-                  IconButton(
-                    icon: const Icon(AppIcons.refresh),
-                    tooltip: l10n.webRefresh,
-                    onPressed: controller == null
-                        ? null
-                        : () => unawaited(
-                            _loading
-                                ? controller.runJavaScript('window.stop()').catchError((_) {})
-                                : controller.reload().catchError((_) {}),
+        body: LayoutBuilder(
+          builder: (context, viewport) => Column(
+            children: [
+              if (!_fullscreen)
+                Material(
+                  color: scheme.surface,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                icon: const Icon(AppIcons.close),
+                                tooltip: l10n.commonClose,
+                                onPressed: () => Navigator.of(context).pop(),
+                              ),
+                              Expanded(
+                                child: IgnorePointer(
+                                  ignoring: accounts == null || (controller == null && _loading),
+                                  child: BrowserAddress(
+                                    key: ValueKey(accounts?.activeId),
+                                    url: _current,
+                                    onSubmit: _submitAddress,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                icon: Icon(_loading && controller != null ? AppIcons.stop : AppIcons.refresh),
+                                tooltip: _loading && controller != null ? l10n.commonStop : l10n.webRefresh,
+                                onPressed: controller == null || _gone
+                                    ? null
+                                    : () => unawaited(
+                                        _loading
+                                            ? controller.runJavaScript('window.stop()').catchError((_) {})
+                                            : controller.reload().catchError((_) {}),
+                                      ),
+                              ),
+                            ],
                           ),
-                  ),
-                  IconButton(
-                    icon: const Icon(AppIcons.fullscreen),
-                    tooltip: l10n.webBrowserFullscreen,
-                    onPressed: _toggleFullscreen,
-                  ),
-                ],
-                bottom: _loading
-                    ? PreferredSize(
-                        preferredSize: const Size.fromHeight(2),
-                        child: LinearProgressIndicator(value: _progress > 0 ? _progress / 100 : null, minHeight: 2),
-                      )
-                    : null,
-              ),
-        body: Column(
-          children: [
-            if (!_isolated)
-              Container(
-                width: double.infinity,
-                color: scheme.errorContainer,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(
-                  children: [
-                    Icon(AppIcons.warning, size: 18, color: scheme.onErrorContainer),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        l10n.webBrowserNotIsolated,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
-                      ),
+                        ),
+                        SizedBox(
+                          height: 2,
+                          child: _loading
+                              ? LinearProgressIndicator(value: _progress > 0 ? _progress / 100 : null, minHeight: 2)
+                              : null,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
-            Expanded(
-              child: _gone
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+              if (!_isolated)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: viewport.maxHeight * .45),
+                  child: SingleChildScrollView(
+                    child: Container(
+                      width: double.infinity,
+                      color: scheme.errorContainer,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      child: Row(
                         children: [
-                          Text(l10n.webPageClosed),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: accounts == null ? null : () => unawaited(_open(accounts.active, _current)),
-                            child: Text(l10n.webReopen),
+                          Icon(AppIcons.warning, size: 18, color: scheme.onErrorContainer),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.webBrowserNotIsolated,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
+                            ),
                           ),
                         ],
                       ),
-                    )
-                  : controller == null
-                  ? accounts == null
-                        ? const Center(child: CircularProgressIndicator())
-                        : BrowserStartPage(
-                            account: accounts.active,
-                            label: _accountLabel(accounts.active),
-                            onOpen: (uri) {
-                              _current = uri;
-                              _address.text = uri.toString();
-                              unawaited(_open(accounts.active, uri));
-                            },
-                          )
-                  : WebViewWidget(key: ValueKey(_generation), controller: controller),
-            ),
-          ],
+                    ),
+                  ),
+                ),
+              Expanded(
+                child: _gone
+                    ? Center(
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(l10n.webPageClosed),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: accounts == null ? null : () => unawaited(_open(accounts.active, _current)),
+                                child: Text(l10n.webReopen),
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : controller == null
+                    ? accounts == null || _loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : BrowserStartPage(
+                              account: accounts.active,
+                              label: _accountLabel(accounts.active),
+                              onOpen: (uri) {
+                                _current = uri;
+                                unawaited(_open(accounts.active, uri));
+                              },
+                            )
+                    : WebViewWidget(key: ValueKey(_generation), controller: controller),
+              ),
+            ],
+          ),
         ),
         floatingActionButton: _fullscreen
             ? FloatingActionButton.small(
@@ -598,70 +498,110 @@ class _BrowserPageState extends State<BrowserPage> {
             : null,
         bottomNavigationBar: _fullscreen
             ? null
-            : SafeArea(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (accounts != null && accounts.accounts.length > 1)
-                      SizedBox(
-                        height: 48,
-                        child: ListView(
+            : Material(
+                color: scheme.surface,
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Divider(height: 1, thickness: .6, color: scheme.outlineVariant),
+                      if (accounts != null && accounts.accounts.length > 1)
+                        SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                          child: Row(
+                            children: [
+                              for (final account in accounts.accounts)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                    key: ValueKey('browser-switch-${account.id}'),
+                                    label: ConstrainedBox(
+                                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .55),
+                                      child: Text(_accountLabel(account), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                    ),
+                                    selected: account.id == accounts.activeId,
+                                    onSelected: (_) {
+                                      if (account.id != accounts.activeId) {
+                                        unawaited(_switchTo(accounts.select(account.id).touch(account.id)));
+                                      }
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                        child: Row(
                           children: [
-                            for (final account in accounts.accounts)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: ChoiceChip(
-                                  key: ValueKey('browser-switch-${account.id}'),
-                                  label: Text(_accountLabel(account)),
-                                  selected: account.id == accounts.activeId,
-                                  onSelected: account.id == accounts.activeId
-                                      ? null
-                                      : (_) => unawaited(_switchTo(accounts.select(account.id).touch(account.id))),
+                            IconButton(
+                              icon: const Icon(AppIcons.back),
+                              tooltip: l10n.commonBack,
+                              onPressed: _canBack ? () => unawaited(controller?.goBack().catchError((_) {})) : null,
+                            ),
+                            IconButton(
+                              icon: const Icon(AppIcons.forward),
+                              tooltip: l10n.webBrowserForward,
+                              onPressed: _canForward
+                                  ? () => unawaited(controller?.goForward().catchError((_) {}))
+                                  : null,
+                            ),
+                            Expanded(
+                              child: Text(
+                                _title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(AppIcons.fullscreen),
+                              tooltip: l10n.webBrowserFullscreen,
+                              onPressed: _toggleFullscreen,
+                            ),
+                            IconButton(
+                              key: const ValueKey('browser-windows'),
+                              tooltip: l10n.browserWindows,
+                              icon: Container(
+                                width: 26,
+                                height: 26,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: scheme.primaryContainer,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: scheme.primary, width: 1.4),
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${accounts?.accounts.length ?? 0}',
+                                    style: Theme.of(context).textTheme.labelLarge
+                                        ?.copyWith(color: scheme.onPrimaryContainer),
+                                  ),
                                 ),
                               ),
+                              onPressed: accounts == null ? null : () => unawaited(_showWindows()),
+                            ),
+                            IconButton(
+                              icon: const Icon(AppIcons.openExternal),
+                              tooltip: l10n.webOpenInBrowser,
+                              onPressed: isBrowserUrl(_current)
+                                  ? () => unawaited(
+                                      launchUrl(
+                                        _current,
+                                        mode: LaunchMode.externalApplication,
+                                      ).catchError((_) => false),
+                                    )
+                                  : null,
+                            ),
                           ],
                         ),
                       ),
-                    Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(AppIcons.back),
-                          tooltip: l10n.commonBack,
-                          onPressed: _canBack ? () => unawaited(controller?.goBack().catchError((_) {})) : null,
-                        ),
-                        IconButton(
-                          icon: const Icon(AppIcons.forward),
-                          tooltip: l10n.webBrowserForward,
-                          onPressed: _canForward ? () => unawaited(controller?.goForward().catchError((_) {})) : null,
-                        ),
-                        Expanded(
-                          child: Text(
-                            _title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ),
-                        IconButton(
-                          key: const ValueKey('browser-windows'),
-                          icon: const Icon(AppIcons.allFeatures),
-                          tooltip: l10n.browserWindows,
-                          onPressed: accounts == null ? null : () => unawaited(_showWindows()),
-                        ),
-                        IconButton(
-                          icon: const Icon(AppIcons.openExternal),
-                          tooltip: l10n.webOpenInBrowser,
-                          onPressed: _current.hasScheme
-                              ? () => unawaited(
-                                  launchUrl(_current, mode: LaunchMode.externalApplication).catchError((_) => false),
-                                )
-                              : null,
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
       ),

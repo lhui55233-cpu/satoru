@@ -55,10 +55,8 @@ class SshHostConfig {
   /// starts). `~/…` is expanded on the remote. Null: DSH's own default.
   final String? workingDirectory;
 
-  /// noVNC page for watching this host's screen in the built-in browser
-  /// (e.g. `http://host:6080/vnc.html`). Null until configured; the
-  /// computer tab's screen card guides to the host form instead of
-  /// pretending a screen is there.
+  /// Optional web desktop override. PC.Place destinations derive HTTPS from
+  /// the SSH hostname alone. Never include desktop credentials in the URL.
   final String? screenUrl;
 
   /// Pinned host key (trust on first use), e.g. `ssh-ed25519` and the
@@ -67,6 +65,9 @@ class SshHostConfig {
   final String? hostKeyFingerprint;
 
   String get address => port == 22 ? '$user@$host' : '$user@$host:$port';
+
+  /// The stable handle registered by the local execution-host bridge.
+  String get execHostHandle => 'app-ssh-$id';
 
   bool get usesDefaultCommand => launchCommand.trim() == defaultDshLaunchCommand;
 

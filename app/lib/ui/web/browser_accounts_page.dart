@@ -13,6 +13,7 @@ import '../../l10n/l10n.dart';
 import '../theme/app_icons.dart';
 import 'browser_accounts.dart';
 import 'browser_agent.dart';
+import 'browser_landing.dart';
 import 'browser_page.dart';
 
 class BrowserAccountsPage extends StatefulWidget {
@@ -84,7 +85,7 @@ class _BrowserAccountsPageState extends State<BrowserAccountsPage> {
     final uri = raw.contains('://') || raw.contains('.')
         ? Uri.tryParse(raw.contains('://') ? raw : 'https://$raw')
         : Uri.https('www.google.com', '/search', {'q': raw});
-    if (uri == null) return;
+    if (uri == null || !isBrowserUrl(uri)) return;
     final account = _accounts!.active;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -214,22 +215,21 @@ class _BrowserAccountsPageState extends State<BrowserAccountsPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final accounts = _accounts;
+    if (accounts == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     final query = _query.trim().toLowerCase();
-    final shown = accounts == null
-        ? const <BrowserAccount>[]
-        : [
-            for (final a in accounts.accounts)
-              if (query.isEmpty ||
-                  _label(a).toLowerCase().contains(query) ||
-                  _groupOf(a).toLowerCase().contains(query) ||
-                  a.note.toLowerCase().contains(query))
-                a,
-          ];
+    final shown = [
+      for (final a in accounts.accounts)
+        if (query.isEmpty ||
+            _label(a).toLowerCase().contains(query) ||
+            _groupOf(a).toLowerCase().contains(query) ||
+            a.note.toLowerCase().contains(query))
+          a,
+    ];
     Widget card(BrowserAccount account) => _EnvCard(
       account: account,
       label: _label(account),
       group: _groupOf(account),
-      selected: account.id == accounts!.activeId,
+      selected: account.id == accounts.activeId,
       lastOpened: _lastOpened(account),
       recent: _histories[account.id] ?? const [],
       onTap: () => unawaited(_open(account)),
@@ -237,287 +237,146 @@ class _BrowserAccountsPageState extends State<BrowserAccountsPage> {
       onDelete: () => unawaited(_delete(account)),
       onClearData: () => unawaited(_clearData(account)),
     );
+    final history = _histories[accounts.activeId] ?? const [];
+    final current = accounts.active;
+    final field = OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none);
     return Scaffold(
       body: SafeArea(
-        child: accounts == null
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  Row(
-                    children: [
-                      IconButton(
-                        icon: const Icon(AppIcons.close),
-                        tooltip: l10n.commonClose,
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
-                      const Spacer(),
-                      Text(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(AppIcons.close),
+                      tooltip: l10n.commonClose,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                    Expanded(
+                      child: Text(
                         l10n.webBrowserAccountCount(accounts.accounts.length),
+                        textAlign: TextAlign.end,
                         style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
-                        child: SizedBox.square(
-                          dimension: 56,
-                          child: Icon(AppIcons.browser, size: 28, color: scheme.onPrimary),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l10n.webBrowserTitle,
-                            style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              DecoratedBox(
-                                decoration: const BoxDecoration(color: Color(0xFF2E9E5B), shape: BoxShape.circle),
-                                child: const SizedBox.square(dimension: 8),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                l10n.browserStatusLine,
-                                style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
-                  TextField(
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                BrowserBanner(
+                  title: l10n.webBrowserTitle,
+                  subtitle: [
+                    l10n.browserCurrent,
+                    _label(current),
+                    if (current.encrypted) l10n.envEncrypted,
+                  ].join(' · '),
+                  child: TextField(
                     key: const ValueKey('browser-address'),
                     controller: _search,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.go,
+                    autocorrect: false,
+                    enableSuggestions: false,
                     onChanged: (v) => setState(() => _query = v),
                     onSubmitted: (_) => unawaited(_openAddress()),
+                    style: theme.textTheme.bodyMedium,
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: scheme.surface,
                       hintText: l10n.browserUrlHint,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+                      hintMaxLines: 1,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                       suffixIcon: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: FilledButton(
+                        padding: const EdgeInsets.all(4),
+                        child: IconButton.filled(
                           key: const ValueKey('browser-address-go'),
-                          style: FilledButton.styleFrom(shape: const CircleBorder(), padding: EdgeInsets.zero),
+                          tooltip: l10n.commonOpen,
                           onPressed: () => unawaited(_openAddress()),
-                          child: const Icon(AppIcons.search, size: 20),
+                          icon: Icon(AppIcons.forward, size: 20, color: scheme.onPrimary),
+                          style: IconButton.styleFrom(backgroundColor: scheme.primary),
                         ),
                       ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: BorderSide(color: scheme.outlineVariant),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: BorderSide(color: scheme.outlineVariant),
-                      ),
+                      border: field,
+                      enabledBorder: field,
+                      focusedBorder: field.copyWith(borderSide: BorderSide(color: scheme.primary, width: 1.6)),
                     ),
                   ),
-                  const SizedBox(height: 26),
-                  _RecentAndShortcuts(
-                    history: _histories[accounts.activeId] ?? const [],
-                    onOpen: (uri) => unawaited(_openUrl(uri)),
-                    onClear: () async {
-                      await _store.clearHistory(accounts.active);
-                      await _reload();
-                    },
-                  ),
-                  const SizedBox(height: 26),
-                  Row(
-                    children: [
-                      Text(
-                        l10n.browserAllProfiles,
-                        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        key: const ValueKey('browser-view-toggle'),
-                        icon: Icon(_grid ? AppIcons.menu : AppIcons.allFeatures),
-                        tooltip: l10n.browserAllProfiles,
-                        onPressed: () => setState(() => _grid = !_grid),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (_grid)
-                    GridView.count(
-                      crossAxisCount: 2,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 12,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.82,
-                      children: [
-                        _AddEnvCard(onTap: () => unawaited(_add())),
-                        for (final account in shown) card(account),
-                      ],
-                    )
-                  else ...[
-                    _AddEnvCard(onTap: () => unawaited(_add())),
-                    const SizedBox(height: 12),
-                    for (final account in shown) ...[card(account), const SizedBox(height: 12)],
-                  ],
-                  if (shown.isEmpty && query.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 24),
-                      child: Center(child: Text(l10n.webBrowserNoMatch)),
-                    ),
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-/// 最近访问(当前环境真实历史,可点回、可清)+ 内置站点快捷;没历史时
-/// 只出快捷,空状态不留大片空白。点开都在当前环境。
-class _RecentAndShortcuts extends StatelessWidget {
-  const _RecentAndShortcuts({required this.history, required this.onOpen, required this.onClear});
-
-  final List<String> history;
-  final ValueChanged<Uri> onOpen;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    Widget chip(String key, String label, String url) => ActionChip(
-      key: ValueKey(key),
-      avatar: Image.network(
-        'https://${Uri.parse(url).host}/favicon.ico',
-        width: 16,
-        height: 16,
-        errorBuilder: (_, _, _) => Text(label.characters.first.toUpperCase()),
-      ),
-      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      onPressed: () {
-        final uri = Uri.tryParse(url);
-        if (uri != null) onOpen(uri);
-      },
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Text(
-              history.isEmpty ? l10n.browserFrequent : l10n.browserHistory,
-              style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-            ),
-            const Spacer(),
-            if (history.isNotEmpty)
-              TextButton(
-                key: const ValueKey('browser-recent-clear'),
-                onPressed: onClear,
-                child: Text(l10n.browserClear),
-              ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final (name, url) in browserShortcuts) chip('browser-shortcut-$name', name, url),
-            for (final h in history.take(6))
-              if (Uri.tryParse(h)?.host.isNotEmpty == true) chip('browser-recent-$h', Uri.parse(h).host, h),
-          ],
-        ),
-        if (history.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Text(
-              l10n.browserStatusLine,
-              style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _AddEnvCard extends StatelessWidget {
-  const _AddEnvCard({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return CustomPaint(
-      painter: _DashedBorderPainter(color: scheme.outlineVariant),
-      child: InkWell(
-        key: const ValueKey('browser-add-account'),
-        borderRadius: BorderRadius.circular(24),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(color: scheme.primaryContainer, shape: BoxShape.circle),
-                child: SizedBox.square(
-                  dimension: 64,
-                  child: Icon(AppIcons.add, size: 30, color: scheme.onPrimaryContainer),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(l10n.browserNewProfile, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 6),
-              Text(
-                l10n.browserNewProfileHint,
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
+                const SizedBox(height: 22),
+                BrowserSection(l10n.browserFrequent),
+                BrowserShortcuts(onOpen: _openUrl),
+                if (history.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  BrowserSection(
+                    l10n.searchRecent,
+                    action: TextButton(
+                      key: const ValueKey('browser-recent-clear'),
+                      onPressed: () async {
+                        await _store.clearHistory(current);
+                        if (mounted) await _reload();
+                      },
+                      child: Text(l10n.browserClear),
+                    ),
+                  ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final (index, uri)
+                            in history.map(Uri.tryParse).whereType<Uri>().where(isBrowserUrl).take(6).indexed)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ActionChip(
+                              key: ValueKey('browser-recent-$index'),
+                              avatar: const Icon(AppIcons.history, size: 16),
+                              label: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 164),
+                                child: Text(uri.host, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ),
+                              onPressed: () => unawaited(_openUrl(uri)),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                BrowserSection(
+                  l10n.browserAllProfiles,
+                  action: IconButton(
+                    key: const ValueKey('browser-view-toggle'),
+                    icon: Icon(_grid ? AppIcons.menu : AppIcons.featuresGrid),
+                    tooltip: l10n.browserAllProfiles,
+                    onPressed: () => setState(() => _grid = !_grid),
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('browser-add-account'),
+                  onPressed: () => unawaited(_add()),
+                  icon: const Icon(AppIcons.add, size: 19),
+                  label: Text(l10n.browserNewProfile),
+                ),
+                const SizedBox(height: 12),
+                if (_grid)
+                  BrowserGrid(children: [for (final account in shown) card(account)])
+                else
+                  for (final account in shown)
+                    Padding(padding: const EdgeInsets.only(bottom: 12), child: card(account)),
+                if (shown.isEmpty && query.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: Center(child: Text(l10n.webBrowserNoMatch)),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-}
-
-class _DashedBorderPainter extends CustomPainter {
-  const _DashedBorderPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(24)));
-    for (final metric in path.computeMetrics()) {
-      var distance = 0.0;
-      while (distance < metric.length) {
-        canvas.drawPath(metric.extractPath(distance, distance + 6), paint);
-        distance += 11;
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashedBorderPainter old) => old.color != color;
 }
 
 class _EnvCard extends StatelessWidget {
@@ -551,131 +410,36 @@ class _EnvCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tag = [group, if (account.note.trim().isNotEmpty) account.note.trim()].join(' · ');
+    final host = recent.isEmpty ? null : Uri.tryParse(recent.first)?.host;
+    final accent = selected ? scheme.primary : scheme.onSurfaceVariant;
+    final detail = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return Material(
-      color: scheme.surface,
-      borderRadius: BorderRadius.circular(24),
+      color: selected ? Color.lerp(scheme.surface, scheme.primaryContainer, .28) : scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 1.4 : .65),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: ValueKey('browser-account-${account.id}'),
-        borderRadius: BorderRadius.circular(24),
         onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: selected ? scheme.primary : scheme.outlineVariant, width: selected ? 2 : 0.6),
-          ),
-          padding: const EdgeInsets.all(14),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 10, 14),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      child: Text(l10n.browserOneWindow, style: theme.textTheme.labelMedium),
-                    ),
-                  ),
-                  const Spacer(),
-                  if (selected)
-                    DecoratedBox(
-                      decoration: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(999)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        child: Text(
-                          l10n.browserCurrent,
-                          style: theme.textTheme.labelMedium?.copyWith(color: scheme.onPrimary),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: scheme.surfaceContainerLow, borderRadius: BorderRadius.circular(14)),
-                  child: Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // 网页预览:最近站点图标 + 域名;没访问过是平台首字。
-                        if (recent.isNotEmpty && Uri.tryParse(recent.first)?.host.isNotEmpty == true) ...[
-                          Image.network(
-                            'https://${Uri.parse(recent.first).host}/favicon.ico',
-                            width: 36,
-                            height: 36,
-                            errorBuilder: (_, _, _) => Text(
-                              group.characters.first.toUpperCase(),
-                              style: theme.textTheme.headlineMedium?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Text(
-                              Uri.parse(recent.first).host,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ),
-                        ] else
-                          Text(
-                            group.characters.first.toUpperCase(),
-                            style: theme.textTheme.headlineMedium?.copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        const SizedBox(height: 4),
-                        Text(
-                          account.signedIn ? l10n.webBrowserSignedIn : l10n.webBrowserPending,
-                          style: theme.textTheme.labelSmall?.copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(color: scheme.primary, shape: BoxShape.circle),
-                    child: const SizedBox.square(dimension: 10),
-                  ),
-                  const SizedBox(width: 8),
+                  Icon(selected ? AppIcons.radioOn : AppIcons.browser, color: accent, size: 18),
+                  const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      label,
+                      selected ? l10n.browserCurrent : l10n.browserOneWindow,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      style: theme.textTheme.labelMedium?.copyWith(color: accent),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Flexible(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        child: Text(
-                          tag,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
                   PopupMenuButton<String>(
                     icon: const Icon(AppIcons.more, size: 20),
                     tooltip: label,
@@ -693,11 +457,30 @@ class _EnvCard extends StatelessWidget {
                 ],
               ),
               Text(
-                lastOpened,
+                label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
+              const SizedBox(height: 3),
+              Text(tag, maxLines: 1, overflow: TextOverflow.ellipsis, style: detail),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(account.encrypted ? AppIcons.hideSecret : AppIcons.web, size: 16, color: accent),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      account.encrypted ? l10n.envEncrypted : host ?? l10n.browserStartPage,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(lastOpened, style: detail),
             ],
           ),
         ),
@@ -739,7 +522,7 @@ class _BrowserAccountEditPageState extends State<BrowserAccountEditPage> {
     Uri? start;
     if (raw.isNotEmpty) {
       final uri = Uri.tryParse(raw.contains('://') ? raw : 'https://$raw');
-      if (uri != null && uri.host.isNotEmpty) start = uri;
+      if (uri != null && isBrowserUrl(uri)) start = uri;
     }
     Navigator.of(context).pop((
       BrowserAccount(
@@ -832,7 +615,12 @@ class _BrowserAccountEditPageState extends State<BrowserAccountEditPage> {
                   tooltip: l10n.commonBack,
                   onPressed: () => Navigator.of(context).pop(),
                 ),
-                Text(l10n.envCreateTitle, style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+                Expanded(
+                  child: Text(
+                    l10n.envCreateTitle,
+                    style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 18),
@@ -867,14 +655,17 @@ class _BrowserAccountEditPageState extends State<BrowserAccountEditPage> {
                       child: ListTile(
                         leading: Icon(AppIcons.refresh, color: scheme.onPrimaryContainer),
                         title: Text(_encrypted ? l10n.envEncrypted : l10n.envDefaultMode),
-                        subtitle: Text(l10n.envIsolatedHint),
                       ),
                     ),
                     const SizedBox(height: 20),
-                    Row(
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 12,
+                      alignment: WrapAlignment.center,
                       children: [
                         for (final (icon, label) in features)
-                          Expanded(
+                          SizedBox(
+                            width: MediaQuery.textScalerOf(context).scale(14) > 18 ? 96 : 62,
                             child: Column(
                               children: [
                                 DecoratedBox(

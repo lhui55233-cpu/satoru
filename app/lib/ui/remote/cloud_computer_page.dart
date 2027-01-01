@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dsh_client/dsh_client.dart' show ExecHostsApi;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,28 +12,28 @@ import '../../runtime/runtime_state.dart' show localRuntimeProvider;
 import '../../state/config_backup_state.dart' show snapshotGoodConfigBackup;
 import '../../state/engine_control.dart';
 import '../../state/hosts_state.dart';
+import '../../state/exec_host_bridge_state.dart';
+import '../../state/exec_host_state.dart';
+import '../common/app_sheet.dart';
+import '../common/brief_notice.dart';
+import '../session/exec_host_sheet.dart';
 import '../common/app_dialog.dart';
 import '../engine/engine_screen.dart';
-import '../common/status_dot.dart';
 import '../settings/settings_widgets.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
-import 'host_key_dialog.dart';
-import 'host_status.dart';
 import 'remote_screen.dart';
 import 'ssh_host_form.dart';
-import '../web/browser_page.dart' show openBrowserPage;
+import '../../remote/ssh/desktop_address.dart';
+import 'cloud_desktop_page.dart';
 
-/// 云电脑:接入自己的云电脑 / VPS。机器走现有的 SSH 主机通道——保存的
-/// 机器点选后成为当前主机，对话与 Agent 就在那台机器上干活。添加与编辑
-/// 用 [SshHostFormPage]（地址/端口/用户名、密码或私钥，密钥只进安全
-/// 存储），长按一行删除。
+/// The phone keeps the conversation. Only the session's execution target changes.
 class CloudComputerPage extends ConsumerStatefulWidget {
   const CloudComputerPage({super.key, this.embedded = false});
 
   /// Inside the profile page's 云电脑 tab: the same content, no page frame,
-  /// and picking a host stays on the profile page instead of popping it.
+  /// and picking a host stays on the profile page.
   final bool embedded;
 
   @override
@@ -40,9 +41,6 @@ class CloudComputerPage extends ConsumerStatefulWidget {
 }
 
 class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
-  /// One connect/add/disconnect at a time: a second tap while the first is
-  /// still confirming or connecting must not activate another host or pop
-  /// the page twice.
   bool _busy = false;
 
   @override
@@ -63,33 +61,46 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
     }
   }
 
-  /// 点选一台机器:激活为当前主机（首次连接先确认主机密钥），连上后
-  /// 回到个人页，那里显示在线。已是当前主机且上次失败时重试。
-  Future<void> _use(HostRef host) => _guarded(() => _useInner(host));
-
-  Future<void> _useInner(HostRef host) async {
-    final navigator = Navigator.of(context);
-    if (ref.read(activeHostProvider) == host) {
-      final failed = ref.read(hostLinkStatusProvider(host)).value?.phase == HostLinkPhase.failed;
-      if (!failed) {
-        if (!widget.embedded) navigator.maybePop();
-        return;
-      }
-      if (await activateHost(context, ref, host)) {
-        ref.read(remoteConnectionProvider(host).notifier).retry();
-      }
-      return;
-    }
-    final ok = await activateHost(context, ref, host);
-    if (ok && navigator.mounted && !widget.embedded) navigator.maybePop();
-  }
-
-  /// 添加一台机器；保存后直接连它——从云电脑入口进来就是要接入这台。
   Future<void> _add() => _guarded(() async {
     final saved = await Navigator.of(context)
-        .push<SshHostConfig>(MaterialPageRoute(builder: (_) => const SshHostFormPage()));
+        .push<SshHostConfig>(MaterialPageRoute(builder: (_) => const SshHostFormPage(forExecution: true)));
     if (saved == null || !mounted) return;
-    await _useInner(HostRef.ssh(saved.id));
+    final session = ref.read(phoneExecSessionProvider);
+    if (session != null) ref.invalidate(execHostStateProvider(session));
+    showBriefNotice(
+      context,
+      AppLocale.isChinese ? '已保存，点主机为当前会话选目录' : 'Saved. Tap the host to choose a folder for this chat.',
+    );
+  });
+
+  Future<void> _choose(String session, SshHostConfig host) => _guarded(() async {
+    await showAppSheet<void>(
+      context,
+      heightFactor: 0.75,
+      builder: (_) => ExecHostSheet(sessionId: session, initialHost: host),
+    );
+  });
+
+  Future<void> _revoke(String session) => _guarded(() async {
+    final connection = ref.read(activeConnectionProvider).asData?.value;
+    if (connection == null || !connection.isLocal || ref.read(phoneExecSessionProvider) != session) return;
+    try {
+      await connection.client.clearExecHostSelection(session);
+      if (mounted) {
+        showBriefNotice(context, AppLocale.isChinese ? '已撤销，后续操作在手机执行' : 'Revoked. Future tools run on this phone.');
+      }
+    } catch (error) {
+      if (mounted) {
+        showBriefNotice(
+          context,
+          execHostProblem(error) == ExecHostProblem.refused
+              ? context.l10n.execHostErrRefused
+              : context.l10n.execHostFailed,
+        );
+      }
+    } finally {
+      if (mounted) ref.invalidate(execHostStateProvider(session));
+    }
   });
 
   /// 本机行:断开云电脑，回到本机（桌面上是这台电脑）。
@@ -101,15 +112,45 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
     if (mounted && !widget.embedded) await Navigator.of(context).maybePop();
   });
 
-  /// 看屏幕卡片:配了 noVNC 地址就进内置浏览器打开；没连主机或没配
-  /// 地址明说并引导去添加/编辑主机，不装作有画面。
+  Future<void> _pickScreen(List<SshHostConfig> hosts, SshHostConfig? selected) async {
+    if (hosts.length <= 1) return _openScreen(selected);
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              title: Text(
+                AppLocale.isChinese ? '选择要查看的桌面' : 'Choose a desktop',
+                style: Theme.of(sheet).textTheme.titleMedium,
+              ),
+            ),
+            for (final host in hosts)
+              ListTile(
+                leading: const Icon(AppIcons.computer),
+                title: Text(host.name),
+                subtitle: Text(host.address),
+                selected: selected?.id == host.id,
+                onTap: () => Navigator.of(sheet).pop(host.id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || id == null) return;
+    final host = ref.read(hostsProvider).ssh.where((h) => h.id == id).firstOrNull;
+    if (host != null) await _openScreen(host);
+  }
+
   Future<void> _openScreen(SshHostConfig? host) async {
     final zh = AppLocale.isChinese;
-    final url = host?.screenUrl?.trim();
-    if (host != null && url != null && url.isNotEmpty) {
-      final uri = Uri.tryParse(url);
-      if (uri != null && {'http', 'https'}.contains(uri.scheme) && uri.host.isNotEmpty) {
-        await openBrowserPage(context, uri);
+    if (host != null) {
+      final uri = desktopAddress(host.host, host.screenUrl);
+      if (uri != null) {
+        await openCloudDesktop(context, host, uri);
         return;
       }
     }
@@ -120,10 +161,10 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
         content: Text(
           host == null
               ? (zh
-                    ? '还没连主机。先添加一台 SSH 主机（比如以后的 VPS），再给它填看屏幕地址，这里就能打开它的桌面。'
+                    ? '先添加 SSH 主机。PC.Place 会自动识别桌面地址，其他主机可填写 noVNC 网页。'
                     : 'No host yet. Add an SSH host first, then give it a screen address.')
               : (zh
-                    ? '「${host.name}」还没配看屏幕地址。在主机编辑里填它的 noVNC 页面地址，这里就能打开。'
+                    ? '「${host.name}」需要有效的桌面网页地址。编辑主机，填写不含登录凭据的 noVNC 地址。'
                     : '"${host.name}" has no screen address yet. Add its noVNC page in the host form.'),
         ),
         actions: [
@@ -139,7 +180,8 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
     if (host == null) {
       await _add();
     } else {
-      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SshHostFormPage(existing: host)));
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => SshHostFormPage(existing: host, forExecution: true)));
     }
   }
 
@@ -177,11 +219,31 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
     final active = ref.watch(activeHostProvider);
     final local = ref.watch(defaultHostProvider);
     void push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
-    final screenHost = ssh.where((h) => active == HostRef.ssh(h.id)).firstOrNull ?? ssh.firstOrNull;
+    final zh = AppLocale.isChinese;
+    final session = ref.watch(phoneExecSessionProvider);
+    final result = session == null ? null : ref.watch(execHostStateProvider(session));
+    final state = result?.asData?.value;
+    final selection = state?.selection;
+    final target = ssh.where((h) => h.execHostHandle == selection?.host).firstOrNull;
+    final screenHost = target ?? ssh.where((h) => active == HostRef.ssh(h.id)).firstOrNull ?? ssh.firstOrNull;
+    final status = !active.isLocal
+        ? (zh ? '正在使用远端主机，请先回到手机并打开对话' : 'Return to this phone and open a chat first')
+        : session == null
+        ? (zh ? '请先打开一个可编辑的手机 DSH 对话' : 'Open a writable DSH chat on this phone first')
+        : result?.isLoading == true
+        ? (zh ? '正在读取会话授权…' : 'Loading chat access…')
+        : state == null
+        ? (zh ? '本机执行主机不可用，点按重试' : 'Execution hosts unavailable. Tap to retry')
+        : selection == null
+        ? (zh ? '当前会话在手机执行，点 SSH 主机选目录' : 'Tools run here. Tap an SSH host to choose a folder')
+        : '${target?.name ?? selection.host} · ${selection.cwd}';
     final children = <Widget>[
-      _ScreenCard(host: screenHost, onTap: () => unawaited(_openScreen(screenHost))),
+      _ScreenCard(host: screenHost, onTap: () => unawaited(_pickScreen(ssh, screenHost))),
       SettingsSection(
-        title: AppLocale.isChinese ? '主机' : 'Hosts',
+        title: zh ? '手机 Agent · 当前会话' : 'Phone agent · Current chat',
+        footer: Text(
+          zh ? '对话留在手机。点主机会通过 SSH 浏览目录，首次可能安装执行工具。确认后，本会话的命令与文件读写在该主机执行。工作目录不限制 SSH 账号的访问范围。' : 'Chat stays on the phone. Browsing folders over SSH may install execution helpers. Once confirmed, this chat runs commands and file operations there. The folder does not restrict SSH account access.',
+        ),
         children: [
           if (readFailed)
             SettingsTile(
@@ -191,25 +253,34 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
               subtitle: l10n.commonFailedTryAgain,
               onTap: () => unawaited(ref.read(hostsProvider.notifier).ready),
             ),
-          Semantics(
-            selected: active == local,
-            inMutuallyExclusiveGroup: true,
-            child: SettingsTile(
-              key: const ValueKey('cloud-local-host'),
-              icon: AppIcons.phoneStorage,
-              tinted: false,
-              title: local.isThisComputer ? l10n.computerThisComputer : l10n.commonThisPhone,
-              subtitle: local.isLocal ? l10n.remoteThisPhoneDsh : null,
-              value: active == local ? const Icon(AppIcons.selected, size: 20) : null,
-              onTap: _busy ? null : () => unawaited(_useLocal()),
-            ),
+          SettingsTile(
+            key: const ValueKey('cloud-local-host'),
+            icon: AppIcons.phoneStorage,
+            tinted: false,
+            title: active != local
+                ? (zh ? '回到本机' : 'Return to this device')
+                : selection == null
+                ? l10n.execHostTitle
+                : (zh ? '撤销授权，恢复本机执行' : 'Revoke and run locally'),
+            subtitle: status,
+            onTap: _busy
+                ? null
+                : active != local
+                ? () => unawaited(_useLocal())
+                : session == null || result?.isLoading == true
+                ? null
+                : selection != null
+                ? () => unawaited(_revoke(session))
+                : state == null
+                ? () => ref.invalidate(execHostStateProvider(session))
+                : null,
           ),
           for (final h in ssh)
             _CloudRow(
               config: h,
-              active: active == HostRef.ssh(h.id),
-              onTap: () => unawaited(_use(HostRef.ssh(h.id))),
-              onEdit: () => push(SshHostFormPage(existing: h)),
+              selected: target == h,
+              onTap: _busy || session == null || state == null ? null : () => unawaited(_choose(session, h)),
+              onEdit: () => push(SshHostFormPage(existing: h, forExecution: true)),
               onDelete: () => unawaited(_delete(h)),
             ),
           SettingsTile(
@@ -217,15 +288,15 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
             icon: AppIcons.add,
             tinted: false,
             title: l10n.remoteAddSshHost,
-            subtitle: ssh.isEmpty ? l10n.remoteSshDirect : null,
+            subtitle: zh ? '仅保存连接，不切换 Agent' : 'Save a connection and keep this agent',
             onTap: _busy ? null : () => unawaited(_add()),
           ),
           SettingsTile(
             key: const ValueKey('cloud-host-manage'),
             icon: AppIcons.remoteHosts,
             tinted: false,
-            title: AppLocale.isChinese ? '主机管理' : 'Manage hosts',
-            subtitle: AppLocale.isChinese ? '中转账号、连接设置、备份与设备' : 'Relay account, connection, backup and devices',
+            title: zh ? '主机管理 · 切换远端 DSH' : 'Manage hosts · Switch to remote DSH',
+            subtitle: zh ? '使用远端对话或 Agent、中转账号、备份与设备' : 'Remote chats or agents, relay, backup and devices',
             onTap: () => push(const RemoteScreen()),
           ),
         ],
@@ -242,42 +313,46 @@ class _CloudComputerPageState extends ConsumerState<CloudComputerPage> {
 class _CloudRow extends ConsumerWidget {
   const _CloudRow({
     required this.config,
-    required this.active,
+    required this.selected,
     required this.onTap,
     required this.onEdit,
     required this.onDelete,
   });
 
   final SshHostConfig config;
-  final bool active;
-  final VoidCallback onTap;
+  final bool selected;
+  final VoidCallback? onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final view = active ? watchHostStatus(ref, HostRef.ssh(config.id)) : null;
+    final zh = AppLocale.isChinese;
+    final bridge = ref.watch(execHostBridgeStatusProvider.select((s) => s[config.id]));
+    final phase = switch (bridge?.phase) {
+      ExecHostBridgePhase.error => switch (bridge?.code) {
+        'EXEC_HOST_SSH_AUTH_FAILED' => l10n.execHostErrAuth,
+        'EXEC_HOST_SSH_HOST_KEY_CHANGED' => l10n.execHostErrHostKey,
+        'EXEC_HOST_APP_OFFLINE' => zh ? '手机执行通道离线' : 'Phone bridge offline',
+        _ => l10n.execHostErrUnavailable,
+      },
+      ExecHostBridgePhase.connecting => zh ? '正在连接' : 'Connecting',
+      ExecHostBridgePhase.ready => zh ? 'SSH 就绪' : 'SSH ready',
+      _ => null,
+    };
+    final access = selected ? (zh ? '当前会话已授权' : 'Selected for this chat') : (zh ? '已保存' : 'Saved');
+    final hint = config.hostKeyFingerprint?.isNotEmpty == true ? phase : l10n.remoteHostKeyNotConfirmed;
     return Semantics(
-      selected: active,
-      inMutuallyExclusiveGroup: true,
+      selected: selected,
       child: SettingsTile(
-        icon: AppIcons.computer,
+        key: ValueKey('cloud-ssh-${config.id}'),
+        icon: selected ? AppIcons.selected : AppIcons.computer,
         tinted: false,
         title: config.name,
-        subtitle: config.address,
+        subtitle: [config.address, access, ?hint].join(' · '),
         onTap: onTap,
         onLongPress: onDelete,
-        value: view == null
-            ? null
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  StatusDot(tone: view.tone, size: 7),
-                  const SizedBox(width: 6),
-                  Text(view.label),
-                ],
-              ),
         trailing: IconButton(
           icon: const Icon(AppIcons.configure, size: 20),
           tooltip: l10n.commonEdit,
@@ -336,9 +411,7 @@ class _LocalEngineSectionState extends ConsumerState<_LocalEngineSection> {
           tinted: false,
           title: l10n.localEngineTitle,
           subtitle: status,
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const EngineScreen())),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EngineScreen())),
           value: _restarting
               ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
               : TextButton(
@@ -381,7 +454,7 @@ class _LocalEngineSectionState extends ConsumerState<_LocalEngineSection> {
 
 /// 看屏幕占位卡（照 Muse 电脑页的大卡）：浅色大卡里一扇桌面窗口，
 /// 右下胶囊「看屏幕」。没配地址时是占位，点按由 [_openScreen] 明说
-/// 并引导添加/编辑主机；配了 noVNC 地址点按进内置浏览器。
+/// 并引导添加/编辑主机；可按主机打开专用桌面视图。
 class _ScreenCard extends StatelessWidget {
   const _ScreenCard({required this.host, required this.onTap});
 
@@ -395,7 +468,7 @@ class _ScreenCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final colors = DshColors.of(context);
     final dark = theme.brightness == Brightness.dark;
-    final ready = (host?.screenUrl?.trim().isNotEmpty ?? false);
+    final ready = host != null && desktopAddress(host!.host, host!.screenUrl) != null;
     final status = host == null
         ? (zh ? '还没连主机' : 'No host yet')
         : ready

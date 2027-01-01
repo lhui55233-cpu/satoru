@@ -98,38 +98,50 @@ class HostKeyDialog extends StatelessWidget {
   }
 }
 
+/// Pin only the identity the user saw. This does not change the active host.
+Future<bool> ensureSshHostKey(BuildContext context, WidgetRef ref, SshHostConfig config) async {
+  if (ref.read(hostsProvider).sshById(config.id) != config) return false;
+  if (config.hostKeyFingerprint?.isNotEmpty == true) return true;
+  final l10n = context.l10n;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  showAppDialog<void>(context: context, barrierDismissible: false, builder: (_) => const _Fetching());
+  PresentedHostKey? key;
+  String? error;
+  try {
+    key = await fetchHostKey(config, transportFactory: ref.read(sshTransportFactoryProvider));
+  } on HostLinkError catch (e) {
+    error = e.message;
+  } catch (e) {
+    error = l10n.remoteErrReadFingerprint;
+  } finally {
+    if (navigator.mounted) navigator.pop();
+  }
+  if (key == null) {
+    messenger?.showSnackBar(SnackBar(content: Text(error ?? l10n.remoteErrReadFingerprint)));
+    return false;
+  }
+  if (!context.mounted) return false;
+  final ok = await confirmHostKey(context, HostKeyPrompt(hostName: config.name, address: config.address, key: key));
+  if (!ok || !context.mounted || ref.read(hostsProvider).sshById(config.id) != config) return false;
+  await ref.read(hostsProvider.notifier).pinHostKey(config.id, key);
+  if (!context.mounted) return false;
+  final saved = ref.read(hostsProvider).sshById(config.id);
+  final accepted = key;
+  if (saved == config.copyWith(hostKeyType: () => accepted.type, hostKeyFingerprint: () => accepted.fingerprint)) {
+    return true;
+  }
+  messenger?.showSnackBar(SnackBar(content: Text(l10n.commonSaveFailed)));
+  return false;
+}
+
 /// Makes [host] the active host. An SSH host whose key was never confirmed
 /// is checked first (read key → ask → pin), so background reconnects never
 /// need to ask. Returns false when the person backed out or it failed.
 Future<bool> activateHost(BuildContext context, WidgetRef ref, HostRef host) async {
-  final l10n = context.l10n;
   if (host.kind == HostKind.ssh) {
     final config = ref.read(hostsProvider).sshById(host.id);
-    if (config == null) return false;
-    if (config.hostKeyFingerprint == null) {
-      final messenger = ScaffoldMessenger.maybeOf(context);
-      final navigator = Navigator.of(context);
-      showAppDialog<void>(context: context, barrierDismissible: false, builder: (_) => const _Fetching());
-      PresentedHostKey? key;
-      String? error;
-      try {
-        key = await fetchHostKey(config, transportFactory: ref.read(sshTransportFactoryProvider));
-      } on HostLinkError catch (e) {
-        error = e.message;
-      } catch (e) {
-        error = l10n.remoteErrReadFingerprint;
-      } finally {
-        navigator.pop();
-      }
-      if (key == null) {
-        messenger?.showSnackBar(SnackBar(content: Text(error ?? l10n.remoteErrReadFingerprint)));
-        return false;
-      }
-      if (!context.mounted) return false;
-      final ok = await confirmHostKey(context, HostKeyPrompt(hostName: config.name, address: config.address, key: key));
-      if (!ok) return false;
-      await ref.read(hostsProvider.notifier).pinHostKey(host.id, key);
-    }
+    if (config == null || !await ensureSshHostKey(context, ref, config) || !context.mounted) return false;
   }
   if (host.kind == HostKind.relay) {
     var relay = ref.read(relayAccountProvider).value?.hostById(host.id);
