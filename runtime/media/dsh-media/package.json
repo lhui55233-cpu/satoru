@@ -13,6 +13,7 @@
     "src/index.js",
     "src/config.js",
     "src/adapters.js",
+    "src/pixai.js",
     "src/media-engine.js",
     "src/video.js",
     "src/budget.js",

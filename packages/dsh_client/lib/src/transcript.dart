@@ -172,7 +172,11 @@ final class NoticeChatItem extends ChatItem {
 }
 
 class ChatTranscript {
-  ChatTranscript({this.showSyntheticUserMessages = false});
+  ChatTranscript({this.showSyntheticUserMessages = false, this.projectNotice});
+
+  /// Optional presentation of a recognized synthetic notice. Never changes
+  /// human prompt identity, the source events or turn tracing.
+  final AssistantChatItem? Function(UserMessageEvent)? projectNotice;
 
   /// Show injected context (`runtime-context`, `skill-catalog`, ...) too.
   final bool showSyntheticUserMessages;
@@ -373,7 +377,8 @@ class ChatTranscript {
   }
 
   void _logChanged({SessionLogEvent? appended}) {
-    final affectsItems = appended == null || _DurableFold.folds(appended, showSyntheticUserMessages);
+    final affectsItems =
+        appended == null || _DurableFold.folds(appended, showSyntheticUserMessages || projectNotice != null);
     if (appended == null) {
       _logEpoch++;
       _completedTracePrefix = null;
@@ -670,7 +675,7 @@ class ChatTranscript {
   List<ChatItem> _build() {
     var fold = _durableFold;
     if (fold == null) {
-      fold = _DurableFold(showSyntheticUserMessages);
+      fold = _DurableFold(showSyntheticUserMessages, projectNotice);
       for (final event in _log.values) {
         fold.apply(event);
       }
@@ -784,7 +789,9 @@ final class LiveChatItems extends ListBase<ChatItem> {
 // Folded prefix of the log, extended by strictly appended events. Tools stay global:
 // late results and approvals can still update a row from an ended turn.
 class _DurableFold {
-  _DurableFold(this.showSyntheticUserMessages);
+  _DurableFold(this.showSyntheticUserMessages, this.projectNotice);
+
+  final AssistantChatItem? Function(UserMessageEvent)? projectNotice;
 
   final bool showSyntheticUserMessages;
   final items = <Object>[];
@@ -828,7 +835,10 @@ class _DurableFold {
   void apply(SessionLogEvent event) {
     switch (event) {
       case UserMessageEvent(:final message):
-        if (!event.isHumanPrompt && !showSyntheticUserMessages) break;
+        if (!event.isHumanPrompt && !showSyntheticUserMessages) {
+          if (projectNotice?.call(event) case final item?) items.add(item);
+          break;
+        }
         items.add(
           UserChatItem(
             seq: event.seq,

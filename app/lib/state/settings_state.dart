@@ -75,7 +75,7 @@ class AppSettings {
   /// 通用工具的常驻授权(权限页开关):只覆盖这几类,其余照旧分级。
   bool aiToolAutoAllowed(String toolName) => switch (toolName) {
     'read_web' => readWebAutoAllow,
-    'image_generate' => imageGenerateAutoAllow,
+    'image_generate' || 'generate_image' => imageGenerateAutoAllow,
     'file_push' || 'file_pull' => fileDropAutoAllow,
     _ => false,
   };

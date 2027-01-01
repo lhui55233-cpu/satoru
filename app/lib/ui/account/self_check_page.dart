@@ -24,6 +24,7 @@ import '../plugins/backup_page.dart';
 import '../settings/diagnostics_page.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
+import 'duplicate_schedules.dart';
 
 enum _Group { memory, tools, plugins, proactive, usage, history }
 
@@ -190,9 +191,9 @@ class _SelfCheckPageState extends ConsumerState<SelfCheckPage> {
     final lines = [
       '定时任务 ${tasks.length} 个,开着的 ${tasks.where((t) => t.active).length} 个',
       if (duplicates.isEmpty)
-        '没发现同时间同内容的重复任务'
+        '没发现同目标、同规则、同内容的重复任务'
       else
-        for (final group in duplicates) '重复 ${group.length} 个:${group.first.title}(只提示,不自动删,你决定)',
+        for (final group in duplicates) '重复 ${group.length} 个:${group.first.title}（可选择保留哪一条）',
       delivered.isEmpty ? '还没有送达记录' : '最近送达 ${delivered.last.toLocal()}',
     ];
     return CheckResult(
@@ -232,7 +233,7 @@ class _SelfCheckPageState extends ConsumerState<SelfCheckPage> {
     final errors = appErrorLog.snapshot();
     final lines = <String>[
       '错误日志 ${errors.length} 条${errors.isEmpty ? '' : ',最近一条:${errors.last.message.split('\n').first}'}',
-      errors.isEmpty || errors.last.stack.trim().isNotEmpty ? '最近错误带 stack' : '最近错误没有 stack',
+      if (errors.isNotEmpty) errors.last.locallyCaptured ? '最近错误仅有本地捕获位置，缺少原始堆栈' : '最近错误带原始堆栈',
     ];
     if (conn == null || !conn.hasDsh) {
       return CheckResult(status: CheckStatus.fail, summary: '引擎没连上,检索测不了', lines: lines);
@@ -370,6 +371,7 @@ class _GroupDetailPageState extends State<_GroupDetailPage> {
   @override
   Widget build(BuildContext context) {
     final result = _result;
+    final latestError = widget.group == _Group.history ? appErrorLog.snapshot().lastOrNull : null;
     return AppPage(
       title: widget.group.title,
       slivers: [
@@ -409,11 +411,17 @@ class _GroupDetailPageState extends State<_GroupDetailPage> {
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MemoryBackupPage())),
                     child: const Text('记忆备份'),
                   ),
+                if (widget.group == _Group.proactive) DuplicateScheduleGroups(onRefresh: _test),
                 if (widget.group == _Group.proactive)
                   FilledButton(
                     onPressed: () =>
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SchedulesPage())),
                     child: const Text('去看定时任务'),
+                  ),
+                if (latestError != null)
+                  ExpansionTile(
+                    title: const Text('最近一次错误的堆栈'),
+                    children: [Padding(padding: const EdgeInsets.all(16), child: SelectableText(latestError.stack))],
                   ),
                 if (widget.group == _Group.history || widget.group == _Group.tools)
                   FilledButton(

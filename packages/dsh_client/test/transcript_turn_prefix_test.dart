@@ -128,7 +128,7 @@ void main() {
     check(transcript);
   });
 
-  test('snapshot and resync replace rather than append the trace prefix', () {
+  test('snapshots merge the same session and replace the trace prefix after a host change', () {
     final transcript = ChatTranscript();
     for (final event in fixture.history(4)) {
       transcript.apply(event);
@@ -136,28 +136,34 @@ void main() {
     check(transcript);
     for (final resync in [false, true]) {
       final events = fixture.history(2);
-      transcript.apply(
-        parseFollowFrame('own', {
-          'type': 'snapshot',
-          'header': {'id': 'own', 'version': 4, 'createdAt': 1700000000000},
-          'cursor': 11,
-          'records': events
-              .map(
-                (event) => {
-                  'event': {
-                    'seq': event.seq,
-                    'time': event.time.millisecondsSinceEpoch,
-                    'type': event.type,
-                    'data': event.data,
-                  },
+      final snapshot = parseFollowFrame('own', {
+        'type': 'snapshot',
+        'header': {'id': 'own', 'version': 4, 'createdAt': 1700000000000},
+        'cursor': 11,
+        'records': events
+            .map(
+              (event) => {
+                'event': {
+                  'seq': event.seq,
+                  'time': event.time.millisecondsSinceEpoch,
+                  'type': event.type,
+                  'data': event.data,
                 },
-              )
-              .toList(),
-          'hasMore': false,
-        }, isResync: resync),
-      );
+              },
+            )
+            .toList(),
+        'hasMore': false,
+      }, isResync: resync);
+      transcript.apply(snapshot);
+      check(transcript);
+      expect(transcript.turns, hasLength(4));
+      transcript.expectReplacement('host changed');
+      transcript.apply(snapshot);
       check(transcript);
       expect(transcript.turns, hasLength(2));
+      for (final event in fixture.history(4).skip(events.length)) {
+        transcript.apply(event);
+      }
     }
   });
 }

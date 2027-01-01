@@ -684,13 +684,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                 );
               },
             );
-      } catch (e) {
+      } catch (e, stack) {
         if (ownsCreation()) {
           // Like a failed send: the kind and Host code only, never its message.
           appErrorLog.record(
             AppErrorSource.session,
             'chat_create_failure host=${host.kind.name} category=${chatFailureCategory(e)}${chatFailureCode(e)}',
-            StackTrace.empty,
+            stack,
           );
           setState(() => _localError = chatError(e, action: appL10n.chatCreateFailed));
         }

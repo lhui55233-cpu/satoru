@@ -1,5 +1,6 @@
 // Provider wire protocols. Every endpoint and model whitelist lives in the catalog.
 // No retry of creation: a lost response can already be a charged operation.
+import { pixaiGeneration, pixaiImages } from './pixai.js';
 import { CATALOG } from './config.js';
 import { prepareHttpRequest, parseMediaUrl } from './http.js';
 import { checkAbort, fail } from './errors.js';
@@ -11,7 +12,7 @@ const taskId = value => {
 export function providerEndpoint(service, suffix) {
   let base;
   try { base = new URL(service.baseUrl); } catch { fail('unsafe_url'); }
-  if (base.username || base.password || base.search || base.hash) fail('unsafe_url');
+  if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash) fail('unsafe_url');
   const spec = CATALOG.profiles[service.profile];
   if (spec) {
     if (base.pathname !== '/' || base.port || !(spec.hosts.includes(base.hostname)
@@ -38,6 +39,9 @@ export function createDescriptor(request, refs = []) {
       body.images = refs.map(image_url => ({ image_url }));
     }
     if (service.responseFormat) body.response_format = service.responseFormat;
+  } else if (profile === 'pixai-image') {
+    if (refs.length) fail('invalid_request');
+    body = pixaiGeneration(model.id, prompt, n, size ?? model.sizes[0]);
   } else if (profile === 'ark-image') {
     body = { model: model.id, prompt, size: size ?? model.sizes[0], response_format: 'url', ...(refs.length ? { image: refs[0] } : {}) };
   } else if (profile === 'ali-wan-image') {
@@ -111,6 +115,8 @@ export function createMediaClient({ transport, queryTimeoutMs = 30_000 } = {}) {
       let response;
       try { response = await perform(); } catch (error) { rethrow(error); }
       checkAbort(active);
+      if (service.profile === 'pixai-image' && queryId !== undefined &&
+          response.status >= 500 && response.status < 600) fail('network');
       let value;
       try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.body)); } catch { errorStatus(response.status); fail('response'); }
       errorStatus(response.status, value, service.profile === 'ark-video' && queryId !== undefined
@@ -121,12 +127,17 @@ export function createMediaClient({ transport, queryTimeoutMs = 30_000 } = {}) {
   async function send(...args) {
     return (await prepareSend(...args))();
   }
-  async function createFrom(request, perform) {
+  async function createFrom(request, perform, secret, options) {
     let value;
     try { value = await perform(); }
     catch (error) {
       if (['authentication', 'rate_limit', 'policy', 'invalid_request', 'unsafe_url'].includes(error?.code)) throw error;
       fail('submission_unknown');
+    }
+    if (request.service.profile === 'pixai-image') {
+      const path = CATALOG.profiles[request.service.profile].path;
+      return pixaiImages(value, request.n ?? 1, body => send(request.service,
+        { method: 'POST', path, body }, secret, { ...options, timeoutMs: queryTimeoutMs }, body.variables.id), options?.signal);
     }
     try {
       if (request.model.kind === 'image') return { images: normalizeImages(request.service.profile, value, request.n) };
@@ -136,14 +147,14 @@ export function createMediaClient({ transport, queryTimeoutMs = 30_000 } = {}) {
   }
   return {
     async create(request, refs, secret, options) {
-      return createFrom(request, () => send(request.service, createDescriptor(request, refs), secret, options));
+      return createFrom(request, () => send(request.service, createDescriptor(request, refs), secret, options), secret, options);
     },
     async prepareCreate(request, refs, secret, options) {
       // Custom transports remain behind the caller's submission gate.
       const perform = transport === undefined
         ? await prepareSend(request.service, createDescriptor(request, refs), secret, options)
         : () => send(request.service, createDescriptor(request, refs), secret, options);
-      return () => createFrom(request, perform);
+      return () => createFrom(request, perform, secret, options);
     },
     async query(request, id, secret, options) {
       taskId(id);

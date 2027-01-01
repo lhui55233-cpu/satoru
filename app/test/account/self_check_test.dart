@@ -1,4 +1,4 @@
-// 自检中心纯逻辑:重复任务只提示、记忆包合并/覆盖、token 格式。
+// 自检中心纯逻辑:重复任务分组与删留、记忆包合并/覆盖、token 格式。
 import 'dart:convert';
 
 import 'package:dsh_client/dsh_client.dart' show ScheduleTask;
@@ -17,7 +17,105 @@ ScheduleTask task(String id, String time, String prompt, {bool active = true}) =
   time: time,
 );
 
+ScheduleTask weekly(String id, {String session = 's1', String zone = 'Asia/Shanghai', List<int> days = const [1]}) =>
+    ScheduleTask(
+      id: id,
+      sessionId: session,
+      kind: 'weekly',
+      title: '提醒',
+      prompt: '提醒',
+      active: true,
+      record: const {},
+      time: '09:00',
+      timeZone: zone,
+      weekdays: days,
+    );
+
 void main() {
+  test(
+    'cross-session tasks are separate',
+    () => expect(duplicateSchedules([weekly('a'), weekly('b', session: 's2')]), isEmpty),
+  );
+  test(
+    'different weekdays are separate',
+    () => expect(
+      duplicateSchedules([
+        weekly('a'),
+        weekly('b', days: [2]),
+      ]),
+      isEmpty,
+    ),
+  );
+  test(
+    'different time zones are separate',
+    () => expect(duplicateSchedules([weekly('a'), weekly('b', zone: 'UTC')]), isEmpty),
+  );
+
+  test('按选择保留，逐条重查，停用任务不参与', () async {
+    final tasks = [weekly('a'), weekly('b'), weekly('c'), task('d', '09:00', '提醒', active: false)];
+    final deleted = <String>[];
+    var reads = 0;
+    final count = await keepSchedule(
+      reviewed: duplicateSchedules(tasks).single,
+      keepId: 'b',
+      catalog: () async {
+        reads++;
+        return tasks;
+      },
+      delete: (task) async {
+        deleted.add(task.id);
+        return tasks.remove(task);
+      },
+    );
+    expect(count, 2);
+    expect(reads, 2);
+    expect(deleted, ['a', 'c']);
+    expect(tasks.map((t) => t.id), ['b', 'd']);
+  });
+
+  test('保留项被修改后立即停止，不能删除最后一个原任务', () async {
+    final tasks = [weekly('a'), weekly('b'), weekly('c')];
+    final deleted = <String>[];
+    await expectLater(
+      keepSchedule(
+        reviewed: tasks,
+        keepId: 'a',
+        catalog: () async => deleted.isEmpty
+            ? tasks
+            : [
+                weekly('a', days: [3]),
+                weekly('c'),
+              ],
+        delete: (task) async {
+          deleted.add(task.id);
+          return true;
+        },
+      ),
+      throwsStateError,
+    );
+    expect(deleted, ['b']);
+  });
+
+  test('删除返回 false 时停止，未知规则和单一 ID 不提供清理', () async {
+    final tasks = [weekly('a'), weekly('b'), weekly('c')];
+    final deleted = <String>[];
+    await expectLater(
+      keepSchedule(
+        reviewed: tasks,
+        keepId: 'a',
+        catalog: () async => tasks,
+        delete: (task) async {
+          deleted.add(task.id);
+          return false;
+        },
+      ),
+      throwsStateError,
+    );
+    expect(deleted, ['b']);
+    expect(duplicateSchedules([weekly('a'), weekly('a')]), isEmpty);
+    expect(duplicateSchedules([weekly('a', days: []), weekly('b', days: [])]), isEmpty);
+  });
+
   test('同时间同内容算重复,不同时间不算,停用的不算', () {
     final duplicates = duplicateSchedules([
       task('1', '21:30', '晚安提醒'),

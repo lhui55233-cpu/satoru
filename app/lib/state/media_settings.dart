@@ -244,6 +244,7 @@ MediaUrlIssue? mediaBaseUrlIssue(String value, String profile, {bool allowHttp =
       (uri.hasPort && (uri.port < 1 || uri.port > 65535))) {
     return MediaUrlIssue.invalid;
   }
+  if (profile == 'pixai-image' && uri.origin != 'https://api.pixai.art') return MediaUrlIssue.invalid;
   final path = uri.path.replaceAll(RegExp(r'/+$'), '').toLowerCase();
   if (RegExp(
     r'/(images/(generations|edits)|chat/completions|responses|contents/generations/tasks|video/(submit|status)|video-synthesis|multimodal-generation/generation)(/|$)',
@@ -257,6 +258,7 @@ MediaUrlIssue? mediaBaseUrlIssue(String value, String profile, {bool allowHttp =
         'ali-video',
         'silicon-image',
         'silicon-video',
+        'pixai-image',
       }.contains(profile) &&
       path.isNotEmpty) {
     return MediaUrlIssue.rootRequired;
@@ -347,7 +349,9 @@ bool isMediaCustomService(MediaServiceConfig service) => service.provider == med
 List<String> mediaCustomProfiles(MediaCatalog catalog, GenerateKind kind) {
   final profiles = <String>{
     for (final model in catalog.models.values)
-      if (model.kind == kind && model.profile != null && model.profile!.isNotEmpty) model.profile!,
+      // PixAI is tied to its catalog model and verified GraphQL origin.
+      if (model.kind == kind && model.profile != null && model.profile!.isNotEmpty && model.profile != 'pixai-image')
+        model.profile!,
   }.toList()..sort();
   profiles.sort((a, b) {
     int rank(String profile) => profile == 'openai-compatible'

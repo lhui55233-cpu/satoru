@@ -1,12 +1,88 @@
-// 旧陪聊遗留:生成中新话已改回 steer 进主回合,这里只验明确叫停识别、
-// 旧注记隐藏还原、内部提示词不进消息流(不被当她发的长文)。
+// 即时回复与回放共用气泡，主回合仍收到原文。
 import 'package:dsh_client/dsh_client.dart';
 import 'package:dsh_app/state/chat_state.dart' show PendingPrompt;
 import 'package:dsh_app/state/companion_lane.dart';
 import 'package:dsh_app/ui/chat/chat_rows.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+UserChatItem user(int seq, String text, {String source = 'user'}) =>
+    UserChatItem(seq: seq, time: DateTime.utc(2026), text: text, images: const [], files: const [], sourceKind: source);
+UserChatItem note(int seq, String reply) => user(seq, '[satoru-companion]\n她说:「在吗」;前台回:「$reply」');
+
 void main() {
+  for (final clean in [false, true]) {
+    test('repeated interjections survive replay clean=$clean', () {
+      final rows = deriveRows(
+        items: [
+          note(1, '我在'),
+          user(2, '在吗', source: 'companion-lane'),
+          const AssistantChatItem(id: 'companion-lane:2', text: '我还在', reasoning: ''),
+          note(3, '我还在'),
+        ],
+        foldTurns: true,
+        cleanChat: clean,
+      );
+      expect(rows.whereType<AssistantRow>().map((e) => e.item.text), ['我在', '我还在']);
+    });
+  }
+  test('restored chat does not claim main task completion', () {
+    final rows = deriveRows(
+      items: [
+        user(1, '干活'),
+        const AssistantChatItem(id: 'a2', seq: 2, text: '干完了', reasoning: ''),
+        note(3, '还在呢'),
+      ],
+      turns: [
+        TurnTrace(
+          turn: 1,
+          startSeq: 1,
+          start: DateTime.utc(2026),
+          spans: const [],
+          endSeq: 4,
+          end: DateTime.utc(2026),
+          endReason: const TurnEndReason('completed'),
+        ),
+      ],
+      foldTurns: true,
+    );
+    expect(rows.whereType<AssistantRow>().where((r) => r.footnote != null).map((r) => r.item.text), ['干完了']);
+  });
+
+  test('即时通知按请求配对，回放去重，撤回不留回复', () {
+    final message = Message.fromJson({
+      'id': 'm1',
+      'role': 'user',
+      'source': {'kind': companionReplySource, 'form': 'notice'},
+      'content': [
+        {'type': 'text', 'text': '{"requestId":"r2","reply":"在呢","note":"内部指令"}'},
+      ],
+    });
+    final time = DateTime.utc(2026);
+    final live = companionReply(message)!;
+    final prompts = [
+      for (final id in ['r1', 'r2', 'r3']) PendingPrompt(requestId: id, text: '在吗', time: time),
+    ];
+    final rows = deriveRows(items: [live], pending: prompts, running: true);
+    expect(rows[2], isA<AssistantRow>());
+    expect((rows[2] as AssistantRow).item.text, '在呢');
+    expect(deriveRows(items: [live]), isEmpty);
+    final transcript = ChatTranscript(projectNotice: (e) => companionReply(e.message, seq: e.seq));
+    transcript.apply(UserMessageEvent(2, time, const {}, message: message));
+    final echoed = UserChatItem(seq: 1, requestId: 'r2', time: time, text: '在吗', images: const [], files: const []);
+    final items = [echoed, ...transcript.items, live];
+    expect(transcript.items.single.key, live.key);
+    expect(deriveRows(items: items).whereType<AssistantRow>().single.key, live.key);
+    expect(deriveRows(items: items, hiddenSeqs: {1}), isEmpty);
+    expect(
+      companionReply(
+        Message.fromJson({
+          'source': {'kind': companionReplySource},
+        }),
+      ),
+      isNull,
+    );
+  });
+
   test('只有明确叫停离开 steer,普通新话不算', () {
     expect(isCancelInterjection('停下'), isTrue);
     expect(isCancelInterjection('别做了'), isTrue);
@@ -114,5 +190,4 @@ void main() {
     expect(texts.any((t) => t.contains('前台陪聊分身')), isFalse);
     expect(texts, containsAllInOrder(['在呢', '还在跑', herLong, '排队的一句']));
   });
-
 }

@@ -81,6 +81,7 @@ const engineNoteSources = {
   // 「先回一句再继续原活」提醒,都是给模型的合成话,不上屏。
   'turn-continuation',
   'steer-reply',
+  companionReplySource,
   // dsh-user-approval: 「权限」 switched (ApprovalService.setPolicy).
   'user-approval',
   // dsh-plan-mode: plan mode switched on or off (form `notice`).
@@ -573,7 +574,9 @@ class ChatController extends Notifier<ChatState> {
   ChatController(this.sessionId);
 
   final String sessionId;
-  final ChatTranscript _transcript = ChatTranscript();
+  final ChatTranscript _transcript = ChatTranscript(
+    projectNotice: (event) => companionReply(event.message, seq: event.seq, time: event.time),
+  );
   Map<String, ApprovalRequest>? _approvalsMap;
   List<ApprovalRequest> _approvalsList = const [];
   Map<String, UserQuestionRequest>? _questionsMap;
@@ -927,7 +930,13 @@ class ChatController extends Notifier<ChatState> {
     if (client != null) _listen(client, ref.read(runPulseProvider(sessionId)));
   }
 
-  List<ChatItem> _mergedItems() => _transcript.items;
+  List<ChatItem> _mergedItems() {
+    final replies = [
+      for (final queued in _transcript.inbox)
+        if (queued.steering) ?companionReply(queued.message),
+    ];
+    return replies.isEmpty ? _transcript.items : [..._transcript.items, ...replies];
+  }
 
   /// The loaded conversation without its live parts (running, approvals,
   /// questions), across a new or a lost connection.
@@ -1083,7 +1092,7 @@ class ChatController extends Notifier<ChatState> {
             if (!current()) return;
             if (event is SessionErrorEvent) {
               // Remote hosts have no local engine log in the diagnostics ZIP.
-              appErrorLog.record(AppErrorSource.session, event.message, StackTrace.empty);
+              appErrorLog.record(AppErrorSource.session, event.message, null);
             }
             if (event is SessionSyncEvent) {
               _markSyncing(epoch: event.epoch);
@@ -2006,7 +2015,7 @@ class ChatController extends Notifier<ChatState> {
       if (!_currentOperation(operation)) return true;
       state = state.copyWith(error: stopFailed, notice: notice);
       return true;
-    } catch (e) {
+    } catch (e, stack) {
       // The echo or durable inbox/claim/end feedback proves acceptance (also when a preparation
       // failure never writes a user/message echo, and across a reconnect of the same Host).
       if (ref.mounted &&
@@ -2021,7 +2030,7 @@ class ChatController extends Notifier<ChatState> {
       }
       final unknown = _outcomeUnknown(e, attachments);
       if (!_currentOperation(operation)) return retire(uncertain: unknown);
-      _recordSendFailure(operation, e, unknown: unknown);
+      _recordSendFailure(operation, e, stack, unknown: unknown);
       if (unknown) {
         _unsettled = (content: content, requestId: requestId);
       }
@@ -2215,8 +2224,8 @@ class ChatController extends Notifier<ChatState> {
           final file = await client.uploadWorkspaceFile(sessionId, attachment.bytes, name: attachment.name);
           paths.add(file.path);
         }
-      } catch (e) {
-        throw _UploadFailed(e);
+      } catch (e, stack) {
+        Error.throwWithStackTrace(_UploadFailed(e), stack);
       }
       _requireCurrent(operation);
     }
@@ -2319,7 +2328,7 @@ class ChatController extends Notifier<ChatState> {
 
   /// A current send without observed acceptance reaches this diagnostic.
   /// Keep content and arbitrary remote error text out of the process log.
-  void _recordSendFailure(_ChatOperation operation, Object error, {required bool unknown}) {
+  void _recordSendFailure(_ChatOperation operation, Object error, StackTrace stack, {required bool unknown}) {
     final cause = error is _UploadFailed ? error.cause : error;
     final stage = error is _UploadFailed ? 'attachment_upload' : 'prompt';
     final connection = ref.read(activeConnectionProvider).value;
@@ -2330,7 +2339,7 @@ class ChatController extends Notifier<ChatState> {
       AppErrorSource.session,
       'chat_send_failure stage=$stage host=$host category=${chatFailureCategory(cause)} '
       'outcome_unknown=$unknown${chatFailureCode(cause)}',
-      StackTrace.empty,
+      stack,
     );
   }
 

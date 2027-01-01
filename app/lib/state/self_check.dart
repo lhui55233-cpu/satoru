@@ -23,18 +23,59 @@ class CheckResult {
       CheckResult(status: status, summary: summary, lines: lines, elapsedMs: elapsedMs, at: DateTime.now());
 }
 
-/// 同时间同内容的主动消息算重复:只提示,不自动删。
+/// 仅对齐同一投递目标、运行规则与正文。不同间隔的下一次运行可能碰巧相同。
+String? _duplicateKey(ScheduleTask task) {
+  if (!task.active || task.prompt.trim().isEmpty) return null;
+  final when = task.scheduledAt?.toUtc().toIso8601String();
+  final timing = switch (task.kind) {
+    'daily' => task.time,
+    'weekly' when task.time != null && task.weekdays.isNotEmpty => [task.time, task.weekdays.toSet().toList()..sort()],
+    'cron' => task.expression,
+    'rrule' => task.record['rrule'],
+    'every' when task.everySeconds != null && when != null => [task.everySeconds, when],
+    'at' || 'after' => when,
+    _ => null,
+  };
+  if (timing == null || (task.sessionId == null && task.target == null)) return null;
+  return jsonEncode([task.sessionId, task.target, task.kind, timing, task.timeZone, task.prompt.trim()]);
+}
+
 List<List<ScheduleTask>> duplicateSchedules(List<ScheduleTask> tasks) {
-  final groups = <String, List<ScheduleTask>>{};
-  for (final task in tasks.where((t) => t.active)) {
-    final when = task.time ?? task.expression ?? task.scheduledAt?.toIso8601String() ?? task.kind;
-    final key = '$when|${task.prompt.trim().replaceAll(RegExp(r'\s+'), ' ')}';
-    (groups[key] ??= []).add(task);
+  final groups = <String, Map<String, ScheduleTask>>{};
+  for (final task in tasks) {
+    if (_duplicateKey(task) case final key?) (groups[key] ??= {})[task.id] = task;
   }
   return [
     for (final group in groups.values)
-      if (group.length > 1) group,
+      if (group.length > 1) group.values.toList(),
   ];
+}
+
+/// 每次删除前重新核对保留项和待删项。并发编辑、主机变化或部分失败后立即停止。
+Future<int> keepSchedule({
+  required List<ScheduleTask> reviewed,
+  required String keepId,
+  required Future<List<ScheduleTask>> Function() catalog,
+  required Future<bool> Function(ScheduleTask) delete,
+}) async {
+  final group = duplicateSchedules(reviewed).single;
+  if (group.length != reviewed.length) throw StateError('任务列表已变化');
+  final keep = group.singleWhere((t) => t.id == keepId);
+  var deleted = 0;
+  for (final task in group.where((t) => t.id != keepId)) {
+    final current = await catalog();
+    ScheduleTask unchanged(ScheduleTask before) => current.singleWhere(
+      (t) =>
+          t.id == before.id &&
+          t.title == before.title &&
+          t.updatedAt == before.updatedAt &&
+          _duplicateKey(t) == _duplicateKey(before),
+    );
+    unchanged(keep);
+    if (!await delete(unchanged(task))) throw StateError('任务已不存在');
+    deleted++;
+  }
+  return deleted;
 }
 
 String formatTokens(int value) {
