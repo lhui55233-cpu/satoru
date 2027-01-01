@@ -18,7 +18,7 @@
   "chatErrReasoningEffortUnsupported": "当前模型不支持此推理档位，请调整档位或换模型",
   "chatSteerNextStep": "下一步读",
   "chatQueuedAfterTurn": "排队中 · 本轮结束后发送",
-  "chatSteering": "他下一步会读",
+  "chatSteering": "下一步读",
   "chatQueued": "排队中",
   "chatStoppingTurn": "正在停止本轮",
   "chatSending": "发送中",

@@ -39,7 +39,7 @@ app_files.append('state/android_features.dart')
 if (app_root / 'app/lib/speech/speech_compat.dart').exists():
     app_files.append('speech/speech_compat.dart')
 if args.real_companion:
-    app_files += ['companion/companion_voice.dart', 'companion/companion_voice_source.dart']
+    app_files += ['speech/voice_speaker.dart', 'speech/voice_source.dart']
 if args.real_diagnostics:
     app_files += ['diagnostics/diagnostics_channel.dart', 'diagnostics/system_ime_evidence.dart']
 for name in app_files:
@@ -50,11 +50,11 @@ for name in app_files:
     transformed = data
     substitutions = []
     for old in [
-        '../diagnostics/diagnostics_channel.dart', '../companion/companion_voice.dart',
-        '../companion/companion_voice_source.dart', '../state/account_state.dart',
+        '../diagnostics/diagnostics_channel.dart', 'voice_speaker.dart',
+        'voice_source.dart', '../state/account_state.dart',
         '../state/connection_state.dart', '../state/settings_state.dart',
     ]:
-        if args.real_companion and '/companion/' in old:
+        if args.real_companion and old.startswith('voice_'):
             continue
         if args.real_diagnostics and '/diagnostics/' in old:
             continue
@@ -69,6 +69,8 @@ for name in app_files:
                 replacement = "import 'dart:io' hide Platform;\n" + replacement
             transformed = transformed.replace(literal, replacement)
             substitutions.append({'from': literal, 'to': replacement})
+    if 'package:flutter/widgets.dart' in transformed:
+        transformed = transformed.replace('package:flutter/widgets.dart', 'package:characters/characters.dart')
     # Several real app services share one explicit host boundary module. Keep
     # one import of it so host analysis has no artificial duplicate-import warning.
     seen_imports = set()
@@ -99,7 +101,7 @@ for name in ['host_boundary.dart', 'platform_boundary.dart']:
     shutil.copyfile(fixtures / name, out / 'app/lib' / name)
 if args.real_companion:
     target = out / 'app/lib/host_boundary.dart'
-    target.write_text(target.read_text().split('enum CompanionVoiceSource')[0])
+    target.write_text(target.read_text().split('enum VoiceSource')[0])
 fixture_packages = [('flutter', ['services.dart', 'foundation.dart']),
                     ('flutter_riverpod', ['flutter_riverpod.dart'])]
 if args.real_companion:
@@ -114,7 +116,7 @@ config_path = args.deps_config.resolve()
 config = json.loads(config_path.read_text())
 # Use only these real locked HTTP dependencies. The host framework boundaries
 # below must not collide with entries in a real application's package_config.
-http_packages = {'async', 'collection', 'http', 'http_parser', 'meta', 'path',
+http_packages = {'async', 'characters', 'collection', 'http', 'http_parser', 'meta', 'path',
                  'source_span', 'string_scanner', 'term_glyph', 'typed_data', 'web'}
 config['packages'] = [package for package in config['packages'] if package['name'] in http_packages]
 assert {package['name'] for package in config['packages']} == http_packages

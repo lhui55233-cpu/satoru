@@ -409,5 +409,20 @@
   "featuresClipboardFoundLink": "Enlace copiado",
   "featuresClipboardFoundCode": "Código copiado",
   "featuresClipboardFoundAddress": "Dirección copiada",
-  "featuresClipboardFoundPhone": "Teléfono copiado"
+  "featuresClipboardFoundPhone": "Teléfono copiado",
+  "featuresSideChatAutoAllow": "Permitir abrir chats secundarios",
+  "featuresSideChatAutoAllowHint": "La IA podrá abrir chats secundarios sin pedir permiso. Si desactivas la opción, te preguntará cada vez.",
+  "featuresAiGrants": "Permisos de la IA",
+  "featuresBrowserAutoAllow": "Permitir el uso del navegador integrado",
+  "featuresBrowserAutoAllowHint": "La IA podrá abrir el navegador, hacer clic y rellenar campos. Siempre pedirá permiso para enviar datos o introducir claves.",
+  "featuresReadWebAutoAllow": "Permitir leer la página actual",
+  "featuresReadWebAutoAllowHint": "La IA podrá leer sin confirmación la página abierta en el navegador integrado, incluso si has iniciado sesión.",
+  "featuresImageGenerateAutoAllow": "Permitir generar imágenes",
+  "featuresImageGenerateAutoAllowHint": "La IA podrá generar imágenes sin pedir permiso. La generación tiene un coste.",
+  "featuresFileDropAutoAllow": "Permitir acceder a la bandeja de archivos",
+  "featuresFileDropAutoAllowHint": "La IA podrá leer y escribir sin confirmación solo los archivos de la bandeja.",
+  "featuresSessionManageAutoAllow": "Permitir renombrar y cambiar de chat",
+  "featuresSessionManageAutoAllowHint": "La IA podrá renombrar y cambiar de chat sin confirmación. Siempre te preguntará antes de eliminar uno.",
+  "featuresHiveAcross": "Comunicación entre agentes de distintos dispositivos",
+  "featuresHiveAcrossHint": "Los agentes de tus dispositivos podrán pedirse tareas y responderse."
 }

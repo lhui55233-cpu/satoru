@@ -23790,7 +23790,13 @@
   "petHomeStatusSleeping": "睡着了，Z z z…",
   "petHomeBubbleFull": "吃不下啦",
   "petHomeBubbleFeedDone": "「微风奢华猫饭」做好啦！",
-  "@petHomeBubbleRenamed": {"placeholders": {"name": {"type": "String"}}},
+  "@petHomeBubbleRenamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "petHomeBubbleRenamed": "我有新名字啦：{name}",
   "petHomeBubblePat1": "呼噜呼噜",
   "petHomeBubblePat2": "再摸摸嘛",

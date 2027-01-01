@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 
@@ -93,7 +93,25 @@ test('confirmed missing git markers still use cwd without adopting ancestor skil
   const f = await fixture(t, false);
   if (!f) return;
   await publish(join(f.cwd, '.dsh', 'skills'), 'cwd-example');
-  assert.deepEqual(summary(await f.snapshot()), {
-    complete: true, names: ['custom-example', 'cwd-example', 'home-example'],
-  });
+  // Some runners place the whole temporary directory inside a checkout. Only mask
+  // markers outside the fixture. The cwd and repo checks still use real stat.
+  const stat = fs.stat;
+  const outside = new Set();
+  for (let dir = dirname(dirname(f.repo)); ; dir = dirname(dir)) {
+    outside.add(join(dir, '.git'));
+    if (dir === dirname(dir)) break;
+  }
+  fs.stat = async function (path, ...args) {
+    if (outside.has(path)) throw Object.assign(new Error('absent ancestor marker'), {code: 'ENOENT', path});
+    return Reflect.apply(stat, this, [path, ...args]);
+  };
+  syncBuiltinESMExports();
+  try {
+    assert.deepEqual(summary(await f.snapshot()), {
+      complete: true, names: ['custom-example', 'cwd-example', 'home-example'],
+    });
+  } finally {
+    fs.stat = stat;
+    syncBuiltinESMExports();
+  }
 });

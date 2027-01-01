@@ -11,7 +11,7 @@
   "chatErrReasoningEffortUnsupported": "This model does not support the selected reasoning effort. Change the effort or model.",
   "chatSteerNextStep": "Reads next",
   "chatQueuedAfterTurn": "Queued · Next turn",
-  "chatSteering": "He reads it next step",
+  "chatSteering": "Reads next",
   "chatQueued": "Queued",
   "chatStoppingTurn": "Stopping this turn",
   "chatSending": "Sending",

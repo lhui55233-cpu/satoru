@@ -14296,49 +14296,56 @@ class L10nRu extends L10n {
   String get featuresPermissionsReadFailed => 'Не удалось загрузить настройки разрешений';
 
   @override
-  String get featuresSideChatAutoAllow => '开旁聊授权';
+  String get featuresSideChatAutoAllow => 'Разрешить открывать боковые чаты';
 
   @override
-  String get featuresSideChatAutoAllowHint => '打开后 AI 开旁聊直接执行，不弹授权卡；关掉后每次先问你';
+  String get featuresSideChatAutoAllowHint =>
+      'ИИ сможет открывать боковые чаты без подтверждения. Если отключить, он будет спрашивать каждый раз.';
 
   @override
-  String get featuresAiGrants => 'AI 授权';
+  String get featuresAiGrants => 'Разрешения ИИ';
 
   @override
-  String get featuresBrowserAutoAllow => '内置浏览器授权';
+  String get featuresBrowserAutoAllow => 'Разрешить управление встроенным браузером';
 
   @override
-  String get featuresBrowserAutoAllowHint => '打开后 AI 打开、点击、填写内置浏览器直接执行；提交和填密钥仍每次问你';
+  String get featuresBrowserAutoAllowHint =>
+      'ИИ сможет открывать браузер, нажимать кнопки и заполнять поля. Отправку данных и ввод ключей нужно подтверждать каждый раз.';
 
   @override
-  String get featuresReadWebAutoAllow => '读当前页授权';
+  String get featuresReadWebAutoAllow => 'Разрешить чтение текущей страницы';
 
   @override
-  String get featuresReadWebAutoAllowHint => '打开后 AI 读内置浏览器当前页不弹卡；当前页可能是你登录着的页面';
+  String get featuresReadWebAutoAllowHint =>
+      'ИИ сможет без подтверждения читать текущую страницу встроенного браузера, в том числе после входа в аккаунт.';
 
   @override
-  String get featuresImageGenerateAutoAllow => '生成图片授权';
+  String get featuresImageGenerateAutoAllow => 'Разрешить создание изображений';
 
   @override
-  String get featuresImageGenerateAutoAllowHint => '打开后 AI 生成图片不弹卡；生成会产生费用';
+  String get featuresImageGenerateAutoAllowHint =>
+      'ИИ сможет создавать изображения без подтверждения. За создание взимается плата.';
 
   @override
-  String get featuresFileDropAutoAllow => '素材箱授权';
+  String get featuresFileDropAutoAllow => 'Разрешить доступ к папке материалов';
 
   @override
-  String get featuresFileDropAutoAllowHint => '打开后 AI 读写素材箱不弹卡；只能碰素材箱里的文件';
+  String get featuresFileDropAutoAllowHint =>
+      'ИИ сможет без подтверждения читать и записывать файлы только в папке материалов.';
 
   @override
-  String get featuresSessionManageAutoAllow => '改名和切换对话授权';
+  String get featuresSessionManageAutoAllow => 'Разрешить переименование и переключение чатов';
 
   @override
-  String get featuresSessionManageAutoAllowHint => '打开后 AI 改名、切换对话不弹卡；删对话仍每次问你';
+  String get featuresSessionManageAutoAllowHint =>
+      'ИИ сможет переименовывать и переключать чаты без подтверждения. Удаление всегда нужно подтверждать.';
 
   @override
-  String get featuresHiveAcross => '设备间 Agent 互通';
+  String get featuresHiveAcross => 'Связь агентов на разных устройствах';
 
   @override
-  String get featuresHiveAcrossHint => '打开后你设备上的 Agent 可以互相派活和回话';
+  String get featuresHiveAcrossHint =>
+      'Агенты на ваших устройствах смогут давать друг другу задания и отвечать на них.';
 
   @override
   String get featuresTaskGrants => 'Активные пакетные разрешения';

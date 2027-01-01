@@ -13085,49 +13085,49 @@ class L10nJa extends L10n {
   String get featuresPermissionsReadFailed => '権限設定を読み込めませんでした';
 
   @override
-  String get featuresSideChatAutoAllow => '开旁聊授权';
+  String get featuresSideChatAutoAllow => 'サイドチャットの開始を許可';
 
   @override
-  String get featuresSideChatAutoAllowHint => '打开后 AI 开旁聊直接执行，不弹授权卡；关掉后每次先问你';
+  String get featuresSideChatAutoAllowHint => 'オンにすると、AI が確認なしでサイドチャットを開始します。オフの場合は毎回確認します。';
 
   @override
-  String get featuresAiGrants => 'AI 授权';
+  String get featuresAiGrants => 'AI の権限';
 
   @override
-  String get featuresBrowserAutoAllow => '内置浏览器授权';
+  String get featuresBrowserAutoAllow => '内蔵ブラウザの操作を許可';
 
   @override
-  String get featuresBrowserAutoAllowHint => '打开后 AI 打开、点击、填写内置浏览器直接执行；提交和填密钥仍每次问你';
+  String get featuresBrowserAutoAllowHint => 'オンにすると、AI が内蔵ブラウザを開き、クリックや入力を行えます。送信とキーの入力は毎回確認します。';
 
   @override
-  String get featuresReadWebAutoAllow => '读当前页授权';
+  String get featuresReadWebAutoAllow => '現在のページの読み取りを許可';
 
   @override
-  String get featuresReadWebAutoAllowHint => '打开后 AI 读内置浏览器当前页不弹卡；当前页可能是你登录着的页面';
+  String get featuresReadWebAutoAllowHint => 'AI が確認なしで内蔵ブラウザの現在のページを読み取れます。ログイン中のページも含まれます。';
 
   @override
-  String get featuresImageGenerateAutoAllow => '生成图片授权';
+  String get featuresImageGenerateAutoAllow => '画像生成を許可';
 
   @override
-  String get featuresImageGenerateAutoAllowHint => '打开后 AI 生成图片不弹卡；生成会产生费用';
+  String get featuresImageGenerateAutoAllowHint => 'AI が確認なしで画像を生成できます。生成には料金がかかります。';
 
   @override
-  String get featuresFileDropAutoAllow => '素材箱授权';
+  String get featuresFileDropAutoAllow => '素材ボックスへのアクセスを許可';
 
   @override
-  String get featuresFileDropAutoAllowHint => '打开后 AI 读写素材箱不弹卡；只能碰素材箱里的文件';
+  String get featuresFileDropAutoAllowHint => 'AI が確認なしで素材ボックス内のファイルのみを読み書きできます。';
 
   @override
-  String get featuresSessionManageAutoAllow => '改名和切换对话授权';
+  String get featuresSessionManageAutoAllow => '会話名の変更と切り替えを許可';
 
   @override
-  String get featuresSessionManageAutoAllowHint => '打开后 AI 改名、切换对话不弹卡；删对话仍每次问你';
+  String get featuresSessionManageAutoAllowHint => 'AI が確認なしで会話名の変更と会話の切り替えを行えます。削除は毎回確認します。';
 
   @override
-  String get featuresHiveAcross => '设备间 Agent 互通';
+  String get featuresHiveAcross => 'デバイス間のエージェント連携';
 
   @override
-  String get featuresHiveAcrossHint => '打开后你设备上的 Agent 可以互相派活和回话';
+  String get featuresHiveAcrossHint => '各デバイスのエージェントが互いに作業を依頼して返信できます。';
 
   @override
   String get featuresTaskGrants => '有効な一括許可';

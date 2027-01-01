@@ -409,5 +409,20 @@
   "featuresClipboardFoundLink": "Ссылка скопирована",
   "featuresClipboardFoundCode": "Код скопирован",
   "featuresClipboardFoundAddress": "Адрес скопирован",
-  "featuresClipboardFoundPhone": "Номер скопирован"
+  "featuresClipboardFoundPhone": "Номер скопирован",
+  "featuresSideChatAutoAllow": "Разрешить открывать боковые чаты",
+  "featuresSideChatAutoAllowHint": "ИИ сможет открывать боковые чаты без подтверждения. Если отключить, он будет спрашивать каждый раз.",
+  "featuresAiGrants": "Разрешения ИИ",
+  "featuresBrowserAutoAllow": "Разрешить управление встроенным браузером",
+  "featuresBrowserAutoAllowHint": "ИИ сможет открывать браузер, нажимать кнопки и заполнять поля. Отправку данных и ввод ключей нужно подтверждать каждый раз.",
+  "featuresReadWebAutoAllow": "Разрешить чтение текущей страницы",
+  "featuresReadWebAutoAllowHint": "ИИ сможет без подтверждения читать текущую страницу встроенного браузера, в том числе после входа в аккаунт.",
+  "featuresImageGenerateAutoAllow": "Разрешить создание изображений",
+  "featuresImageGenerateAutoAllowHint": "ИИ сможет создавать изображения без подтверждения. За создание взимается плата.",
+  "featuresFileDropAutoAllow": "Разрешить доступ к папке материалов",
+  "featuresFileDropAutoAllowHint": "ИИ сможет без подтверждения читать и записывать файлы только в папке материалов.",
+  "featuresSessionManageAutoAllow": "Разрешить переименование и переключение чатов",
+  "featuresSessionManageAutoAllowHint": "ИИ сможет переименовывать и переключать чаты без подтверждения. Удаление всегда нужно подтверждать.",
+  "featuresHiveAcross": "Связь агентов на разных устройствах",
+  "featuresHiveAcrossHint": "Агенты на ваших устройствах смогут давать друг другу задания и отвечать на них."
 }

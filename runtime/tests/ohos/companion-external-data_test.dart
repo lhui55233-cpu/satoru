@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dsh_app/companion/companion_voice.dart';
-import 'package:dsh_app/companion/companion_voice_source.dart';
+import 'package:dsh_app/speech/voice_speaker.dart';
+import 'package:dsh_app/speech/voice_source.dart';
 import 'package:dsh_app/speech/deepseek_speech.dart';
 import 'package:dsh_app/state/android_features.dart';
 import 'package:flutter/foundation.dart';
@@ -15,17 +15,17 @@ import 'package:http/io_client.dart';
 import 'package:http/testing.dart';
 
 const _channel = MethodChannel('dsh/companion_voice');
-const _system = CompanionVoiceSettings(
+const _system = VoiceSettings(
   on: true,
-  source: CompanionVoiceSource.system,
+  source: VoiceSource.system,
 );
-const _deepseek = CompanionVoiceSettings(
+const _deepseek = VoiceSettings(
   on: true,
-  source: CompanionVoiceSource.deepseek,
+  source: VoiceSource.deepseek,
 );
-const _preset = CompanionVoiceSettings(
+const _preset = VoiceSettings(
   on: true,
-  source: CompanionVoiceSource.preset,
+  source: VoiceSource.preset,
   preset: 'openai',
   presetKeys: {'openai': 'local-test-value-not-a-credential'},
 );
@@ -170,8 +170,8 @@ class _Rig {
     container = ProviderContainer(
       overrides: [
         operatingSystemProvider.overrideWithValue(platform),
-        companionVoiceClientProvider.overrideWithValue(client),
-        companionVoiceFolderProvider.overrideWithValue(() async {
+        voiceClientProvider.overrideWithValue(client),
+        voiceFolderProvider.overrideWithValue(() async {
           folderCalls++;
           return folder;
         }),
@@ -187,8 +187,8 @@ class _Rig {
     );
     _direct = direct;
     speaker = direct
-        ? CompanionSpeaker(
-            container.read(companionVoiceProvider),
+        ? VoiceSpeaker(
+            container.read(phoneVoiceProvider),
             client,
             () async {
               folderCalls++;
@@ -196,7 +196,7 @@ class _Rig {
             },
             container.read(deepSeekSpeechProvider),
           )
-        : container.read(companionSpeakerProvider);
+        : container.read(ownSpeakerProvider);
     sub = speaker.events.listen(events.add);
   }
 
@@ -226,10 +226,10 @@ class _Rig {
   final computed = Completer<void>(), delivery = Completer<void>();
   final httpRequests = <Map<String, Object?>>[],
       wire = <Map<String, Object?>>[];
-  final events = <CompanionVoiceEvent>[];
+  final events = <SpeakerEvent>[];
   late final ProviderContainer container;
-  late final CompanionSpeaker speaker;
-  late final StreamSubscription<CompanionVoiceEvent> sub;
+  late final VoiceSpeaker speaker;
+  late final StreamSubscription<SpeakerEvent> sub;
   late final bool _direct;
   String? heldId;
   int clientCreations = 0,
@@ -237,15 +237,15 @@ class _Rig {
       resolverCalls = 0,
       presetRequests = 0;
   String get origin => 'http://127.0.0.1:${server.port}';
-  CompanionVoiceSettings get custom => CompanionVoiceSettings(
+  VoiceSettings get custom => VoiceSettings(
     on: true,
-    source: CompanionVoiceSource.custom,
+    source: VoiceSource.custom,
     customUrl: '$origin/speech',
     customBody: '{"text":"{text}"}',
   );
-  CompanionVoiceSettings get openai => CompanionVoiceSettings(
+  VoiceSettings get openai => VoiceSettings(
     on: true,
-    source: CompanionVoiceSource.openai,
+    source: VoiceSource.openai,
     openaiBase: '$origin/v1',
   );
   int get requests => httpRequests.length + presetRequests;
@@ -361,8 +361,8 @@ void main() {
     final rig = await _Rig.start();
     try {
       for (final settings in [
-        const CompanionVoiceSettings(source: CompanionVoiceSource.preset),
-        const CompanionVoiceSettings(source: CompanionVoiceSource.custom),
+        const VoiceSettings(source: VoiceSource.preset),
+        const VoiceSettings(source: VoiceSource.custom),
       ]) {
         expect(await rig.speaker.preview(settings, '尚未配置。'), 'not-set-up');
       }
@@ -402,20 +402,20 @@ void main() {
       await rig.waitFor(
         () =>
             rig.events
-                .where((e) => e.type == CompanionVoiceEventType.done)
+                .where((e) => e.type == SpeakerEventType.done)
                 .length ==
             2,
       );
       await rig.record('ready-fallback-two-lines', null);
       expect(
         rig.events
-            .where((e) => e.type == CompanionVoiceEventType.fallback)
+            .where((e) => e.type == SpeakerEventType.fallback)
             .map((e) => e.id),
         ['line-a', 'line-b'],
       );
       expect(
         rig.events
-            .where((e) => e.type == CompanionVoiceEventType.done)
+            .where((e) => e.type == SpeakerEventType.done)
             .map((e) => e.id),
         ['line-a', 'line-b'],
       );
@@ -437,7 +437,7 @@ void main() {
       rig.speaker.speak('first', '首次预热。');
       await pumpEventQueue();
       expect(
-        rig.events.where((e) => e.type == CompanionVoiceEventType.error),
+        rig.events.where((e) => e.type == SpeakerEventType.error),
         isEmpty,
       );
       await rig.native.request('release-create');
@@ -447,13 +447,13 @@ void main() {
       await rig.sdk('首次预热。', 'done');
       await rig.waitFor(
         () => rig.events.any(
-          (e) => e.type == CompanionVoiceEventType.done && e.id == 'first',
+          (e) => e.type == SpeakerEventType.done && e.id == 'first',
         ),
       );
       await rig.record('cold-first-line', null);
       expect(
         rig.events
-            .where((e) => e.type == CompanionVoiceEventType.fallback)
+            .where((e) => e.type == SpeakerEventType.fallback)
             .map((e) => e.id),
         ['first'],
       );
@@ -475,14 +475,14 @@ void main() {
       await rig.waitFor(
         () =>
             rig.events
-                .where((e) => e.type == CompanionVoiceEventType.error)
+                .where((e) => e.type == SpeakerEventType.error)
                 .length ==
             2,
       );
       await rig.record('unavailable-two-errors', null);
       expect(
         rig.events
-            .where((e) => e.type == CompanionVoiceEventType.error)
+            .where((e) => e.type == SpeakerEventType.error)
             .map((e) => e.id),
         ['missing-a', 'missing-b'],
       );
@@ -538,7 +538,7 @@ void main() {
       await rig.sdk('替换的新句。', 'done');
       await rig.waitFor(
         () => rig.events.any(
-          (e) => e.type == CompanionVoiceEventType.done && e.id == 'new',
+          (e) => e.type == SpeakerEventType.done && e.id == 'new',
         ),
       );
       await rig.record('flush-late-ack', null);
@@ -550,7 +550,7 @@ void main() {
       );
       expect(
         rig.events
-            .where((e) => e.type == CompanionVoiceEventType.fallback)
+            .where((e) => e.type == SpeakerEventType.fallback)
             .map((e) => e.id),
         ['old-a', 'new'],
       );

@@ -1,7 +1,7 @@
 # AGENTS.md
 
 dsh-Go：Flutter UI + Dart 客户端 + 补丁 DSH 引擎；Android(PRoot/Kotlin) · iOS(NodeMobile/Swift) · 鸿蒙(Node/ArkTS)。
-**入口**：架构 [`docs/architecture.md`](docs/architecture.md) · 检查 [`CONTRIBUTING.md`](CONTRIBUTING.md) · 平台 [`app/ios/README.md`](app/ios/README.md) / [`app/ohos/README.md`](app/ohos/README.md)。
+**入口**：架构 [`docs/architecture.md`](docs/architecture.md) · 鸿蒙 [`app/ohos/README.md`](app/ohos/README.md)。
 
 ## Agent 开工流
 
@@ -9,12 +9,18 @@ dsh-Go：Flutter UI + Dart 客户端 + 补丁 DSH 引擎；Android(PRoot/Kotlin)
 2. **定 Non-goals**：最小改动；不重构无关代码、不手改生成物、不加无触发条件防御。
 3. **联动验真**：跑垂线验证；改目录、通道、协议或生成链同步 `docs/architecture.md`，跑 `python3 tooling/check_docs_hygiene.py`。
 
-## 高频验证（CI 看 `.github/workflows/ci.yml` `CI OK`，不代真机）
+## 高频验证
+
+本发行树只声明支持 Android。请在独立测试检出中先执行 `python3 tooling/prepare_test_sources.py` 和 `python3 tooling/prepare_test_sources.py --dart`，再分别追加 `--check` 核验固定版本。准备的样本及被裁剪模块只用于测试，不随产品提交或打包。已有上游镜像可传 `--repo <path>`。
+
+Companion 集成需要已打补丁的 0.3.0-rc.2 前缀。先用 `runtime/tests/fixtures/prepare-companion-task-source.py` 和 `runtime/tests/fixtures/prepare-companion-task-storage-runtime.py` 生成两个隔离目录，分别设置 `COMPANION_TASK_HARNESS` 和 `COMPANION_TASK_STORAGE_HARNESS`。在 Linux 本地 ext4、XFS 或 Btrfs 上配置 `TMPDIR` 和 `DSH_COMPANION_TASK_IO_ROOT`，执行 `node runtime/tests/fixtures/check-companion-env.mjs` 后再运行存储集成。前置检查失败时单列未运行项。
+
+完整上游的 [CI](https://github.com/ccch1mneyyy/dsh-go/blob/v2.1.2/.github/workflows/ci.yml) 含单独的 iOS 与鸿蒙门禁。这里缺 iOS 工程，通道检查会明确跳过。鸿蒙需要独立 SDK。
 
 | 改动面 | 命令 |
 |---|---|
 | Flutter | `(cd app && flutter analyze && flutter test)` |
-| Dart 包 | `(cd packages/<dsh_client\|dsh_remote\|dsh_tavern> && dart analyze && dart test)` |
+| Dart 包 | `(cd packages/<dsh_client\|dsh_remote\|dartssh2> && dart analyze && dart test)` |
 | 桥/补丁 | `node --test runtime/tests/*.test.mjs` · `python3 -I runtime/tests/test_patch_dsh.py` |
 | 插件 SDK | `(cd sdk/plugin-kit && npm test)` |
 | 生成/门禁 | `python3 app/tool/l10n_merge.py --check && python3 app/tool/guide_sync.py --check && python3 app/tool/make_replay_viewer.py --check && node sdk/plugin-kit/scripts/sync-skill.mjs --check && python3 tooling/check_docs_hygiene.py` |
@@ -39,4 +45,4 @@ dsh-Go：Flutter UI + Dart 客户端 + 补丁 DSH 引擎；Android(PRoot/Kotlin)
 
 ## 技能
 
-[pr](.agents/skills/pr/SKILL.md) · [review](.agents/skills/review/SKILL.md) · [flutter-motion](.agents/skills/flutter-motion/SKILL.md) · [bug](.agents/skills/bug/SKILL.md) · [audit](.agents/skills/audit/SKILL.md) · [vuln-check](.agents/skills/vuln-check/SKILL.md)（`CLAUDE.md` 软链指向此文件）
+工作流技能由[完整上游](https://github.com/ccch1mneyyy/dsh-go/tree/v2.1.2/.agents/skills)独立交付。

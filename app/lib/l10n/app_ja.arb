@@ -11597,5 +11597,21 @@
   "petHomeBubblePat3": "へへ",
   "petHomeBubblePlay1": "もう一回！",
   "petHomeBubblePlay2": "つかまえた！",
-  "petHomeBubblePlay3": "よいしょ！"
+  "petHomeBubblePlay3": "よいしょ！",
+  "@@locale": "ja",
+  "featuresSideChatAutoAllow": "サイドチャットの開始を許可",
+  "featuresSideChatAutoAllowHint": "オンにすると、AI が確認なしでサイドチャットを開始します。オフの場合は毎回確認します。",
+  "featuresAiGrants": "AI の権限",
+  "featuresBrowserAutoAllow": "内蔵ブラウザの操作を許可",
+  "featuresBrowserAutoAllowHint": "オンにすると、AI が内蔵ブラウザを開き、クリックや入力を行えます。送信とキーの入力は毎回確認します。",
+  "featuresReadWebAutoAllow": "現在のページの読み取りを許可",
+  "featuresReadWebAutoAllowHint": "AI が確認なしで内蔵ブラウザの現在のページを読み取れます。ログイン中のページも含まれます。",
+  "featuresImageGenerateAutoAllow": "画像生成を許可",
+  "featuresImageGenerateAutoAllowHint": "AI が確認なしで画像を生成できます。生成には料金がかかります。",
+  "featuresFileDropAutoAllow": "素材ボックスへのアクセスを許可",
+  "featuresFileDropAutoAllowHint": "AI が確認なしで素材ボックス内のファイルのみを読み書きできます。",
+  "featuresSessionManageAutoAllow": "会話名の変更と切り替えを許可",
+  "featuresSessionManageAutoAllowHint": "AI が確認なしで会話名の変更と会話の切り替えを行えます。削除は毎回確認します。",
+  "featuresHiveAcross": "デバイス間のエージェント連携",
+  "featuresHiveAcrossHint": "各デバイスのエージェントが互いに作業を依頼して返信できます。"
 }

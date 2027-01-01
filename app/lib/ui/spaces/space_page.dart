@@ -47,11 +47,12 @@ class _SpaceFormState<T> extends State<_SpaceForm<T>> {
           : await store.addItem(spaceId: id, title: _title.text, kind: SpaceItemKind.doc, source: _content.text);
       if (mounted) Navigator.pop(context, result as T);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _saving = false;
           _failed = true;
         });
+      }
     }
   }
 
