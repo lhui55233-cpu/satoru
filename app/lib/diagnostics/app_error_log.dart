@@ -19,6 +19,9 @@ class AppErrorRecord {
   final String message;
   final String stack;
 
+  static const _captureLabel = '[local capture, original stack unavailable]';
+  bool get locallyCaptured => stack.startsWith(_captureLabel);
+
   Map<String, Object?> toJson() => {
     'at': at.toUtc().toIso8601String(),
     'source': source.name,
@@ -49,17 +52,26 @@ class AppErrorLog {
 
   List<AppErrorRecord> snapshot() => List.unmodifiable(_records);
 
-  void record(AppErrorSource source, Object error, StackTrace stack) {
+  void record(AppErrorSource source, Object error, StackTrace? stack) {
     // An arbitrary error's toString can itself report an error. Keep that
     // nested report out of this collector while its original handler runs.
     if (_recording) return;
     _recording = true;
     try {
+      var trace = stack == null ? '' : _text(stack, maxStackLength);
+      if (trace.trim().isEmpty && error is Error && error.stackTrace != null) {
+        trace = _text(error.stackTrace!, maxStackLength);
+      }
+      if (trace.trim().isEmpty) {
+        // Transport events and Flutter reports can omit the origin. Never
+        // present the local observation site as the remote throw site.
+        trace = _text('${AppErrorRecord._captureLabel}\n${StackTrace.current}', maxStackLength);
+      }
       final record = AppErrorRecord(
         at: _clock(),
         source: source,
         message: _text(error, maxMessageLength),
-        stack: _text(stack, maxStackLength),
+        stack: trace,
       );
       if (_records.length == maxRecords) _records.removeFirst();
       _records.addLast(record);
@@ -146,7 +158,7 @@ class AppErrorCapture {
     _previousFlutter = FlutterError.onError;
     _previousPlatform = PlatformDispatcher.instance.onError;
     _flutter = (details) {
-      log.record(AppErrorSource.flutter, details.exception, details.stack ?? StackTrace.empty);
+      log.record(AppErrorSource.flutter, details.exception, details.stack);
       _previousFlutter?.call(details);
     };
     _platform = (error, stack) {
