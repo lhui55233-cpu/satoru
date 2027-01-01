@@ -4,6 +4,8 @@ import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
 import 'package:dsh_app/ui/engine/engine_screen.dart';
 import 'package:dsh_app/ui/remote/cloud_computer_page.dart';
+import 'package:dsh_app/ui/remote/ssh_host_form.dart';
+import 'package:dsh_app/ui/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,31 +21,43 @@ class _FakeHosts extends HostsController {
 
 class _FakeRuntime extends LocalRuntimeController {
   @override
-  LocalRuntimeState build() => const LocalRuntimeState(
-    status: RuntimeStatus(phase: RuntimePhase.running),
-    loaded: true,
-  );
+  LocalRuntimeState build() =>
+      const LocalRuntimeState(status: RuntimeStatus(phase: RuntimePhase.running), loaded: true);
 }
 
 void main() {
-  testWidgets('本机引擎行点进引擎子页面，重启按钮保留', (tester) async {
+  Future<void> openComputer(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [
-          hostsProvider.overrideWith(_FakeHosts.new),
-          localRuntimeProvider.overrideWith(_FakeRuntime.new),
-        ],
+        overrides: [hostsProvider.overrideWith(_FakeHosts.new), localRuntimeProvider.overrideWith(_FakeRuntime.new)],
         child: MaterialApp(
+          theme: buildLightTheme(),
           locale: AppLocale.zhCN,
           supportedLocales: AppLocale.supported,
           localizationsDelegates: L10n.localizationsDelegates,
-          home: const Scaffold(body: CloudComputerPage(embedded: true)),
+          home: const Scaffold(body: SingleChildScrollView(child: CloudComputerPage(embedded: true))),
         ),
       ),
     );
     await tester.pump();
+  }
 
+  testWidgets('云电脑入口在未配置主机时能打开 SSH 主机表单', (tester) async {
+    await openComputer(tester);
+    for (final key in ['cloud-local-host', 'cloud-add-host', 'cloud-host-manage']) {
+      expect(find.byKey(ValueKey(key)), findsOneWidget);
+    }
+    await tester.tap(find.byKey(const ValueKey('computer-screen-card')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(SshHostFormPage), findsOneWidget);
+  });
+
+  testWidgets('本机引擎行点进引擎子页面，重启按钮保留', (tester) async {
+    await openComputer(tester);
     final row = find.byKey(const ValueKey('computer-local-engine'));
     await tester.scrollUntilVisible(row, 200);
     await tester.pump();
