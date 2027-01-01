@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
+import '../../state/agent_backend_state.dart' show agentBackendsConnectionProvider;
 import '../../state/agent_live_state.dart';
 import '../../state/session_search.dart' show folderLabel;
 import '../chat/agent/agent_mark.dart';
@@ -73,8 +74,10 @@ Future<void> endAgentSessionsWithNotice(
 }) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
   final l10n = context.l10n;
-  final working = sessions.any((s) => s.status == 'running');
+  final connection = ref.read(agentBackendsConnectionProvider);
+  final working = needsAgentEndConfirmation(sessions);
   if (!await confirmEndAgentSessions(context, count: sessions.length, working: working)) return;
+  if (!context.mounted || !identical(connection, ref.read(agentBackendsConnectionProvider))) return;
   Feel.tick();
   final failure = await endAgentSessions(ref, [for (final s in sessions) s.key], all: all);
   if (failure != null) messenger?.showSnackBar(SnackBar(content: Text(l10n.agentLiveEndFailed(failure))));
